@@ -135,7 +135,7 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
             )
         helps = drawer.select(".ld-help")
         # 只保留指定的几项说明，其余不收
-        self.assertEqual(len(helps), 12)
+        self.assertEqual(len(helps), 14)
         for help_el in helps:
             self.assertTrue(help_el.select_one(".ld-help-button"))
             text = help_el.select_one(".ld-help-text")
@@ -158,6 +158,8 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
             "Expand notes",
             "Display preview images",
             "Display preview image placeholders",
+            "Description style",
+            "Description max lines",
             "Prefetch internal links",
             "Auto-hide",
             "Module settings",
@@ -310,6 +312,47 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
                 "hidden"
             )
         )
+
+    def test_description_rows_follow_style_and_view(self):
+        panel = self.panel("bookmark")
+        style_row = (
+            panel.select_one('input[name="bookmark_description_display"]')
+            .find_parent(class_="ld-row")
+        )
+        self.assertFalse(style_row.has_attr("hidden"))
+        # 同行样式下「最大行数」不适用
+        self.assertTrue(
+            panel.select_one('[data-drawer-row="description_max_lines"]').has_attr(
+                "hidden"
+            )
+        )
+
+        self.user.profile.bookmark_description_display = (
+            UserProfile.BOOKMARK_DESCRIPTION_DISPLAY_SEPARATE
+        )
+        self.user.profile.save()
+        panel = self.panel("bookmark")
+        self.assertFalse(
+            panel.select_one('[data-drawer-row="description_max_lines"]').has_attr(
+                "hidden"
+            )
+        )
+
+        # 表格视图自带描述列，两行都收起
+        self.user.profile.bookmark_view_mode = UserProfile.BOOKMARK_VIEW_MODE_TABLE
+        self.user.profile.save()
+        panel = self.panel("bookmark")
+        rows = {
+            "style": panel.select_one(
+                'input[name="bookmark_description_display"]'
+            ).find_parent(class_="ld-row"),
+            "max_lines": panel.select_one(
+                '[data-drawer-row="description_max_lines"]'
+            ),
+        }
+        for name, row in rows.items():
+            with self.subTest(row=name):
+                self.assertTrue(row.has_attr("hidden"))
 
     def test_toolbar_module_gates_cover_every_module(self):
         panel = self.panel("bookmark")

@@ -132,6 +132,57 @@
       </div>
     </div>
   </div>
+
+  {# 表格视图自带描述列，样式与行数只影响列表/紧凑视图 #}
+  <div class="ld-row" data-drawer-views="list,compact"
+       {% if request.user_profile.bookmark_view_mode == 'table' %}hidden{% endif %}>
+    <div class="ld-row-text">
+      <span class="ld-row-label">{% translate "Description style" %}<span class="ld-help" data-drawer-help>
+              <button type="button" class="ld-help-button"
+                      aria-label="{% translate 'More info' %}" aria-expanded="false">
+                <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-info"></use></svg>
+              </button>
+              <span class="ld-help-text" hidden>{% translate "Show bookmark descriptions and tags in one line, or render them in separate blocks." %}</span>
+            </span></span>
+    </div>
+    <div class="ld-row-control">
+      <div class="ld-segment ld-control-segment" role="radiogroup" aria-label="{% translate 'Description style' %}">
+        <label class="ld-segment-option">
+          <input type="radio" name="bookmark_description_display" value="inline"
+                 data-pref="bookmark_description_display" data-pref-apply="fragment"
+                 {% if request.user_profile.bookmark_description_display == 'inline' %}checked{% endif %}>
+          <span>{% translate "Inline" %}</span>
+        </label>
+        <label class="ld-segment-option">
+          <input type="radio" name="bookmark_description_display" value="separate"
+                 data-pref="bookmark_description_display" data-pref-apply="fragment"
+                 {% if request.user_profile.bookmark_description_display == 'separate' %}checked{% endif %}>
+          <span>{% translate "Separate" %}</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <div class="ld-row" data-drawer-row="description_max_lines"
+       {% if request.user_profile.bookmark_description_display == 'inline' or request.user_profile.bookmark_view_mode == 'table' %}hidden{% endif %}>
+    <div class="ld-row-text">
+      <span class="ld-row-label">{% translate "Description max lines" %}<span class="ld-help" data-drawer-help>
+              <button type="button" class="ld-help-button"
+                      aria-label="{% translate 'More info' %}" aria-expanded="false">
+                <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-info"></use></svg>
+              </button>
+              <span class="ld-help-text" hidden>{% translate "Limit how many lines are shown for bookmark descriptions." %}</span>
+            </span></span>
+    </div>
+    <div class="ld-row-control">
+      <input type="number" min="1" inputmode="numeric"
+             class="form-input input-sm ld-control-number"
+             name="bookmark_description_max_lines"
+             data-pref="bookmark_description_max_lines" data-pref-apply="fragment"
+             value="{{ request.user_profile.bookmark_description_max_lines }}">
+    </div>
+    <div class="field-errors" data-field-error-for="bookmark_description_max_lines"></div>
+  </div>
 </details>
 
 <details class="ld-group" data-drawer-group="behavior" open>

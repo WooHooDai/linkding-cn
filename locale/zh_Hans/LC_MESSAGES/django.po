@@ -4642,11 +4642,14 @@ msgstr "没有高亮被修改。"
 #~ msgid "Arrangement"
 #~ msgstr "排布"
 
-#~ msgid "Description style"
-#~ msgstr "描述样式"
+#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:140
+#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:149
+msgid "Description style"
+msgstr "描述样式"
 
-#~ msgid "Description max lines"
-#~ msgstr "描述最大行数"
+#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:169
+msgid "Description max lines"
+msgstr "描述最大行数"
 
 #~ msgid "Add tags"
 #~ msgstr "添加标签"
@@ -4661,13 +4664,15 @@ msgstr "没有高亮被修改。"
 #~ "Drag to reorder modules and toggle whether they are shown in the sidebar."
 #~ msgstr "拖拽排序模块，并切换是否在侧边栏中显示。"
 
-#~ msgid ""
-#~ "Show bookmark descriptions and tags in one line, or render them in "
-#~ "separate blocks."
-#~ msgstr "在一行中显示书签描述和标签，或分别渲染为独立区块。"
+#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:145
+msgid ""
+"Show bookmark descriptions and tags in one line, or render them in "
+"separate blocks."
+msgstr "在一行中显示书签描述和标签，或分别渲染为独立区块。"
 
-#~ msgid "Limit how many lines are shown for bookmark descriptions."
-#~ msgstr "限制书签描述显示的行数。"
+#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:174
+msgid "Limit how many lines are shown for bookmark descriptions."
+msgstr "限制书签描述显示的行数。"
 
 #~ msgid "By default, this feature uses a Google service to fetch favicons."
 #~ msgstr "默认情况下，此功能使用 Google 服务来获取 favicon。"

@@ -934,6 +934,10 @@ class LayoutDrawer extends Behavior {
     const grouped = Boolean(
       this.element.querySelector('[name="group_by_date"]')?.checked,
     );
+    const descriptionStyle =
+      this.element.querySelector(
+        '[name="bookmark_description_display"]:checked',
+      )?.value || "inline";
 
     const visible = {
       preview_placeholders: listOnly && previewOn,
@@ -941,6 +945,8 @@ class LayoutDrawer extends Behavior {
       random_mode: randomOn,
       random_target: randomOn && randomMode === "single",
       collapse_groups: grouped,
+      description_max_lines:
+        descriptionStyle === "separate" && mode !== "table",
     };
     Object.entries(visible).forEach(([name, shown]) =>
       this.setRowHidden(name, !shown),
