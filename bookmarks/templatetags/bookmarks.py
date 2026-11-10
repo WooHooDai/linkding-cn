@@ -49,15 +49,11 @@ def bookmark_search(
             ],
         )
         deleted_date_label = _("Date deleted")
-        trash_sort_choices = [
-            (BookmarkSearch.SORT_DELETED_ASC, f"{deleted_date_label} ↑"),
-            (BookmarkSearch.SORT_DELETED_DESC, f"{deleted_date_label} ↓"),
-        ]
         trash_date_filter_choices = [
             (BookmarkSearch.FILTER_DATE_BY_DELETED, deleted_date_label),
         ]
         preferences_form.fields["sort"].choices = (
-            trash_sort_choices + preferences_form.fields["sort"].choices
+            BookmarkSearchForm.trash_sort_choices()
         )
         preferences_form.fields["date_filter_by"].choices = (
             preferences_form.fields["date_filter_by"].choices

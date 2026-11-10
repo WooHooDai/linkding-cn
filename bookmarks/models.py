@@ -978,6 +978,16 @@ class BookmarkSearchForm(forms.Form):
             if search.is_modified(param) and param not in editable_fields:
                 self.fields[param].widget = forms.HiddenInput()
 
+    # 回收站独有的排序项，与 SORT_CHOICES 一起构成它的下拉；
+    # 视图（工具栏）与 bookmark_search 标签（筛选面板）共用这一份。
+    @classmethod
+    def trash_sort_choices(cls):
+        deleted_date_label = _("Date deleted")
+        return [
+            (BookmarkSearch.SORT_DELETED_ASC, f"{deleted_date_label} ↑"),
+            (BookmarkSearch.SORT_DELETED_DESC, f"{deleted_date_label} ↓"),
+        ] + cls.SORT_CHOICES
+
 
 # 搜索「兼容模式」（旧版搜索引擎）总开关。停用期间无论 legacy_search 配置为何，一律按新版
 # 逻辑解析查询；字段、表单与旧的解析实现全部保留，后续要恢复只需把此值改回 True。

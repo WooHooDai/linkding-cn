@@ -474,7 +474,7 @@ def trashed(request: HttpRequest):
         {
             "page_title": _("Trash - Linkding"),
             "bookmark_list": bookmark_list,
-            "sort_choices": BookmarkSearchForm.SORT_CHOICES,
+            "sort_choices": BookmarkSearchForm.trash_sort_choices(),
             "bundles": bundles,
             "domains": domains,
             "tag_cloud": tag_cloud,

@@ -1,5 +1,6 @@
 import re
 
+from bs4 import BeautifulSoup
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -22,6 +23,33 @@ class BookmarkTrashViewTestCase(TestCase, BookmarkFactoryMixin):
 
     def _get_bulk_action_values(self, response):
         return re.findall(r'<option value="(bulk_[a-z_]+)"', response.content.decode())
+
+    def _get_toolbar_sort_select(self, response):
+        soup = BeautifulSoup(response.content.decode(), "html.parser")
+        return soup.select_one('select[data-toolbar-nav="sort"]')
+
+    def test_toolbar_sort_offers_deleted_date(self):
+        self._setup_trashed_bookmark()
+        select = self._get_toolbar_sort_select(
+            self.client.get(reverse("linkding:bookmarks.trashed"))
+        )
+
+        values = [option["value"] for option in select.select("option")]
+        self.assertIn("deleted_asc", values)
+        self.assertIn("deleted_desc", values)
+
+        # 默认按删除时间倒序，下拉要如实回显，否则静默变成「Added ↑」
+        selected = select.select("option[selected]")
+        self.assertEqual([option["value"] for option in selected], ["deleted_desc"])
+
+    def test_toolbar_sort_omits_deleted_date_elsewhere(self):
+        select = self._get_toolbar_sort_select(
+            self.client.get(reverse("linkding:bookmarks.index"))
+        )
+
+        values = [option["value"] for option in select.select("option")]
+        self.assertNotIn("deleted_asc", values)
+        self.assertNotIn("deleted_desc", values)
 
     def test_allowed_bulk_actions(self):
         self._setup_trashed_bookmark()
