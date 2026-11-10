@@ -1,11 +1,9 @@
 import json
 import logging
 import time
-from functools import lru_cache
 from http import HTTPStatus
 from pathlib import Path
 
-import requests
 from django import forms as django_forms
 from django.conf import settings as django_settings
 from django.conf.locale import LANG_INFO
@@ -39,7 +37,7 @@ from bookmarks.models import (
     UserProfileQuickSettingsForm,
     UserProfileShortcutsForm,
 )
-from bookmarks.services import exporter, importer, tasks
+from bookmarks.services import exporter, importer, releases, tasks
 from bookmarks.type_defs import HttpRequest
 from bookmarks.utils import app_version
 from bookmarks.views import access
@@ -604,28 +602,22 @@ def save(request: HttpRequest):
     return _build_form_success_response(request, form_id)
 
 
-# Cache API call response, for one hour when using get_ttl_hash with default params
-@lru_cache(maxsize=1)
+# 结果按 get_ttl_hash 的粒度缓存一小时，见 services.releases
 def get_version_info(ttl_hash=None):
-    latest_version = None
-    try:
-        latest_version_url = (
-            "https://api.github.com/repos/WooHooDai/linkding-cn/releases/latest"
-        )
-        response = requests.get(latest_version_url, timeout=5)
-        json = response.json()
-        if response.status_code == 200 and "name" in json:
-            latest_version = json["name"][1:]
-    except requests.exceptions.RequestException:
-        pass
-
-    latest_version_info = ""
+    release = releases.get_latest_release(ttl_hash)
+    latest_version = releases.normalize_version(release["version"]) if release else ""
+    if not latest_version:
+        return app_version
     if latest_version == app_version:
-        latest_version_info = " (latest)"
-    elif latest_version is not None:
-        latest_version_info = f" (latest: {latest_version})"
+        return f"{app_version} (latest)"
+    return f"{app_version} (latest: {latest_version})"
 
-    return f"{app_version}{latest_version_info}"
+
+@login_required
+def release_info(request: HttpRequest):
+    """导航菜单的版本提示：GitHub 由服务端每小时查一次，浏览器只问本站。"""
+    release = releases.get_latest_release(get_ttl_hash())
+    return JsonResponse(release or {"version": ""})
 
 
 def get_ttl_hash(seconds=3600):

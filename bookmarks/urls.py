@@ -208,6 +208,11 @@ urlpatterns = [
         api_routes.render_markdown_api,
         name="api.render_markdown",
     ),
+    path(
+        "api/release-info/",
+        views.release_info,
+        name="api.release_info",
+    ),
     # Feeds
     path("feeds/<str:feed_key>/all", feeds.AllBookmarksFeed(), name="feeds.all"),
     path(

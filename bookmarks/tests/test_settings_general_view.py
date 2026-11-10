@@ -869,7 +869,7 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
 
     def test_get_version_info_just_displays_latest_when_versions_are_equal(self):
         latest_version_response_mock = Mock(
-            status_code=200, json=lambda: {"name": f"v{app_version}"}
+            status_code=200, json=lambda: {"tag_name": f"v{app_version}"}
         )
         with patch.object(requests, "get", return_value=latest_version_response_mock):
             version_info = get_version_info(random.random())
@@ -877,7 +877,7 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
 
     def test_get_version_info_shows_latest_version_when_versions_are_not_equal(self):
         latest_version_response_mock = Mock(
-            status_code=200, json=lambda: {"name": "v123.0.1"}
+            status_code=200, json=lambda: {"tag_name": "v123.0.1"}
         )
         with patch.object(requests, "get", return_value=latest_version_response_mock):
             version_info = get_version_info(random.random())

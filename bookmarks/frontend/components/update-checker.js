@@ -1,12 +1,14 @@
 import { Behavior, registerBehavior } from "./runtime.js";
 import { gettext } from "../utils/i18n.js";
-import { getCSRFToken } from "../utils/csrf.js";
 
 const CHECK_INTERVAL = 24 * 60 * 60 * 1000; // 24 hours
+const RETRY_INTERVAL = 60 * 60 * 1000; // 1 hour
 const STORAGE_KEY = "ld:update-checker";
 
-const GITHUB_API =
-  "https://api.github.com/repos/WooHooDai/linkding-cn/releases/latest";
+// 版本信息由服务端查（/api/release-info/），浏览器不直连 GitHub：
+// 匿名 API 有频率限制，国内直连也不稳。
+const RELEASE_API =
+  (document.documentElement.dataset.apiBaseUrl || "/api/") + "release-info/";
 
 // ── Storage (single key) ──
 
@@ -27,51 +29,66 @@ function saveState(state) {
   }
 }
 
+// ── Versions ──
+
 function getCurrentVersion() {
   return document.documentElement.dataset.appVersion || "";
 }
 
-function parseVersion(v) {
-  return v.replace(/^v/, "").trim();
+function versionParts(version) {
+  return String(version || "")
+    .replace(/^v/i, "")
+    .trim()
+    .split(".")
+    .map((part) => {
+      const value = parseInt(part, 10);
+      return Number.isNaN(value) ? 0 : value;
+    });
+}
+
+function compareVersions(a, b) {
+  const left = versionParts(a);
+  const right = versionParts(b);
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i++) {
+    const diff = (left[i] || 0) - (right[i] || 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+function isNewer(candidate, base) {
+  if (!candidate || !base) return false;
+  return compareVersions(candidate, base) > 0;
+}
+
+function isSameVersion(a, b) {
+  if (!a || !b) return false;
+  return compareVersions(a, b) === 0;
 }
 
 function shouldCheck(state) {
+  const now = Date.now();
+  if (state.retryAt && now < state.retryAt) return false;
   if (!state.lastCheck) return true;
-  return Date.now() - state.lastCheck > CHECK_INTERVAL;
+  return now - state.lastCheck > CHECK_INTERVAL;
 }
 
 // ── Network ──
 
 async function fetchLatestRelease() {
-  const resp = await fetch(GITHUB_API);
+  const resp = await fetch(RELEASE_API, { headers: { Accept: "application/json" } });
   if (!resp.ok) return null;
   const data = await resp.json();
+  if (!data || !data.version) return null;
   return {
-    version: data.tag_name || "",
-    name: data.name || "",
-    body: data.body || "",
-    url: data.html_url || "",
+    version: data.version,
+    name: data.name || data.version,
+    html: data.html || "",
+    url: data.url || "",
     publishedAt: data.published_at || "",
   };
 }
-
-async function renderMarkdown(text) {
-  try {
-    const resp = await fetch("/api/render-markdown/", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-CSRFToken": getCSRFToken(),
-      },
-      body: JSON.stringify({ markdown: text }),
-    });
-    if (!resp.ok) return null;
-    return (await resp.json()).html || null;
-  } catch {
-    return null;
-  }
-}
-
 
 function formatDate(iso) {
   if (!iso) return "";
@@ -159,6 +176,7 @@ class UpdateCheckerBehavior extends Behavior {
     this.menuItems = document.querySelectorAll("[ld-update-menu-item]");
     this.state = loadState();
 
+    this._dropStaleRelease();
     this._syncVisibility();
 
     // "New version" menu item click → open modal
@@ -179,53 +197,55 @@ class UpdateCheckerBehavior extends Behavior {
         await this._checkForUpdates();
       } catch (e) {
         console.error("[UpdateChecker]", e);
+        this._scheduleRetry();
       }
     }
   }
 
+  // 缓存的版本不高于当前版本就是过期记录（比如升过级），直接丢掉，
+  // 否则「新版本」会一直挂着，直到下一次检查成功为止。
+  _dropStaleRelease() {
+    const { release } = this.state;
+    if (release && !isNewer(release.version, getCurrentVersion())) {
+      delete this.state.release;
+      saveState(this.state);
+    }
+  }
+
   async _checkForUpdates() {
-    const current = parseVersion(getCurrentVersion());
+    const current = getCurrentVersion();
     if (!current) return;
 
     const release = await fetchLatestRelease();
-    this.state.lastCheck = Date.now();
-
     if (!release) {
-      saveState(this.state);
+      this._scheduleRetry();
       return;
     }
 
-    const latest = parseVersion(release.version);
-    if (!latest || latest === current) {
+    // 只有成功查到才重置 24 小时窗口，失败走 1 小时重试
+    this.state.lastCheck = Date.now();
+    delete this.state.retryAt;
+
+    if (isNewer(release.version, current)) {
+      this.state.release = release;
+    } else {
       delete this.state.release;
-      saveState(this.state);
-      this._syncVisibility();
-      return;
     }
-
-    let html = "";
-    if (release.body) {
-      html = (await renderMarkdown(release.body)) || "";
-    }
-
-    this.state.release = {
-      version: release.version,
-      name: release.name,
-      html,
-      url: release.url,
-      publishedAt: release.publishedAt,
-    };
     saveState(this.state);
 
     this._syncVisibility();
   }
 
+  _scheduleRetry() {
+    this.state.retryAt = Date.now() + RETRY_INTERVAL;
+    saveState(this.state);
+  }
+
   _syncVisibility() {
     const { release, dismissedVersion } = this.state;
-    const current = parseVersion(getCurrentVersion());
-    const hasUpdate = release && parseVersion(release.version) !== current;
-    const dotDismissed =
-      hasUpdate && parseVersion(release.version) === parseVersion(dismissedVersion || "");
+    const current = getCurrentVersion();
+    const hasUpdate = isNewer(release && release.version, current);
+    const dotDismissed = hasUpdate && isSameVersion(release.version, dismissedVersion);
 
     // Dots: show when there's an update and user hasn't dismissed
     this.dots.forEach((el) => {
