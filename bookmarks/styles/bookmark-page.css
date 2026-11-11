@@ -255,11 +255,21 @@ body.sidebar-push
 
 .sidebar-bar .sidebar-close-btn {
   display: none;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
   padding: 0;
-  height: auto;
   border: none;
+  border-radius: 4px;
   background: none;
   box-shadow: none;
+
+  &:hover {
+    background: var(--ld-icon-btn-hover-bg);
+    color: var(--text-color);
+  }
 }
 
 /* Bookmark area header controls */

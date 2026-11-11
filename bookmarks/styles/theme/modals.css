@@ -86,6 +86,14 @@ ld-confirm-dropdown {
     & .close {
       padding: 0;
       height: auto;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      box-shadow: none;
+
+      &:hover {
+        background: color-mix(in srgb, var(--text-color) 8%, transparent);
+      }
     }
   }
 

@@ -31,7 +31,14 @@
   }
 }
 
-/* 面板标题栏里的图标按钮（布局抽屉与右侧边栏的批量开合共用） */
+:root {
+  --ld-icon-btn-hover-bg: color-mix(
+    in srgb,
+    var(--text-color) 8%,
+    transparent
+  );
+}
+
 .ld-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -44,8 +51,12 @@
   background: transparent;
   color: var(--secondary-text-color);
   cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 
   &:hover:not([disabled]) {
+    background: var(--ld-icon-btn-hover-bg);
     color: var(--text-color);
   }
 
