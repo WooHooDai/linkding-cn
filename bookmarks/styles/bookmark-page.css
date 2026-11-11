@@ -281,12 +281,8 @@ body.sidebar-push
   min-width: 0;
 }
 
-.bookmarks-page .search-container {
-  flex: 1 1 0;
-  display: flex;
-  max-width: 300px;
-  margin-left: auto;
-  position: relative;
+/* ── 搜索框骨架：书签页与高亮页共用（.search-container 目前只有这两处用） ── */
+.search-container {
   /* 回车按钮的显隐看这一层：侧栏开合、工具栏按钮增减都会改宽度，
      用视口断点判断会算错 */
   container-type: inline-size;
@@ -299,18 +295,6 @@ body.sidebar-push
     --search-submit-space: calc(var(--unit-1) + var(--unit-6));
   }
 
-  @media (max-width: 600px) {
-    max-width: initial;
-    margin-left: 0;
-  }
-
-  /* Regular input */
-
-  & input[type="search"] {
-    height: var(--control-size);
-    -webkit-appearance: none;
-  }
-
   /* Enhanced auto-complete input */
   /* This needs a bit more wrangling to make the CSS component align with the attached button */
 
@@ -320,22 +304,10 @@ body.sidebar-push
     & .form-autocomplete-input {
       width: 100%;
       height: var(--control-size);
-
-      & input[type="search"] {
-        width: 100%;
-        height: 100%;
-        margin: 0;
-        border: none;
-        /* 文字不钻到右端的回车按钮下面 */
-        padding-right: calc(var(--control-padding-x) + var(--search-submit-space));
-      }
     }
   }
 
   /* Group search options button with search button */
-  height: var(--control-size);
-  border-radius: var(--border-radius);
-  box-shadow: var(--box-shadow-xs);
 
   & input,
   & .form-autocomplete-input {
@@ -380,7 +352,7 @@ body.sidebar-push
   }
 
   /* 空输入框没有可提交的内容：按钮不出现，右侧也不留位 */
-  & form:has(input:placeholder-shown) {
+  & form:has(.search-token-editor[data-empty="true"]) {
     --search-submit-space: 0px;
 
     & .search-submit {
@@ -420,6 +392,23 @@ body.sidebar-push
   .form-label-inline {
     margin-bottom: 0;
     white-space: nowrap;
+  }
+}
+
+/* 书签页的搜索盒：限宽、贴右、整组投影（高亮页用同一套骨架，盒子由各自页面决定） */
+.bookmarks-page .search-container {
+  flex: 1 1 0;
+  display: flex;
+  max-width: 300px;
+  margin-left: auto;
+  position: relative;
+  height: var(--control-size);
+  border-radius: var(--border-radius);
+  box-shadow: var(--box-shadow-xs);
+
+  @media (max-width: 600px) {
+    max-width: initial;
+    margin-left: 0;
   }
 }
 

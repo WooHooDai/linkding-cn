@@ -40,10 +40,8 @@
           <input type="hidden" name="date_filter_start" value="{{ date_filter_start }}">
           <input type="hidden" name="date_filter_end" value="{{ date_filter_end }}">
           <input type="hidden" name="bookmark_id" value="{{ bookmark_id }}">
-          <input type="search" name="q" class="form-input"
-                 placeholder="{% translate 'Search highlights and annotations...' %}"
-                 value="{{ search_q }}" />
-          <input type="submit" value="{% translate 'Search' %}" class="d-none">
+          {% translate "Search highlights and annotations..." as search_placeholder %}
+          {% include 'bookmarks/search_field.html' with search_placeholder=search_placeholder search_value=search_q %}
         </form>
 
         {# Filter settings dropdown #}

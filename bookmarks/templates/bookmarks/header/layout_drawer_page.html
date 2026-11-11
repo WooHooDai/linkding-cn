@@ -159,6 +159,26 @@
 
   <div class="ld-row">
     <div class="ld-row-text">
+      <span class="ld-row-label">{% translate "Search chips" %}<span class="ld-help" data-drawer-help>
+              <button type="button" class="ld-help-button"
+                      aria-label="{% translate 'More info' %}" aria-expanded="false">
+                <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-info"></use></svg>
+              </button>
+              <span class="ld-help-text" hidden>{% translate "Split search terms into chips in the search bar, so you can tell different term types apart and remove individual terms quickly." %}</span>
+            </span></span>
+    </div>
+    <div class="ld-row-control">
+      <label class="form-switch ld-switch">
+        <input type="checkbox" name="enable_search_chips"
+               data-pref="enable_search_chips" data-pref-apply="reload"
+               {% if request.user_profile.enable_search_chips %}checked{% endif %}>
+        <i class="form-icon"></i>
+      </label>
+    </div>
+  </div>
+
+  <div class="ld-row">
+    <div class="ld-row-text">
       <span class="ld-row-label">{% translate "Random button" %}<span class="ld-help" data-drawer-help>
               <button type="button" class="ld-help-button"
                       aria-label="{% translate 'More info' %}" aria-expanded="false">

@@ -28,13 +28,6 @@
     right: 0;
   }
 
-  & input[type="search"] {
-    height: var(--control-size);
-    -webkit-appearance: none;
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-  }
-
   & .dropdown-toggle {
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;

@@ -135,7 +135,7 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
             )
         helps = drawer.select(".ld-help")
         # 只保留指定的几项说明，其余不收
-        self.assertEqual(len(helps), 14)
+        self.assertEqual(len(helps), 15)
         for help_el in helps:
             self.assertTrue(help_el.select_one(".ld-help-button"))
             text = help_el.select_one(".ld-help-text")
@@ -153,6 +153,7 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         expected = [
             "Group by date",
             "Tag search mode",
+            "Search chips",
             "Random button",
             "Display Favicons",
             "Expand notes",

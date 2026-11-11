@@ -312,6 +312,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "bookmark_link_target",
             "web_archive_integration",
             "tag_search",
+            "enable_search_chips",
             "enable_sharing",
             "enable_public_sharing",
             "enable_favicons",

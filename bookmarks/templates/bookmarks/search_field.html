@@ -1,0 +1,22 @@
+{% load i18n %}
+{# 书签页与高亮页共用的搜索输入：同一套 chips 行为、同一套提交按钮 #}
+<ld-search-autocomplete
+  input-name="q"
+  input-placeholder="{{ search_placeholder }}"
+  input-value="{{ search_value }}"
+  target="{{ search_target|default:'_blank' }}"
+  mode="{{ search_mode|default:'' }}"
+  user="{{ search_user|default:'' }}"
+  shared="{{ search_shared|default:'' }}"
+  unread="{{ search_unread|default:'' }}"
+  {% if request.user_profile.enable_search_chips %}chips-enabled{% endif %}
+></ld-search-autocomplete>
+<button type="submit" class="btn search-submit"
+        aria-label="{% translate 'Search' %}" title="{% translate 'Search' %}">
+  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" stroke-width="2"
+       stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+    <path d="M19 5v5a4 4 0 0 1 -4 4h-11"></path>
+    <path d="M8 10l-4 4l4 4"></path>
+  </svg>
+</button>

@@ -192,7 +192,7 @@
   margin-left: 0;
 }
 
-.header-stack .search-container input[type="search"] {
+.header-stack .search-container .search-token-editor {
   min-width: 0;
 }
 

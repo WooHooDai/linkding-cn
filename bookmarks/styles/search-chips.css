@@ -1,0 +1,152 @@
+/* 查询条件直接长在搜索框里：已定型的片段是不可编辑的 chip，其余是普通文本。
+   两者拼起来就是完整查询，chip 只是同一串字符的另一种渲染形态。 */
+
+/* 回车按钮是浮层不占布局，但编辑器的滚动区必须停在它左侧：把让位放在容器上，
+   而不是编辑器的 padding-right——后者只加在滚动内容末尾，没滚到最右时末尾 chip
+   仍会被按钮压住。 */
+.search-container .form-autocomplete-input {
+  padding-right: var(--search-submit-space);
+}
+
+.search-token-editor {
+  /* 三类条件各取一种皮肤已有的语义色：标签用 --tag-color（与书签列表的标签同色），
+     限定条件用 --primary-text-color，自由词用正文色。底色和描边都从同一个色混出来，
+     换皮肤时整块自动跟着走。
+     要单独调色，在皮肤文件里补下面三行即可，不用碰选择器：
+       --search-chip-tag-color / --search-chip-keyword-color / --search-chip-term-color */
+  --chip-tag: var(--search-chip-tag-color, var(--tag-color, var(--text-color)));
+  --chip-keyword: var(
+    --search-chip-keyword-color,
+    var(--primary-text-color, var(--text-color))
+  );
+  --chip-term: var(--search-chip-term-color, var(--text-color));
+
+  position: relative;
+  box-sizing: border-box;
+  flex: 1 0 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 var(--control-padding-x);
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--input-text-color);
+  caret-color: var(--text-color);
+  font-family: inherit;
+  font-size: var(--font-size);
+  line-height: calc(var(--control-size) - 2 * var(--border-width));
+  /* 单行横向滚动：条件再多也只占输入框这一行，不会把工具栏往下推 */
+  white-space: pre;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  &[data-empty="true"]::before {
+    content: attr(data-placeholder);
+    position: absolute;
+    top: 0;
+    left: var(--control-padding-x);
+    color: var(--tertiary-text-color);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+}
+
+/* 查询字符串里的分隔空格仍留在 DOM 中（否则相邻条件会被后端读成一个词），
+   但完全不占可见宽度；词片段之间的间隔由下面两处 margin 决定。 */
+.search-chip-gap {
+  display: none;
+}
+
+.search-chip-draft {
+  margin-right: var(--unit-1);
+}
+
+.search-chip {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  max-width: 60%;
+  min-width: 0;
+  margin: 0 var(--unit-1) 0 0;
+  padding: 0.1em 0.15em;
+  font-size: 0.6rem;
+  line-height: 1.15;
+  color: var(--chip-term);
+  background: var(--body-color-contrast);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--border-radius);
+  cursor: pointer;
+  user-select: none;
+}
+
+.search-chip-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.05em;
+  min-width: 0;
+}
+
+.search-chip-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-chip-key {
+  flex: 0 0 auto;
+  /* 前缀（#、author:、!）比正文淡一档，读起来主次分明 */
+  opacity: 0.7;
+}
+
+.search-chip.is-tag {
+  color: var(--chip-tag);
+  border-color: color-mix(in srgb, var(--chip-tag) 32%, transparent);
+  background: color-mix(in srgb, var(--chip-tag) 10%, transparent);
+}
+
+.search-chip.is-field,
+.search-chip.is-keyword {
+  color: var(--chip-keyword);
+  border-color: color-mix(in srgb, var(--chip-keyword) 32%, transparent);
+  background: color-mix(in srgb, var(--chip-keyword) 9%, transparent);
+}
+
+/* 逻辑符号本身不携带查询内容，弱化成虚线框 */
+.search-chip.is-operator,
+.search-chip.is-paren {
+  background: transparent;
+  border-color: var(--border-color);
+  border-style: dashed;
+  color: var(--secondary-text-color);
+  font-family: var(--mono-font-family);
+}
+
+.search-chip-remove {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 1.25em;
+  height: 1.25em;
+  margin-left: 0.1em;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  box-shadow: none;
+  color: var(--secondary-text-color);
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--text-color) 10%, transparent);
+    color: var(--text-color);
+  }
+}

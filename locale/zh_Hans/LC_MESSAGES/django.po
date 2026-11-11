@@ -1947,6 +1947,14 @@ msgstr "分页器吸底"
 msgid "Tag search mode"
 msgstr "标签搜索模式"
 
+#: bookmarks/templates/bookmarks/header/layout_drawer_page.html
+msgid "Search chips"
+msgstr "搜索词胶囊"
+
+#: bookmarks/templates/bookmarks/header/layout_drawer_page.html
+msgid "Split search terms into chips in the search bar, so you can tell different term types apart and remove individual terms quickly."
+msgstr "将搜索框中的搜索词拆分成多个胶囊，方便区分搜索词类型、快速移除部分搜索词。"
+
 #: bookmarks/templates/bookmarks/header/layout_drawer_page.html:124
 msgid "In strict mode, tags must be prefixed with a hash character (#)."
 msgstr "在严格模式下，标签必须以井号（#）为前缀。"

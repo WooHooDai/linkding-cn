@@ -1379,6 +1379,8 @@ class UserProfile(models.Model):
         default=AUTHOR_SORT_COUNT,
     )
     legacy_search = models.BooleanField(default=False, null=False)
+    # 搜索框里把已输入的条件渲染成可点选的标签；默认关闭，关闭时是普通文本输入框
+    enable_search_chips = models.BooleanField(default=False, null=False)
     enable_sharing = models.BooleanField(default=False, null=False)
     enable_public_sharing = models.BooleanField(default=False, null=False)
     enable_favicons = models.BooleanField(default=True, null=False)
@@ -2160,6 +2162,7 @@ class UserProfileForm(forms.ModelForm):
             "bookmark_link_target",
             "web_archive_integration",
             "tag_search",
+            "enable_search_chips",
             "tag_grouping",
             "legacy_search",
             "enable_sharing",
@@ -2301,6 +2304,7 @@ class UserProfileQuickSettingsForm(forms.ModelForm):
             "bookmark_link_target",
             "web_archive_integration",
             "tag_search",
+            "enable_search_chips",
             "tag_grouping",
             "legacy_search",
             "display_url",

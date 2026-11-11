@@ -1,27 +1,10 @@
 {% load i18n shared %}
+{% translate 'Search for words or #tags' as search_placeholder %}
 
 <div class="search-container">
   <form id="search" action="" method="get" role="search">
-    <ld-search-autocomplete
-      input-name="q"
-      input-placeholder="{% translate 'Search for words or #tags' %}"
-      input-value="{{ search.q|default_if_none:'' }}"
-      target="{{ request.user_profile.bookmark_link_target }}"
-      mode="{{ mode }}"
-      user="{{ search.user }}"
-      shared="{{ search.shared }}"
-      unread="{{ search.unread }}"
-    ></ld-search-autocomplete>
     {# 候选列表点选后不必回到键盘：鼠标直接点输入框右端的回车按钮提交 #}
-    <button type="submit" class="btn search-submit"
-            aria-label="{% translate 'Search' %}" title="{% translate 'Search' %}">
-      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" stroke-width="2"
-           stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
-        <path d="M19 5v5a4 4 0 0 1 -4 4h-11"></path>
-        <path d="M8 10l-4 4l4 4"></path>
-      </svg>
-    </button>
+    {% include 'bookmarks/search_field.html' with search_placeholder=search_placeholder search_value=search.q|default_if_none:'' search_target=request.user_profile.bookmark_link_target search_mode=mode search_user=search.user search_shared=search.shared search_unread=search.unread %}
     {% for hidden_field in search_form.hidden_fields %}
       {{ hidden_field }}
     {% endfor %}

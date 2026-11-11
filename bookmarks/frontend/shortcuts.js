@@ -60,7 +60,8 @@ document.addEventListener("keydown", (event) => {
   const isInputTarget =
     targetNodeName === "INPUT" ||
     targetNodeName === "SELECT" ||
-    targetNodeName === "TEXTAREA";
+    targetNodeName === "TEXTAREA" ||
+    event.target.isContentEditable;
 
   if (isInputTarget) {
     return;
@@ -112,7 +113,9 @@ document.addEventListener("keydown", (event) => {
   }
 
   if (action === "focus_search") {
-    const searchInput = document.querySelector('input[type="search"]');
+    const searchInput = document.querySelector(
+      ".search-token-editor, input[type='search']",
+    );
     if (searchInput) {
       searchInput.focus();
       event.preventDefault();
