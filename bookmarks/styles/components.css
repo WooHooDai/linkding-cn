@@ -37,14 +37,23 @@
     var(--text-color) 8%,
     transparent
   );
+  /* 左右两个面板顶栏共用同一规格：抽屉按内容撑高会比侧边栏多 4px */
+  --ld-panel-header-height: calc(
+    var(--control-size-lg) + 2 * var(--unit-2) + var(--border-width)
+  );
+  /* 高亮页工具栏矮一档，两个面板一起跟着降，不能只降侧边栏 */
+  --ld-panel-header-height-compact: calc(
+    var(--control-size) + 2 * var(--unit-2) + var(--border-width)
+  );
+  --ld-panel-icon-btn-size: 26px;
 }
 
 .ld-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: var(--ld-panel-icon-btn-size);
+  height: var(--ld-panel-icon-btn-size);
   padding: 0;
   border: 0;
   border-radius: 4px;

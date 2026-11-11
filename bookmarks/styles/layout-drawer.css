@@ -98,8 +98,15 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--unit-2);
-  padding: var(--unit-3) var(--unit-4);
+  height: var(--ld-panel-header-height);
+  padding: 0 var(--unit-4);
   border-bottom: var(--border-width) solid var(--secondary-border-color);
+}
+
+/* 高亮页的工具栏矮一档，抽屉顶栏跟着降，两条底边才不会错开。
+   抽屉挂在页面容器之外，只能从 body 反查页面类型 */
+body:has(.highlights-page) .layout-drawer-header {
+  height: var(--ld-panel-header-height-compact);
 }
 
 .layout-drawer-title {
@@ -121,8 +128,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: var(--ld-panel-icon-btn-size);
+  height: var(--ld-panel-icon-btn-size);
   padding: 0;
   border: 0;
   border-radius: 4px;

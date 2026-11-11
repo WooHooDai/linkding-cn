@@ -218,8 +218,9 @@ body.sidebar-push
   justify-content: flex-end;
   gap: var(--unit-2);
   background: var(--body-color);
-  /* 与左侧书签工具栏同规格：36 标题行 + 上下各 8 + 1 边框，内容在其中垂直居中 */
-  height: calc(var(--control-size-lg) + 2 * var(--unit-2) + var(--border-width));
+  /* 与左侧书签工具栏同规格：36 标题行 + 上下各 8 + 1 边框，内容在其中垂直居中；
+     布局抽屉顶栏取同一个变量，两侧底边才能齐平 */
+  height: var(--ld-panel-header-height);
   /* 工具条与内容的分界；第一个模块上方不再另画上线，中间不留空白 */
   margin-bottom: 0;
   border-bottom: var(--border-width) solid var(--sidebar-divider-color);
@@ -237,9 +238,10 @@ body.sidebar-push
   }
 }
 
-/* 高亮页没有左侧标题栏，顶栏不必与它对高，用矮一档的工具条 */
+/* 高亮页没有左侧标题栏，顶栏不必与它对高，用矮一档的工具条；
+   布局抽屉顶栏有对应的同款规则，两个面板始终等高 */
 .highlights-page .sidebar-bar {
-  height: calc(var(--control-size) + 2 * var(--unit-2) + var(--border-width));
+  height: var(--ld-panel-header-height-compact);
 }
 
 /* 用户名：这一行本来只有右侧两颗按钮，左侧靠它变成真正的面板标题 */
@@ -258,8 +260,8 @@ body.sidebar-push
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: var(--ld-panel-icon-btn-size);
+  height: var(--ld-panel-icon-btn-size);
   padding: 0;
   border: none;
   border-radius: 4px;
