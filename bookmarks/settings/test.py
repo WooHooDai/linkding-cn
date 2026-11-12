@@ -6,6 +6,7 @@ Optimized for speed: in-memory database, synchronous tasks, minimal logging.
 # ruff: noqa
 
 import os
+import tempfile
 
 from .base import *
 
@@ -24,9 +25,14 @@ DATABASES = {
 }
 
 # Huey tasks execute synchronously in tests
+# 队列文件必须落到临时目录：DATABASES.NAME 为 :memory: 时 djhuey 会把它当队列名，
+# 若 filename 仍指向 data/tasks.sqlite3，任务会写进开发队列且永远不会被消费。
 HUEY = {
     **HUEY,
     "immediate": True,
+    "filename": os.path.join(
+        tempfile.mkdtemp(prefix="linkding-tasks-test-"), "tasks.sqlite3"
+    ),
 }
 
 # Task unit tests opt in explicitly. CRUD tests must not run the production
