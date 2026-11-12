@@ -443,7 +443,9 @@ LD_SITE_ADAPTERS_DIR = os.getenv(
 
 # Snapshot retry delays in seconds (comma-separated).
 # The number of retries equals the length of this array.
-# Example: "60,300,1500" means 3 retries with delays of 1min, 5min, 25min.
+# Example: "60,300,300" means 3 retries with delays of 1min, 5min, 5min.
+# 原默认值为 "60,300,1500"，第三次重试要等 25 分钟，比「白天随手点一下」的
+# 心理预期长太多，用户体验上等同于卡死，故与第二次持平。
 #
 # Technical notes:
 # - Values < 30s are allowed but not recommended:
@@ -454,7 +456,7 @@ LD_SITE_ADAPTERS_DIR = os.getenv(
 # - Recommended minimum: 30 seconds
 LD_SNAPSHOT_RETRY_DELAYS = [
     int(x.strip())
-    for x in os.getenv("LD_SNAPSHOT_RETRY_DELAYS", "60,300,1500").split(",")
+    for x in os.getenv("LD_SNAPSHOT_RETRY_DELAYS", "60,300,300").split(",")
     if x.strip()
 ]
 
