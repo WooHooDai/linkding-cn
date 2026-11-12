@@ -2805,6 +2805,19 @@ class BookmarkAssetItem:
         self.content_type = asset.content_type
         self.status = asset.status
 
+        # 排队中但已失败过的快照带重试进度：否则「排队中」会把重试等待误读成卡队列
+        self.retry_hint = ""
+        if asset.status == BookmarkAsset.STATUS_PENDING and asset.retry_count:
+            if asset.next_retry_at:
+                retry_at = timezone.localtime(asset.next_retry_at).strftime("%H:%M")
+                self.retry_hint = _(
+                    "Retried %(count)s times, next try at %(time)s"
+                ) % {"count": asset.retry_count, "time": retry_at}
+            else:
+                self.retry_hint = _("Retried %(count)s times") % {
+                    "count": asset.retry_count
+                }
+
         icon_classes = []
         text_classes = []
         if asset.status == BookmarkAsset.STATUS_PENDING:

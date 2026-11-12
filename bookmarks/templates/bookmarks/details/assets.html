@@ -10,7 +10,7 @@
           <div class="list-item-text {{ asset.text_classes }}">
           <span class="truncate" data-display-name>
             {{ asset.display_name }}
-            {% if asset.status == 'pending' %}(queued){% endif %}
+            {% if asset.status == 'pending' %}({% if asset.retry_hint %}{{ asset.retry_hint }}{% else %}{% translate "queued" %}{% endif %}){% endif %}
             {% if asset.status == 'failure' %}(failed){% endif %}
           </span>
             {% if asset.file_size %}

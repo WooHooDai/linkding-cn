@@ -1264,8 +1264,17 @@ msgstr "上传文件"
 
 #: bookmarks/templates/bookmarks/details/assets_inline.html:12
 #: bookmarks/templates/bookmarks/details/assets_inline.html:18
+#: bookmarks/templates/bookmarks/details/assets.html:12
 msgid "queued"
 msgstr "排队中"
+
+#: bookmarks/views/contexts.py:2816
+msgid "Retried %(count)s times, next try at %(time)s"
+msgstr "已重试 %(count)s 次，%(time)s 再试"
+
+#: bookmarks/views/contexts.py:2820
+msgid "Retried %(count)s times"
+msgstr "已重试 %(count)s 次"
 
 #: bookmarks/templates/bookmarks/details/assets_inline.html:13
 #: bookmarks/templates/bookmarks/details/assets_inline.html:19
