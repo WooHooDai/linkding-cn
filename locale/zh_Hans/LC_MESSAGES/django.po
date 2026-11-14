@@ -78,11 +78,6 @@ msgstr "无效的令牌请求头。未提供凭据。"
 msgid "Invalid token header. Token string should not contain spaces."
 msgstr "无效的令牌请求头。令牌字符串不应包含空格。"
 
-#: bookmarks/api/auth.py:34
-msgid ""
-"Invalid token header. Token string should not contain invalid characters."
-msgstr "无效的令牌请求头。令牌字符串不应包含无效字符。"
-
 #: bookmarks/api/routes.py:616
 msgid "Reading progress has been updated elsewhere."
 msgstr "阅读进度已在其他位置更新。"
@@ -492,7 +487,7 @@ msgstr "最新快照"
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:162
 #: bookmarks/templates/bookmarks/list/parts/date_link.html:21
 msgid "Reader mode"
-msgstr "阅读模式"
+msgstr "阅读页"
 
 #: bookmarks/models.py:1014 bookmarks/templates/bookmarks/details/form.html:30
 #: bookmarks/templates/bookmarks/details/modal.html:86
@@ -772,38 +767,13 @@ msgstr "图标"
 msgid "Result validity (days)"
 msgstr "结果有效期（天）"
 
-#: bookmarks/models.py:1374
-msgid ""
-"How many days a health check result stays valid before it is considered "
-"expired. Leave empty to use the global default (LINK_HEALTH_MAX_AGE_DAYS, "
-"default 15)."
-msgstr ""
-"健康检查结果的有效期（天）。留空则使用全局默认值（LINK_HEALTH_MAX_AGE_DAYS，"
-"默认 15）。"
-
 #: bookmarks/models.py:1382 bookmarks/templates/settings/general.html:471
 msgid "Check concurrency"
 msgstr "检查并发"
 
-#: bookmarks/models.py:1384
-msgid ""
-"Number of parallel health check workers. Leave empty to use the global "
-"default (LD_HEALTH_CHECK_WORKERS, default 8)."
-msgstr ""
-"并行健康检查 worker 数。留空则使用全局默认值（LD_HEALTH_CHECK_WORKERS，默认 "
-"8）。"
-
 #: bookmarks/models.py:1391 bookmarks/templates/settings/general.html:487
 msgid "Per-domain interval (seconds)"
 msgstr "每域名间隔（秒）"
-
-#: bookmarks/models.py:1393
-msgid ""
-"Minimum interval between requests to the same domain. Leave empty to use the "
-"global default (LD_METADATA_DOMAIN_COOLDOWN_SEC)."
-msgstr ""
-"同一域名请求的最小间隔（秒）。留空则使用全局默认值"
-"（LD_METADATA_DOMAIN_COOLDOWN_SEC）。"
 
 #: bookmarks/models.py:1429
 #: bookmarks/templates/bookmarks/header/layout_drawer_page.html:173
@@ -953,16 +923,6 @@ msgstr "聚焦搜索框"
 #: bookmarks/models.py:2597 bookmarks/templates/settings/general.html:877
 msgid "Show notes"
 msgstr "显示笔记"
-
-#: bookmarks/models.py:2659
-msgid ""
-"This version replaces the search engine with a new implementation that "
-"supports logical operators (and, or, not). If you run into any issues with "
-"the new search, you can switch back to the old one by enabling legacy search "
-"in the settings."
-msgstr ""
-"此版本将搜索引擎替换为支持逻辑运算符（and、or、not）的新实现。如果你在新搜索"
-"中遇到问题，可在设置中启用搜索的 兼容模式 切回旧版。"
 
 #: bookmarks/models.py:2721
 msgid "Login page"
@@ -1502,32 +1462,9 @@ msgstr "编辑书签"
 msgid "Invalid search query"
 msgstr "无效的搜索语句"
 
-#: bookmarks/templates/bookmarks/empty_bookmarks.html:6
-#, python-format
-msgid ""
-"The search query you entered is not valid. Common reasons are unclosed "
-"parentheses or a logical operator (AND, OR, NOT) without operands. The error "
-"message from the parser is: \"%(error_message)s\"."
-msgstr ""
-"你输入的搜索语句无效。常见原因是括号未闭合，或逻辑运算符（AND、OR、NOT）缺少"
-"操作数。解析器返回的错误信息为：“%(error_message)s”。"
-
 #: bookmarks/templates/bookmarks/empty_bookmarks.html:11
 msgid "You have no bookmarks yet"
 msgstr "你还没有书签"
-
-#: bookmarks/templates/bookmarks/empty_bookmarks.html:16
-#, python-format
-msgid ""
-"You can get started by <a href=\"%(add_bookmark_url)s\">adding</a> "
-"bookmarks, <a href=\"%(settings_url)s\">importing</a> your existing "
-"bookmarks or configuring the <a href=\"%(integrations_url)s\">browser "
-"extension</a> or the <a href=\"%(integrations_url)s\">bookmarklet</a>."
-msgstr ""
-"你可以通过 <a href=\"%(add_bookmark_url)s\">新增</a> 书签、<a "
-"href=\"%(settings_url)s\">导入</a> 现有书签，或配置 <a "
-"href=\"%(integrations_url)s\">浏览器扩展</a> 或 <a "
-"href=\"%(integrations_url)s\">书签小程序</a> 来开始使用。"
 
 #: bookmarks/templates/bookmarks/form.html:13
 #: bookmarks/templates/bookmarks/form.html:65
@@ -1552,32 +1489,9 @@ msgstr "如果标签不存在，它会被自动创建。"
 msgid "This URL is already bookmarked."
 msgstr "该 URL 书签已存在。"
 
-#: bookmarks/templates/bookmarks/form.html:54
-msgid ""
-"The form has been pre-filled with the existing bookmark, and saving it will "
-"update the existing bookmark."
-msgstr "本页面将使用现有书签的信息填充，保存本页面将更新现有书签信息。"
-
-#: bookmarks/templates/bookmarks/form.html:57
-msgid ""
-"This URL is already bookmarked, but the bookmark is currently in the trash."
-msgstr "该 URL 书签已存在，但当前位于回收站。"
-
-#: bookmarks/templates/bookmarks/form.html:58
-msgid ""
-"The form has been pre-filled with the existing bookmark, and saving it will "
-"update and restore that bookmark."
-msgstr "本页面将使用现有书签的信息填充，保存本页面将更新并恢复该书签。"
-
 #: bookmarks/templates/bookmarks/form.html:101
 msgid "Additional notes. Markdown is supported."
 msgstr "额外的笔记，支持 Markdown 格式。"
-
-#: bookmarks/templates/bookmarks/form.html:145
-msgid ""
-"Unread bookmarks can be filtered and marked as read after you have reviewed "
-"them."
-msgstr "未读书签可以被筛选，并可在查看后标记为已读。"
 
 #: bookmarks/templates/bookmarks/form.html:157
 msgid "Share this bookmark with registered users and anonymous visitors."
@@ -1631,19 +1545,6 @@ msgstr "Linkding"
 #: bookmarks/templates/bookmarks/header/layout_drawer.html:10
 msgid "Manage quick tags"
 msgstr "快捷标签管理"
-
-#: bookmarks/templates/bookmarks/header/layout_drawer.html:11
-#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:365
-msgid ""
-"Quick tags allow adding one or more specified tags to a bookmark with a "
-"single click."
-msgstr "快捷标签允许一键为书签添加一个或多个指定标签。"
-
-#: bookmarks/templates/bookmarks/header/layout_drawer.html:11
-msgid ""
-"Quick tags can be displayed directly on the bookmark action bar, or "
-"collected in a quick tags submenu."
-msgstr "快捷标签可以直接显示在书签操作栏中，或收纳到快捷标签子菜单中。"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer.html:11
 msgid "When displayed directly, quick tags can be shown as icons or text."
@@ -1723,12 +1624,6 @@ msgid "Display Favicons"
 msgstr "显示 Favicons"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:13
-msgid ""
-"Automatically load favicons for bookmarked websites and display them next to "
-"each bookmark."
-msgstr "自动为收藏的网站加载 favicon 并显示在每个书签旁边。"
-
-#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:13
 msgid "Enabling this feature downloads all missing favicons in the background."
 msgstr "启用此功能将在后台下载所有缺失的 favicon。"
 
@@ -1752,26 +1647,9 @@ msgstr "你也可以使用键盘快捷键临时展开所有笔记"
 msgid "Display preview images"
 msgstr "显示预览图"
 
-#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:71
-msgid ""
-"Automatically load preview images for bookmarked websites and display them "
-"next to each bookmark."
-msgstr "自动为收藏的网站加载预览图并显示在每个书签旁边。"
-
-#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:71
-msgid ""
-"Enabling this feature downloads missing preview images in the background."
-msgstr "启用此功能将在后台下载缺失的预览图。"
-
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:87
 msgid "Display preview image placeholders"
 msgstr "显示预览图占位图"
-
-#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:92
-msgid ""
-"Show a placeholder image when a bookmark has no preview image or the preview "
-"image cannot be loaded."
-msgstr "当书签没有预览图或预览图加载失败时显示占位图。"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:107
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:110
@@ -1795,12 +1673,6 @@ msgstr "日期点击导航"
 msgid "Prefetch internal links"
 msgstr "预取内部链接"
 
-#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:177
-msgid ""
-"Prefetch internal links when users hover over them. This improves perceived "
-"speed, but increases server load."
-msgstr "当用户悬停时预取内部链接。这能提升感知速度，但会增加服务器负载。"
-
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:200
 #: bookmarks/templates/bookmarks/header/layout_drawer_page.html:87
 msgid "Toolbar"
@@ -1809,12 +1681,6 @@ msgstr "工具栏"
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:205
 msgid "Auto-hide"
 msgstr "自动隐藏"
-
-#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:210
-msgid ""
-"Toolbar items stay hidden until you hover a bookmark, and the bookmark date "
-"is always shown."
-msgstr "工具栏项默认隐藏，悬停书签才显示；书签日期始终显示。"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:225
 #: bookmarks/templates/bookmarks/header/layout_drawer_page.html:229
@@ -1911,12 +1777,6 @@ msgstr "列表视图"
 msgid "Group by date"
 msgstr "按日期分组"
 
-#: bookmarks/templates/bookmarks/header/layout_drawer_page.html:47
-msgid ""
-"Group bookmarks by when they were added: today, yesterday, this week, this "
-"month, by month."
-msgstr "书签按添加日期分组显示：今天、昨天、本周、本月、按月"
-
 #: bookmarks/templates/bookmarks/header/layout_drawer_page.html:63
 #: bookmarks/templates/bookmarks/highlights/layout_drawer.html:110
 msgid "Collapse groups"
@@ -1972,24 +1832,10 @@ msgstr "在严格模式下，标签必须以井号（#）为前缀。"
 msgid "In lax mode, tags can also be found without the hash character."
 msgstr "在宽松模式下，不加井号也能搜索到标签。"
 
-#: bookmarks/templates/bookmarks/header/layout_drawer_page.html:124
-msgid ""
-"Without the hash character, tags are harder to distinguish from ordinary "
-"search terms, so unrelated results may also match."
-msgstr "不加井号时，标签更难与普通搜索词区分，可能匹配到无关结果。"
-
 #: bookmarks/templates/bookmarks/header/layout_drawer_page.html:147
 #: bookmarks/templates/bookmarks/highlights/layout_drawer.html:157
 msgid "Random button"
 msgstr "随机按钮"
-
-#: bookmarks/templates/bookmarks/header/layout_drawer_page.html:152
-msgid ""
-"Whether to show a random button in the toolbar. It shuffles the bookmark "
-"list, or opens a random bookmark."
-msgstr ""
-"是否在工具栏显示一个随机按钮。该按钮可将书签列表随机排序，也可随机打开某个书"
-"签"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_page.html:168
 msgid "Random mode"
@@ -2024,12 +1870,6 @@ msgstr "更多选项"
 #: bookmarks/templates/bookmarks/header/layout_drawer_page.html:281
 msgid "Other settings"
 msgstr "其他设置"
-
-#: bookmarks/templates/bookmarks/header/layout_drawer_page.html:287
-msgid ""
-"Configure bookmark automation, sharing scope, health check and other "
-"miscellaneous settings."
-msgstr "配置书签自动化、分享范围、健康检查及其他杂项。"
 
 #: bookmarks/templates/bookmarks/header/more_menu.html:19
 #: bookmarks/templates/bookmarks/header/more_menu.html:22
@@ -2239,12 +2079,6 @@ msgstr "每页高亮数"
 msgid "Group highlights by bookmark, by website domain, or by highlight color."
 msgstr "按书签、网站域名或高亮颜色分组。"
 
-#: bookmarks/templates/bookmarks/highlights/layout_drawer.html:89
-msgid ""
-"This is the default for the list; the filter panel can still override it for "
-"the current view."
-msgstr "这是列表的默认分组方式；筛选面板仍可为当前视图临时覆盖。"
-
 #: bookmarks/templates/bookmarks/highlights/layout_drawer.html:123
 msgid "Page toolbar"
 msgstr "页面工具栏"
@@ -2272,16 +2106,6 @@ msgstr "单项复制格式"
 #: bookmarks/templates/settings/general.html:710
 msgid "Content format when copying a single highlight and/or annotation."
 msgstr "复制单条高亮和/或批注时的内容格式。"
-
-#: bookmarks/templates/bookmarks/highlights/layout_drawer.html:274
-#: bookmarks/templates/settings/general.html:711
-#, python-brace-format
-msgid ""
-"<code>${highlight}</code> as highlight placeholder, <code>${annotation}</"
-"code> as annotation placeholder."
-msgstr ""
-"<code>${highlight}</code> 作为高亮占位符，<code>${annotation}</code> 作为批注"
-"占位符。"
 
 #: bookmarks/templates/bookmarks/highlights/layout_drawer.html:274
 #: bookmarks/templates/settings/general.html:714
@@ -2766,12 +2590,6 @@ msgstr "书签不得包含任何这些标签。"
 msgid "Top-level filter"
 msgstr "顶级过滤器"
 
-#: bookmarks/templates/bundles/form.html:68
-msgid ""
-"If disabled, this filter can be collapsed or expanded by the nearest top-"
-"level filter above it."
-msgstr "如果禁用，此过滤器可以被最近的上级顶级过滤器折叠或展开。"
-
 #: bookmarks/templates/bundles/form.html:78
 msgid "Show the number of bookmarks in this group in the sidebar."
 msgstr "在侧边栏显示此分组中的书签数量。"
@@ -2892,37 +2710,13 @@ msgstr "网站适配 - Linkding"
 msgid "Credentials Manage"
 msgstr "凭据管理"
 
-#: bookmarks/templates/settings/adapters.html:33
-msgid ""
-"Some websites require login to access their content. Provide your "
-"credentials below so linkding can fetch metadata, snapshots, and reader-mode "
-"articles from those sites."
-msgstr ""
-"某些网站需要登录才能访问内容。在下方提供您的凭据，linkding 即可从这些站点获取"
-"元数据、快照和阅读模式文章。"
-
 #: bookmarks/templates/settings/adapters.html:40
 msgid "Security Notice"
 msgstr "安全提示"
 
-#: bookmarks/templates/settings/adapters.html:41
-msgid ""
-"Your credentials are encrypted at rest but remain accessible to all admin "
-"users of this instance. Do not provide credentials if you don't trust the "
-"administrators."
-msgstr ""
-"您的凭据已加密存储，但本实例的所有管理员仍可访问。如果您不信任管理员，请勿提"
-"供凭据。"
-
 #: bookmarks/templates/settings/adapters.html:51
 msgid "Snapshot Preferences"
 msgstr "快照偏好设置"
-
-#: bookmarks/templates/settings/adapters.html:56
-msgid ""
-"Control which page elements to keep or remove when generating snapshots for "
-"each site."
-msgstr "控制为每个站点生成快照时保留或移除哪些页面元素。"
 
 #: bookmarks/templates/settings/adapters.html:65
 #: bookmarks/templates/settings/credentials_manage.html:10
@@ -3055,17 +2849,6 @@ msgstr "刷新令牌"
 msgid "General - Linkding"
 msgstr "通用 - Linkding"
 
-#: bookmarks/templates/settings/general.html:48
-msgid ""
-"Choose the interface language. After saving, the selected language takes "
-"precedence over the browser language."
-msgstr "选择界面语言。保存后，所选语言将优先于浏览器语言。"
-
-#: bookmarks/templates/settings/general.html:100
-msgid ""
-"Choose a light or dark theme, or automatically follow your system setting."
-msgstr "选择浅色或深色主题，或自动跟随系统设置。"
-
 #: bookmarks/templates/settings/general.html:124
 msgid "Custom CSS"
 msgstr "自定义 CSS"
@@ -3099,15 +2882,6 @@ msgstr "丢弃草稿"
 msgid "List appearance"
 msgstr "列表页外观"
 
-#: bookmarks/templates/settings/general.html:174
-msgid ""
-"View mode, bookmarks per page, what each bookmark shows, and the row toolbar "
-"are now adjusted in the layout panel on the bookmarks page, so you can see "
-"the result while changing it."
-msgstr ""
-"视图模式、每页数量、条目显示的内容以及行工具栏，现在都在书签列表页的「布局」"
-"面板里调整，改完当场就能看到效果。"
-
 #: bookmarks/templates/settings/general.html:178
 msgid "Open layout panel"
 msgstr "打开布局面板"
@@ -3115,12 +2889,6 @@ msgstr "打开布局面板"
 #: bookmarks/templates/settings/general.html:195
 msgid "Compatibility mode"
 msgstr "兼容模式"
-
-#: bookmarks/templates/settings/general.html:197
-msgid ""
-"Enable the old search behavior if the new logical search syntax causes "
-"unexpected results."
-msgstr "如果新的逻辑搜索语法导致意外结果，请启用旧的搜索行为。"
 
 #: bookmarks/templates/settings/general.html:220
 msgid "Default unread"
@@ -3146,40 +2914,6 @@ msgstr "每行一条规则，将 URL 映射到一个或多个标签。例如："
 msgid "Custom domain normalization"
 msgstr "自定义域名归一化"
 
-#: bookmarks/templates/settings/general.html:290
-msgid ""
-"1. Rules affect domain filtering logic, reflected in the sidebar \"Domains\" "
-"module and favicon-based domain filtering.<br> 2. Each line configures one "
-"rule. There are two types of rules:<br> (1) Subdomain normalization: e.g., "
-"<code>a.com</code> normalizes <code>1.a.com</code> and <code>2.a.com</code> "
-"under <code>a.com</code><br> (2) Cross-domain mapping: e.g., <code>b.com -> "
-"a.com</code> normalizes <code>1.b.com</code> and <code>2.b.com</code> under "
-"<code>a.com</code><br> 3. After configuring a subdomain normalization rule "
-"like <code>a.com</code>, adding a subdomain like <code>3.a.com</code> keeps "
-"<code>3.a.com</code> unnormalized:<br> (1) In the sidebar \"Domains\" "
-"module, <code>a.com</code> expands to show <code>3.a.com</code> "
-"separately<br> (2) Clicking the favicon of <code>3.a.com</code> bookmarks "
-"will not force filtering by <code>a.com</code><br> 4. After configuring a "
-"cross-domain mapping rule like <code>b.com -> a.com</code>, adding a rule "
-"like <code>b.com</code> keeps <code>b.com</code> unnormalized:<br> (1) In "
-"the sidebar \"Domains\" module, <code>a.com</code> expands to show "
-"<code>b.com</code> separately<br> (2) Clicking the favicon of <code>b.com</"
-"code> bookmarks will not force filtering by <code>a.com</code>"
-msgstr ""
-"1. 规则影响域名筛选逻辑，反映在侧边栏\"域名\"模块和基于 favicon 的域名筛选"
-"中。<br> 2. 每行配置一条规则。有两种类型的规则：<br> (1) 子域名归一化：例如 "
-"<code>a.com</code> 将 <code>1.a.com</code> 和 <code>2.a.com</code> 归一化到 "
-"<code>a.com</code><br> (2) 跨域名映射：例如 <code>b.com -> a.com</code> 将 "
-"<code>1.b.com</code> 和 <code>2.b.com</code> 归一化到 <code>a.com</code><br> "
-"3. 配置子域名归一化规则（如 <code>a.com</code>）后，添加子域名（如 "
-"<code>3.a.com</code>）会保持 <code>3.a.com</code> 不被归一化：<br> (1) 在侧边"
-"栏\"域名\"模块中，<code>a.com</code> 展开后单独显示 <code>3.a.com</code><br> "
-"(2) 点击 <code>3.a.com</code> 书签的 favicon 不会强制按 <code>a.com</code> 筛"
-"选<br> 4. 配置跨域名映射规则（如 <code>b.com -> a.com</code>）后，添加规则 "
-"<code>b.com</code> 会保持 <code>b.com</code> 不被归一化：<br> (1) 在侧边栏"
-"\"域名\"模块中，<code>a.com</code> 展开后单独显示 <code>b.com</code><br> (2) "
-"点击 <code>b.com</code> 书签的 favicon 不会强制按 <code>a.com</code> 筛选"
-
 #: bookmarks/templates/settings/general.html:350
 #: bookmarks/templates/settings/general.html:376
 msgid "Snapshots"
@@ -3188,12 +2922,6 @@ msgstr "快照"
 #: bookmarks/templates/settings/general.html:352
 msgid "Automatically create snapshots when adding new bookmarks."
 msgstr "添加新书签时自动创建快照。"
-
-#: bookmarks/templates/settings/general.html:353
-msgid ""
-"If disabled, snapshots can still be created manually from the bookmark "
-"details view."
-msgstr "如果禁用，仍可从书签详情页手动创建快照。"
 
 #: bookmarks/templates/settings/general.html:363
 msgid "Create missing snapshots"
@@ -3208,30 +2936,13 @@ msgstr "创建"
 msgid "This instance does not currently support snapshots."
 msgstr "此实例当前不支持快照。"
 
-#: bookmarks/templates/settings/general.html:392
-msgid ""
-"When enabled, snapshots of bookmarked websites are automatically created on "
-"the Internet Archive Wayback Machine."
-msgstr "在 Internet Archive Wayback Machine 上查看快照"
-
 #: bookmarks/templates/settings/general.html:393
 msgid "This helps preserve websites as they looked when you bookmarked them."
 msgstr "这有助于保留收藏时网站的外观。"
 
-#: bookmarks/templates/settings/general.html:394
-msgid ""
-"Please consider supporting the Internet Archive if you rely on this feature."
-msgstr "如果你依赖此功能，请考虑支持 Internet Archive。"
-
 #: bookmarks/templates/settings/general.html:410
 msgid "Refresh Favicons"
 msgstr "刷新 Favicons"
-
-#: bookmarks/templates/settings/general.html:412
-msgid ""
-"Download missing favicons in the background. Whether favicons are shown is "
-"set in the layout panel on the bookmarks page."
-msgstr "后台补齐缺失的网站图标。是否显示图标由列表页的布局面板控制。"
 
 #: bookmarks/templates/settings/general.html:420
 msgid "Refresh"
@@ -3243,32 +2954,6 @@ msgstr "刷新"
 msgid "Health Check"
 msgstr "健康检查"
 
-#: bookmarks/templates/settings/general.html:458
-#, python-format
-msgid ""
-"How long a health check result stays valid before it is considered expired. "
-"Set to 0 to never expire. Leave empty to use the global default (%(default)s "
-"days)."
-msgstr ""
-"健康检查结果的有效期（天）。设为 0 表示永不过期。留空则使用全局默认值"
-"（%(default)s 天）。"
-
-#: bookmarks/templates/settings/general.html:474
-#, python-format
-msgid ""
-"Number of parallel health check workers. Leave empty to use the global "
-"default (%(default)s)."
-msgstr "并行健康检查 worker 数。留空则使用全局默认值（%(default)s）。"
-
-#: bookmarks/templates/settings/general.html:490
-#, python-format
-msgid ""
-"Minimum interval between requests to the same domain. Leave empty to use the "
-"global default (%(default)ss; 0 means no rate limiting)."
-msgstr ""
-"同一域名请求的最小间隔（秒）。留空则使用全局默认值（%(default)ss；0 表示不限"
-"速）。"
-
 #: bookmarks/templates/settings/general.html:505
 #: bookmarks/templates/settings/general.html:1064
 msgid "Sharing"
@@ -3277,12 +2962,6 @@ msgstr "分享"
 #: bookmarks/templates/settings/general.html:514
 msgid "Bookmark sharing"
 msgstr "书签分享"
-
-#: bookmarks/templates/settings/general.html:516
-msgid ""
-"Allow bookmarks to be shared with other users and allow viewing bookmarks "
-"shared by others."
-msgstr "允许与其他用户分享书签，并允许查看其他人分享的书签。"
 
 #: bookmarks/templates/settings/general.html:517
 msgid "Make shared bookmarks visible without requiring a login."
@@ -3344,12 +3023,6 @@ msgstr "关闭此项可默认折叠高亮侧边栏。"
 msgid "Sidebar modules"
 msgstr "侧边栏模块"
 
-#: bookmarks/templates/settings/general.html:637
-msgid ""
-"Drag to reorder modules and toggle whether they are shown in the highlights "
-"sidebar."
-msgstr "拖拽排序模块，并切换是否在高亮侧边栏中显示。"
-
 #: bookmarks/templates/settings/general.html:692
 msgid "Set what the highlight copy button copies."
 msgstr "设置高亮复制按钮复制的内容。"
@@ -3371,21 +3044,9 @@ msgstr "高亮 + 批注"
 msgid "Shortcuts"
 msgstr "快捷键"
 
-#: bookmarks/templates/settings/general.html:838
-msgid ""
-"Customize the keyboard shortcuts for the bookmark list. Choose a single key, "
-"or select “Disabled” to turn a shortcut off."
-msgstr "自定义书签列表的键盘快捷键。选择一个单键，或选择“禁用”关闭某个快捷键。"
-
 #: bookmarks/templates/settings/general.html:849
 msgid "Open the add bookmark page."
 msgstr "打开添加书签页面"
-
-#: bookmarks/templates/settings/general.html:868
-msgid ""
-"Put the title, author, tags, description or notes under the mouse cursor "
-"into edit mode."
-msgstr "当前鼠标光标下的标题、作者、标签、描述、笔记进入编辑模式"
 
 #: bookmarks/templates/settings/general.html:879
 msgid "Keep the notes permanently visible on the page."
@@ -3404,21 +3065,9 @@ msgstr "更改"
 msgid "Default page for visitors"
 msgstr "访客默认页面"
 
-#: bookmarks/templates/settings/general.html:919
-msgid ""
-"Choose which page unauthenticated users are redirected to when they open the "
-"root URL."
-msgstr "选择未认证用户打开根 URL 时重定向到的页面。"
-
 #: bookmarks/templates/settings/general.html:938
 msgid "Anonymous visitor profile"
 msgstr "匿名访客配置文件"
-
-#: bookmarks/templates/settings/general.html:940
-msgid ""
-"Choose which profile is used for anonymous visitors viewing publicly shared "
-"bookmarks."
-msgstr "选择用于查看公开分享书签的匿名访客的配置文件。"
 
 #: bookmarks/templates/settings/general.html:955
 #: bookmarks/templates/settings/general.html:1068
@@ -3429,25 +3078,9 @@ msgstr "导入与导出"
 msgid "Import public bookmarks as shared bookmarks"
 msgstr "将公开书签导入为分享书签"
 
-#: bookmarks/templates/settings/general.html:964
-msgid ""
-"If the imported file marks bookmarks as public or private using the PRIVATE "
-"attribute, non-private bookmarks are imported as shared bookmarks and "
-"private bookmarks remain private."
-msgstr ""
-"如果导入文件使用 PRIVATE 属性标记书签为公开或私有，非公开书签将作为分享书签导"
-"入，私有书签保持私有。"
-
 #: bookmarks/templates/settings/general.html:974
 msgid "Import bookmarks"
 msgstr "导入书签"
-
-#: bookmarks/templates/settings/general.html:976
-msgid ""
-"Import bookmarks and tags from a Netscape HTML file. Existing bookmarks are "
-"updated when the imported URL already exists."
-msgstr ""
-"从 Netscape HTML 文件导入书签和标签。如果导入的 URL 已存在，则更新现有书签。"
 
 #: bookmarks/templates/settings/general.html:984
 #: bookmarks/templates/settings/general.html:990
@@ -3491,15 +3124,6 @@ msgstr "更新日志"
 msgid "Based on"
 msgstr "基于"
 
-#: bookmarks/templates/settings/general.html:1047
-#, python-format
-msgid ""
-"sissbruecker's <a href=\"%(project_url)s\" target=\"_blank\" "
-"rel=\"noopener\">linkding</a>"
-msgstr ""
-"sissbruecker 的 <a href=\"%(project_url)s\" target=\"_blank\" "
-"rel=\"noopener\">linkding</a>"
-
 #: bookmarks/templates/settings/general.html:1058
 msgid "General sections"
 msgstr "通用区块"
@@ -3512,33 +3136,9 @@ msgstr "集成 - Linkding"
 msgid "Browser extension"
 msgstr "浏览器扩展"
 
-#: bookmarks/templates/settings/integrations.html:25
-msgid ""
-"The browser extension lets you quickly add the current page as a bookmark."
-msgstr "浏览器扩展可以让你快速将当前页面添加为书签。"
-
-#: bookmarks/templates/settings/integrations.html:28
-msgid ""
-"The extension is open source and can also be built and loaded manually into "
-"Chromium-based browsers."
-msgstr "此扩展是开源的，也可以手动构建并加载到基于 Chromium 的浏览器中。"
-
 #: bookmarks/templates/settings/integrations.html:44
 msgid "Bookmarklet"
 msgstr "Bookmarklet"
-
-#: bookmarks/templates/settings/integrations.html:46
-msgid ""
-"The bookmarklet is another fast way to add the current page as a bookmark, "
-"and it works across browsers. Here is how to use it:"
-msgstr ""
-"小书签是另一种快速将当前页面添加为书签的方式，且跨浏览器兼容。使用方法如下："
-
-#: bookmarks/templates/settings/integrations.html:49
-msgid ""
-"Choose your preferred method for detecting website titles and descriptions "
-"below"
-msgstr "在下方选择你偏好的网站标题和描述检测方法"
 
 #: bookmarks/templates/settings/integrations.html:52
 msgid "Help"
@@ -3559,12 +3159,6 @@ msgstr "点击浏览器工具栏中的小书签"
 #: bookmarks/templates/settings/integrations.html:57
 msgid "Linkding opens a new bookmark page in a window or tab"
 msgstr "Linkding 在新窗口或标签页中打开书签页面"
-
-#: bookmarks/templates/settings/integrations.html:58
-msgid ""
-"After saving, Linkding automatically closes the helper window and returns "
-"you to the page"
-msgstr "保存后，Linkding 会自动关闭辅助窗口并返回原页面"
 
 #: bookmarks/templates/settings/integrations.html:64
 msgid "Choose your preferred bookmarklet:"
@@ -3591,30 +3185,9 @@ msgstr "RSS 订阅"
 msgid "All feed URLs support the following URL parameters:"
 msgstr "所有订阅 URL 支持以下 URL 参数："
 
-#: bookmarks/templates/settings/integrations.html:108
-msgid ""
-"specifies the maximum number of bookmarks in the feed. The default is 100."
-msgstr "指定订阅中的最大书签数量。默认为 100。"
-
-#: bookmarks/templates/settings/integrations.html:109
-msgid ""
-"specifies the search query. You can copy an example from the bookmark list "
-"URL after running a search."
-msgstr "指定搜索查询。你可以在运行搜索后从书签列表 URL 中复制示例。"
-
 #: bookmarks/templates/settings/integrations.html:110
 msgid "filters unread or read bookmarks. Use yes for unread and no for read."
 msgstr "筛选未读或已读书签。使用 yes 表示未读，no 表示已读。"
-
-#: bookmarks/templates/settings/integrations.html:111
-msgid ""
-"filters shared or unshared bookmarks. Use yes for shared and no for unshared."
-msgstr "筛选已分享或未分享书签。使用 yes 表示已分享，no 表示未分享。"
-
-#: bookmarks/templates/settings/integrations.html:112
-msgid ""
-"filters bookmarks by user name. Only applies to the shared bookmark feeds."
-msgstr "按用户名过滤书签。仅适用于分享书签订阅。"
 
 #: bookmarks/templates/settings/integrations.html:121
 msgid "Unread bookmarks"
@@ -3623,18 +3196,6 @@ msgstr "未读书签"
 #: bookmarks/templates/settings/integrations.html:125
 msgid "Public shared bookmarks"
 msgstr "公开分享的书签"
-
-#: bookmarks/templates/settings/integrations.html:136
-msgid ""
-"This public feed does not include an authentication token and only shows "
-"bookmarks from users who explicitly enabled public sharing."
-msgstr "此公开订阅不包含认证令牌，仅显示明确启用公开分享的用户书签。"
-
-#: bookmarks/templates/settings/integrations.html:146
-msgid ""
-"Feed links include a Feed Token and can be used to read all of your "
-"bookmarks, so keep them safe."
-msgstr "订阅链接包含订阅令牌，可用于读取你的所有书签，请妥善保管。"
 
 #: bookmarks/templates/settings/integrations.html:148
 msgid "If you suspect a feed link has leaked, delete the Feed Token in the"
@@ -3648,12 +3209,6 @@ msgstr "管理面板"
 msgid "After deletion, refresh this page to generate a new feed link."
 msgstr "删除后，刷新此页面以生成新的订阅链接。"
 
-#: bookmarks/templates/settings/integrations_api_section.html:18
-msgid ""
-"API tokens can be used to authenticate third-party applications against the "
-"REST API."
-msgstr "API 令牌可用于对第三方应用进行 REST API 认证。"
-
 #: bookmarks/templates/settings/integrations_api_section.html:33
 msgid "Copy this token now, it will only be shown once:"
 msgstr "立即复制此令牌，它只会显示一次："
@@ -3665,11 +3220,6 @@ msgstr "新令牌密钥"
 #: bookmarks/templates/settings/integrations_api_section.html:51
 msgid "Created at"
 msgstr "创建时间"
-
-#: bookmarks/templates/settings/integrations_api_section.html:92
-msgid ""
-"API tokens can access and manage all of your bookmarks, so keep them safe."
-msgstr "API 令牌可以访问和管理你的所有书签，请妥善保管。"
 
 #: bookmarks/templates/settings/integrations_api_section.html:94
 msgid "If you suspect an API token has leaked, delete it immediately."
@@ -3720,12 +3270,6 @@ msgstr "编辑标签 - Linkding"
 #: bookmarks/templates/tags/edit_modal.html:14
 msgid "Edit tag"
 msgstr "编辑标签"
-
-#: bookmarks/templates/tags/form.html:6
-msgid ""
-"Tag names are case-sensitive and cannot contain spaces. Spaces are replaced "
-"with hyphens (`-`)."
-msgstr "标签名称区分大小写且不能包含空格。空格将被替换为连字符（`-`）。"
 
 #: bookmarks/templates/tags/index.html:5
 msgid "Tags - Linkding"
@@ -3825,12 +3369,6 @@ msgstr "输入你想保留的标签名称"
 msgid "Enter the names of tags to merge into the target tag"
 msgstr "输入要合并到目标标签的标签名称"
 
-#: bookmarks/templates/tags/merge.html:25
-#: bookmarks/templates/tags/merge_modal.html:23
-msgid ""
-"The target tag is added to all bookmarks that have any of the merge tags"
-msgstr "目标标签将添加到所有包含任一待合并标签的书签中"
-
 #: bookmarks/templates/tags/merge.html:26
 #: bookmarks/templates/tags/merge_modal.html:24
 msgid "The merged tags are deleted"
@@ -3841,24 +3379,10 @@ msgstr "被合并的标签将被删除"
 msgid "Target tag"
 msgstr "目标标签"
 
-#: bookmarks/templates/tags/merge.html:41
-#: bookmarks/templates/tags/merge_modal.html:36
-msgid ""
-"Enter the name of the tag you want to keep. The tags entered below will be "
-"merged into this one."
-msgstr "输入你想保留的标签名称。下方输入的标签将被合并到此标签中。"
-
 #: bookmarks/templates/tags/merge.html:51
 #: bookmarks/templates/tags/merge_modal.html:46
 msgid "Tags to merge"
 msgstr "待合并标签"
-
-#: bookmarks/templates/tags/merge.html:58
-#: bookmarks/templates/tags/merge_modal.html:53
-msgid ""
-"Enter the names of tags to merge into the target tag, separated by spaces. "
-"These tags will be deleted after merging."
-msgstr "输入要合并到目标标签的标签名称，以空格分隔。这些标签将在合并后被删除。"
 
 #: bookmarks/templates/tags/new.html:5
 msgid "Add tag - Linkding"
@@ -3970,14 +3494,6 @@ msgstr "没有元数据被修改。"
 #, python-format
 msgid "Updated %(count)s bookmarks: %(details)s"
 msgstr "已更新 %(count)s 个书签：%(details)s"
-
-#: bookmarks/views/bookmarks.py:1280
-#, python-format
-msgid ""
-"Selected %(count)s bookmarks exceed the limit of %(limit)s. Narrow the "
-"selection and try again."
-msgstr ""
-"已选中 %(count)s 个书签，超过单次上限 %(limit)s。请缩小筛选范围后重试。"
 
 #: bookmarks/views/bookmarks.py:1310
 #, python-format
@@ -4279,17 +3795,6 @@ msgid_plural "%(count)s bookmarks were imported successfully."
 msgstr[0] "成功导入 %(count)s 个书签。"
 msgstr[1] "成功导入 %(count)s 个书签。"
 
-#: bookmarks/views/settings.py:683
-#, python-format
-msgid ""
-"%(count)s bookmark could not be imported. Please check the logs for more "
-"details."
-msgid_plural ""
-"%(count)s bookmarks could not be imported. Please check the logs for more "
-"details."
-msgstr[0] ""
-msgstr[1] ""
-
 #: bookmarks/views/settings.py:692
 msgid "An error occurred during bookmark import."
 msgstr "导入书签时发生错误。"
@@ -4313,15 +3818,6 @@ msgstr "标签“%(tag_name)s”已存在。"
 msgid "Tag \"%(tag_name)s\" updated successfully."
 msgstr "标签“%(tag_name)s”已存在。"
 
-#: bookmarks/views/tags.py:180
-#, python-format
-msgid ""
-"Successfully merged %(count)s tag (%(tag_names)s) into \"%(target_tag)s\"."
-msgid_plural ""
-"Successfully merged %(count)s tags (%(tag_names)s) into \"%(target_tag)s\"."
-msgstr[0] ""
-msgstr[1] ""
-
 #: site_adapters/templates/site_adapters/site_adapters.html:4
 msgid "Site Adapters - Linkding"
 msgstr "网站适配 - Linkding"
@@ -4330,21 +3826,9 @@ msgstr "网站适配 - Linkding"
 msgid "Site Adapters"
 msgstr "网站适配"
 
-#: site_adapters/templates/site_adapters/site_adapters.html:19
-msgid ""
-"Manage site-specific rules for metadata extraction, snapshots, and article "
-"parsing."
-msgstr "管理站点特定的元数据提取、快照和文章解析规则。"
-
 #: site_adapters/templates/site_adapters/site_adapters.html:35
 msgid "URL Test"
 msgstr "URL 测试"
-
-#: site_adapters/templates/site_adapters/site_adapters.html:40
-msgid ""
-"Test merged config, metadata, snapshot, reader, credential, or full pipeline "
-"behavior for one URL."
-msgstr "测试单个 URL 的合并配置、元数据、快照、阅读模式、凭据或完整流程行为。"
 
 #: site_adapters/templates/site_adapters/site_adapters.html:43
 msgid "Clean test files"
@@ -4411,11 +3895,6 @@ msgstr "添加订阅"
 #: site_adapters/templates/site_adapters/site_adapters.html:194
 msgid "Source"
 msgstr "来源"
-
-#: site_adapters/templates/site_adapters/site_adapters.html:145
-msgid ""
-"Remote: https:// URL. Local: absolute path or relative path under adapters/ ."
-msgstr "远程：https:// URL。本地：绝对路径或 adapters/ 下的相对路径。"
 
 #: site_adapters/templates/site_adapters/site_adapters.html:148
 msgid "Display Name"
@@ -4525,12 +4004,6 @@ msgstr "公开：任何人都可以访问"
 msgid "Queue snapshot creation for bookmarks that do not have one yet."
 msgstr "为还没有快照的书签排队创建快照。"
 
-#: bookmarks/templates/settings/general.html
-msgid ""
-"Download missing favicons in the background. Whether favicons are shown is "
-"set in the layout sidebar on the bookmarks page."
-msgstr "在后台下载缺失的图标。是否显示图标在书签页面的「布局」侧边栏里设置。"
-
 #: bookmarks/templates/bookmarks/bulk_edit/bar.html
 msgid "highlights"
 msgstr "高亮"
@@ -4562,102 +4035,7 @@ msgstr "未知颜色。"
 msgid "No highlights were changed."
 msgstr "没有高亮被修改。"
 
-#~ msgid "Highlight grouping"
-#~ msgstr "高亮分组"
-
-#~ msgid "Modules"
-#~ msgstr "模块"
-
-#~ msgid "Quick tag definitions"
-#~ msgstr "快捷标签定义"
-
-#~ msgid ""
-#~ "Whether quick tags appear at all is set in the layout panel on the "
-#~ "bookmarks page."
-#~ msgstr "快捷标签是否出现，由列表页的布局面板控制。"
-
-#~ msgid "More settings"
-#~ msgstr "更多设置"
-
-#~ msgid "Display the bookmark URL below the title."
-#~ msgstr "在标题下方显示书签 URL。"
-
-#~ msgid "Show bookmark dates as relative dates or absolute dates."
-#~ msgstr "将书签日期显示为相对日期或绝对日期。"
-
-#~ msgid "Open bookmarks in the current page or in a new page."
-#~ msgstr "在当前页面或新页面中打开书签。"
-
-#~ msgid ""
-#~ "Choose what happens when clicking the date. When the target exists, the "
-#~ "date is highlighted in green."
-#~ msgstr "选择点击日期时的行为。当目标存在时，日期会以绿色高亮显示。"
-
-#~ msgid "Actions can be displayed as text or icons."
-#~ msgstr "操作可以显示为文字或图标。"
-
-#~ msgid "Action order can be changed by dragging below."
-#~ msgstr "可以通过下方拖拽更改操作顺序。"
-
-#~ msgid "Bookmark status displays the current state of a bookmark."
-#~ msgstr "书签状态显示书签的当前状态。"
-
-#~ msgid "Clicking a status icon toggles the state."
-#~ msgstr "点击状态图标可切换状态。"
-
-#~ msgid "Choose how bookmarks are arranged in the list."
-#~ msgstr "选择书签在列表中的排列方式。"
-
-#~ msgid "Collapse all groups"
-#~ msgstr "折叠全部分组"
-
-#~ msgid "Expand all groups"
-#~ msgstr "展开全部分组"
-
-#~ msgid "Choose how many bookmarks are shown on each page."
-#~ msgstr "设置每页显示的书签数量。"
-
-#~ msgid "List: shuffle all bookmarks randomly."
-#~ msgstr "列表：随机打乱所有书签。"
-
-#~ msgid "Single: pick one random bookmark."
-#~ msgstr "单个：随机选择一个书签。"
-
-#~ msgid "Choose what happens when a single random bookmark is picked."
-#~ msgstr "选择随机选取单个书签时的行为。"
-
-#~ msgid ""
-#~ "Turn this off to collapse the sidebar by default and give the bookmark "
-#~ "list more room."
-#~ msgstr "关闭此项可默认折叠侧边栏，为书签列表腾出更多空间。"
-
-#~ msgid ""
-#~ "Module order and visibility are adjusted in the sidebar's own settings "
-#~ "module."
-#~ msgstr "模块顺序与显隐在侧边栏的「设置」模块里调整。"
-
-#~ msgid "Adjust"
-#~ msgstr "调整"
-
 #, fuzzy
-#~| msgid "In strict mode, tags must be prefixed with a hash character (#)."
-#~ msgid "In strict mode, tags must be prefixed with a hash character."
-#~ msgstr "在严格模式下，标签必须以井号（#）为前缀。"
-
-#~ msgid "Toolbar modules"
-#~ msgstr "工具栏模块"
-
-#~ msgid ""
-#~ "Quick tags are defined in the settings. Enable them above, then edit "
-#~ "their name, icon and tags there."
-#~ msgstr ""
-#~ "快捷标签的定义在设置页：先在上面启用，再去设置页编辑名称、图标和标签。"
-
-#~ msgid "Edit quick tags"
-#~ msgstr "编辑快捷标签"
-
-#~ msgid "Arrangement"
-#~ msgstr "排布"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:140
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:149
@@ -4668,133 +4046,9 @@ msgstr "描述样式"
 msgid "Description max lines"
 msgstr "描述最大行数"
 
-#~ msgid "Add tags"
-#~ msgstr "添加标签"
-
-#~ msgid "Remove tags"
-#~ msgstr "移除标签"
-
-#~ msgid "Tag names"
-#~ msgstr "标签名称"
-
-#~ msgid ""
-#~ "Drag to reorder modules and toggle whether they are shown in the sidebar."
-#~ msgstr "拖拽排序模块，并切换是否在侧边栏中显示。"
-
-#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:145
-msgid ""
-"Show bookmark descriptions and tags in one line, or render them in "
-"separate blocks."
-msgstr "在一行中显示书签描述和标签，或分别渲染为独立区块。"
-
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:174
 msgid "Limit how many lines are shown for bookmark descriptions."
 msgstr "限制书签描述显示的行数。"
-
-#~ msgid "By default, this feature uses a Google service to fetch favicons."
-#~ msgstr "默认情况下，此功能使用 Google 服务来获取 favicon。"
-
-#~ msgid "If you prefer a different provider, check the"
-#~ msgstr "如果你偏好其他提供商，请查看"
-
-#~ msgid "options documentation"
-#~ msgstr "选项文档"
-
-#~ msgid "Bookmark toolbar"
-#~ msgstr "书签工具栏"
-
-#~ msgid ""
-#~ "· When enabled, toolbar items (except date) are hidden by default and "
-#~ "only shown on hover (PC) or tap on empty area (mobile).<br> · When "
-#~ "enabled, \"Bookmark date\" is forced on and cannot be disabled.<br> · "
-#~ "Recommended: place \"Bookmark date\" first for the best experience."
-#~ msgstr ""
-#~ "· 启用后，工具栏项目（日期除外）默认隐藏，仅在悬停（PC）或点击空白区域（移"
-#~ "动端）时显示。<br> · 启用后，\"书签日期\"被强制开启且无法禁用。<br> · 建"
-#~ "议：将\"书签日期\"放在第一位以获得最佳体验。"
-
-#~ msgid ""
-#~ "Drag to reorder modules and toggle whether they are shown in the bookmark "
-#~ "toolbar."
-#~ msgstr "拖拽排序模块，并切换是否在书签工具栏中显示。"
-
-#~ msgid ""
-#~ "Configure how bookmark dates are displayed and what happens when clicking "
-#~ "them."
-#~ msgstr "配置书签日期的显示方式以及点击时的行为。"
-
-#~ msgid "Bookmark actions allow quick operations on bookmarks."
-#~ msgstr "书签操作允许对书签进行快速操作。"
-
-#~ msgid "Each action can be independently enabled or disabled below."
-#~ msgstr "下方可以独立启用或禁用每个操作。"
-
-#~ msgid "Buttons can be displayed as text or icons."
-#~ msgstr "按钮可以显示为文字或图标。"
-
-#~ msgid "Button order can be changed by dragging below."
-#~ msgstr "可以通过下方拖拽更改按钮顺序。"
-
-#~ msgid "Each button can be independently enabled or disabled below."
-#~ msgstr "下方可以独立启用或禁用每个按钮。"
-
-#~ msgid "Status order can be changed by dragging below."
-#~ msgstr "可以通过下方拖拽更改状态顺序。"
-
-#~ msgid ""
-#~ "Each status can be independently enabled or disabled below. When "
-#~ "disabled, it is never shown regardless of state."
-#~ msgstr "下方可以独立启用或禁用每个状态。禁用后，无论状态如何都不会显示。"
-
-#~ msgid "Remove all tags"
-#~ msgstr "清空标签"
-
-#~ msgid "Earlier"
-#~ msgstr "更早"
-
-#~ msgid "HTML snapshot"
-#~ msgstr "HTML 快照"
-
-#~ msgid "HTML snapshots"
-#~ msgstr "HTML 快照"
-
-#~ msgctxt "bookmark action"
-#~ msgid "Read"
-#~ msgstr "阅读"
-
-#~ msgctxt "bookmark filter"
-#~ msgid "Unread"
-#~ msgstr "未读"
-
-#~ msgctxt "bookmark status"
-#~ msgid "Notes"
-#~ msgstr "笔记"
-
-#~ msgctxt "bookmark status"
-#~ msgid "Share"
-#~ msgstr "分享"
-
-#~ msgctxt "bookmark status"
-#~ msgid "Unread"
-#~ msgstr "未读"
-
-#~ msgctxt "bookmark status"
-#~ msgid "Shared"
-#~ msgstr "已分享"
-
-#~ msgctxt "bookmark status"
-#~ msgid "Read"
-#~ msgstr "已读"
-
-#~ msgctxt "nav"
-#~ msgid "Bookmarks"
-#~ msgstr "书签"
-
-#~ msgid "Health Checked"
-#~ msgstr "健康检查"
-
-#~ msgid "Ungrouped"
-#~ msgstr "不分组"
 
 msgid "No grouping"
 msgstr "不分组"
@@ -4821,3 +4075,437 @@ msgstr "(%(total)s条高亮 / %(notes)s条批注 / %(bms)s个书签)"
 msgid "Click to add a note"
 msgstr "点击添加批注"
 
+msgid "Adapter"
+msgstr "适配"
+
+msgid "skipped"
+msgstr "已跳过"
+
+msgid "Login cookie required"
+msgstr "需要登录 Cookie"
+
+msgid "Login cookie invalid or expired"
+msgstr "登录 Cookie 已失效或过期"
+
+msgid "Site blocked or requires login"
+msgstr "站点拦截或要求登录"
+
+msgid "Fetch failed"
+msgstr "抓取失败"
+
+msgid "Snapshot failed"
+msgstr "快照失败"
+
+msgid "Snapshot skipped"
+msgstr "快照已跳过"
+
+msgid "This site requires a login cookie to create snapshots."
+msgstr "该站点需要登录 Cookie 才能生成快照。"
+
+msgid "Login cookie check failed: %s"
+msgstr "登录 Cookie 校验失败：%s"
+
+msgid "Login cookie is invalid: %s"
+msgstr "登录 Cookie 已失效：%s"
+
+msgid "Site blocked or requires login."
+msgstr "站点拦截或要求登录。"
+
+msgid "Login cookie"
+msgstr "登录 Cookie"
+
+msgid "OAuth2 token"
+msgstr "OAuth2 令牌"
+
+msgid "Basic auth"
+msgstr "基本认证"
+
+msgid "required"
+msgstr "需要提供"
+
+msgid "invalid or expired"
+msgstr "已失效或过期"
+
+msgid "Adapter Status"
+msgstr "适配器状态"
+
+msgid "Login cookie is invalid or expired."
+msgstr "登录 Cookie 已失效或过期。"
+
+msgid "Requirements"
+msgstr "要求"
+
+msgid "%(label)s is invalid or expired, please update it."
+msgstr "%(label)s 已失效或过期，请更新。"
+
+msgid "%(label)s is required for this site."
+msgstr "该站点需要 %(label)s。"
+
+msgid "%(op)s failed. Try again later."
+msgstr "%(op)s 失败，请稍后重试。"
+
+msgid "%(op)s failed: %(reason)s"
+msgstr "%(op)s 失败：%(reason)s"
+
+msgid "Adapter log (%(count)s latest events)"
+msgstr "适配器日志（最近 %(count)s 条事件）"
+
+msgid "Back to bookmark"
+msgstr "返回书签"
+
+msgid "Default adapter"
+msgstr "默认适配器"
+
+msgid "Fetch diagnostics"
+msgstr "抓取诊断"
+
+msgid "no record"
+msgstr "无记录"
+
+msgid "succeeded"
+msgstr "成功"
+
+msgid "%(label)s invalid or expired"
+msgstr "%(label)s 已失效或过期"
+
+msgid "%(label)s required"
+msgstr "需要 %(label)s"
+
+msgid "Adapter configuration error"
+msgstr "适配器配置错误"
+
+msgid "Content too large"
+msgstr "内容超出上限"
+
+msgid "Credentials invalid or expired"
+msgstr "凭据已失效或过期"
+
+msgid "Credentials required"
+msgstr "需要凭据"
+
+msgid "Network error"
+msgstr "网络错误"
+
+msgid "No metadata or article content found"
+msgstr "未解析到元数据或正文"
+
+msgid "Nothing could be parsed from the page. Check the adapter selectors."
+msgstr "页面内容无法解析，请检查适配器的选择器配置。"
+
+msgid "Rate limited by the site"
+msgstr "被站点限流"
+
+msgid "Rejected by site adapter"
+msgstr "被站点适配器拒绝"
+
+msgid "Request timed out"
+msgstr "请求超时"
+
+msgid "Snapshot came back empty"
+msgstr "快照内容为空"
+
+msgid "Snapshot engine failed"
+msgstr "快照引擎失败"
+
+msgid "Snapshot engine timed out"
+msgstr "快照引擎超时"
+
+msgid "The adapter configuration for this site is invalid. Fix it in the settings."
+msgstr "该站点的适配器配置无效，请在设置中修正。"
+
+msgid "The adapter rejected this URL on purpose. Adjust the adapter rules if this is unexpected."
+msgstr "该 URL 被适配器主动拒绝。若非预期，请调整适配器规则。"
+
+msgid "The engine produced an empty snapshot. Try again."
+msgstr "引擎产出空快照，请重试。"
+
+msgid "The page exceeds the configured size limit. Raise the limit if needed."
+msgstr "页面超过配置的大小上限，如有需要请调高上限。"
+
+msgid "The request failed before the page was fetched. Try again later."
+msgstr "页面获取前请求就失败了，请稍后重试。"
+
+msgid "The request timed out. Try again later."
+msgstr "请求超时，请稍后重试。"
+
+msgid "The site is rate limiting requests. Try again later."
+msgstr "站点正在限流，请稍后重试。"
+
+msgid "The site refused the request. Check credentials, or try again later."
+msgstr "站点拒绝了请求。请检查凭据，或稍后重试。"
+
+msgid "The snapshot engine failed. Check the log below, then retry."
+msgstr "快照引擎失败。请查看下方日志后重试。"
+
+msgid "The snapshot engine timed out. Try again, or raise its timeout."
+msgstr "快照引擎超时。请重试，或调高其超时时间。"
+
+msgid "This site needs credentials before it can be fetched."
+msgstr "该站点需要先配置凭据才能抓取。"
+
+msgid "Update the credentials for this site, then fetch again."
+msgstr "请更新该站点的凭据后重新抓取。"
+
+msgid "Code"
+msgstr "错误码"
+
+msgid "Execution"
+msgstr "执行记录"
+
+msgid "Fetch"
+msgstr "抓取"
+
+msgid "Fetch diagnostics - Linkding"
+msgstr "抓取诊断 - Linkding"
+
+msgid "HTTP"
+msgstr "HTTP"
+
+msgid "Health check finished."
+msgstr "站点检查完成。"
+
+msgid "Last attempt"
+msgstr "最近尝试"
+
+msgid "Metadata refresh queued."
+msgstr "已排队重新抓取元数据。"
+
+msgid "Occurrences"
+msgstr "出现次数"
+
+msgid "Operation"
+msgstr "操作"
+
+msgid "Reason"
+msgstr "原因"
+
+msgid "Retryable"
+msgstr "可重试"
+
+msgid "Snapshot queued."
+msgstr "已排队生成快照。"
+
+msgid "Health"
+msgstr "健康检查"
+
+msgid "Parsed from a temporary snapshot."
+msgstr "由临时快照解析。"
+
+msgid "Snapshots are disabled by the adapter configuration."
+msgstr "该站点的适配器配置禁用了快照。"
+
+msgid "Test finished without blocking problems"
+msgstr "测试完成，没有阻断性问题"
+
+msgid "Check whether the link still exists. If it was removed, delete the bookmark."
+msgstr "确认链接是否仍然有效；若确认已删除，可以删除这条书签。"
+
+msgid "Page not found or removed"
+msgstr "页面不存在或已删除"
+
+msgid "Configuration"
+msgstr "配置情况"
+
+msgid "Full pipeline test"
+msgstr "全流程测试"
+
+msgid "Health check"
+msgstr "健康检查"
+
+msgid "Logs"
+msgstr "运行日志"
+
+msgid "Merged config"
+msgstr "合并配置"
+
+msgid "Message"
+msgstr "说明"
+
+msgid "No article content could be parsed."
+msgstr "未解析出正文内容。"
+
+msgid "No metadata could be parsed."
+msgstr "未解析出元数据。"
+
+msgid "No runs recorded yet. Run the test above or fetch this bookmark again."
+msgstr "还没有运行记录。可以点上方运行测试，或重新抓取这条书签。"
+
+msgid "No snapshot available for reader mode."
+msgstr "没有可用于阅读模式的快照。"
+
+msgid "Open diagnostics"
+msgstr "前往诊断面板查看详情"
+
+msgid "Result"
+msgstr "结果"
+
+msgid "Route"
+msgstr "路由"
+
+msgid "Run test"
+msgstr "运行测试"
+
+msgid "Runs health, metadata, snapshot and reader synchronously. Temporary files are removed after 30 minutes or when you run a new test."
+msgstr "同步依次执行健康检查、元数据、快照与阅读。临时文件在 30 分钟后或下次运行测试时删除。"
+
+msgid "Snapshot came back empty."
+msgstr "快照内容为空。"
+
+msgid "Snapshots are disabled by the adapter."
+msgstr "该站点的适配器配置禁用了快照。"
+
+msgid "Step"
+msgstr "步骤"
+
+msgid "Tested at"
+msgstr "测试时间"
+
+msgid "Time"
+msgstr "时间"
+
+msgid "at"
+msgstr "于"
+
+msgid "Skipped"
+msgstr "已跳过"
+
+msgid "No metadata could be parsed from the page."
+msgstr "未从页面解析出任何有效元数据。"
+
+msgid "Active adapter"
+msgstr "生效适配器"
+
+msgid "Background fetch"
+msgstr "后台抓取"
+
+msgid "Basic information"
+msgstr "基本信息"
+
+msgid "Configuration details"
+msgstr "配置详情"
+
+msgid "Credential requirements"
+msgstr "凭据需求"
+
+msgid "Current metadata"
+msgstr "当前元数据"
+
+msgid "Fetch test"
+msgstr "抓取测试"
+
+msgid "Manage credentials"
+msgstr "凭据管理"
+
+msgid "Matched domain"
+msgstr "命中域名"
+
+msgid "Matched route"
+msgstr "命中路由"
+
+msgid "Target"
+msgstr "对象"
+
+msgid "Current credentials"
+msgstr "当前凭据"
+
+msgid "Declared credentials"
+msgstr "声明凭据"
+
+msgid "Diagnostics panel"
+msgstr "诊断面板"
+
+msgid "Fetch status"
+msgstr "抓取状态"
+
+msgid "Fetch succeeded"
+msgstr "抓取成功"
+
+msgid "Fetched at"
+msgstr "抓取时间"
+
+msgid "Field"
+msgstr "字段"
+
+msgid "Full pipeline"
+msgstr "完整流程"
+
+msgid "HTML reader page"
+msgstr "HTML 阅读页"
+
+msgid "HTML snapshot"
+msgstr "HTML 快照"
+
+msgid "Link healthy"
+msgstr "链接健康"
+
+msgid "Not fetched"
+msgstr "未抓取"
+
+msgid "Quickly test one field. Test results do not update the bookmark."
+msgstr "对指定字段快速进行抓取测试，测试结果不会更新书签。"
+
+msgid "Tested"
+msgstr "测试"
+
+msgid "Value"
+msgstr "值"
+
+msgid "failed at"
+msgstr "失败于"
+
+msgid "null"
+msgstr "无"
+
+msgid "succeeded at"
+msgstr "成功于"
+
+msgid "Authentication credentials"
+msgstr "认证凭据"
+
+msgid "Declared credentials come from the matched adapter; current credentials are what this account actually has."
+msgstr "声明凭据来自命中的适配器配置；当前凭据是当前账号实际拥有的凭据。"
+
+msgid "Bookmark #%(id)s"
+msgstr "书签 #%(id)s"
+
+msgid "Fetching..."
+msgstr "抓取中…"
+
+msgid "Not declared"
+msgstr "未声明"
+
+msgid "Completed"
+msgstr "已完成"
+
+msgid "Summary"
+msgstr "摘要"
+
+msgid "Test result"
+msgstr "测试结果"
+
+msgid "Explanation"
+msgstr "说明"
+
+msgid "Link"
+msgstr "链接"
+
+msgid "Test failed"
+msgstr "测试失败"
+
+msgid "Test completed"
+msgstr "测试完成"
+
+msgid "Running…"
+msgstr "运行中…"
+
+msgid "Info"
+msgstr "信息"
+
+msgid "Warning"
+msgstr "警告"
+
+msgid "Error"
+msgstr "错误"
+
+msgid "This version replaces the search engine with a new implementation that supports logical operators (and, or, not). If you run into any issues with the new search, you can switch back to the old one by enabling legacy search in the settings."
+msgstr "此版本用新实现替换了搜索引擎，支持逻辑运算符（and、or、not）。如果新搜索遇到问题，可以在设置中启用旧版搜索切回原来的实现。"

@@ -1215,3 +1215,30 @@ msgstr "删除这个条件"
 #, python-format
 msgid "Remove %(filter)s"
 msgstr "移除 %(filter)s"
+
+msgid "Fetch failed"
+msgstr "抓取失败"
+
+msgid "Fetch succeeded"
+msgstr "抓取成功"
+
+msgid "Fetching..."
+msgstr "抓取中…"
+
+msgid "Not fetched"
+msgstr "未抓取"
+
+msgid "failed at"
+msgstr "失败于"
+
+msgid "succeeded at"
+msgstr "成功于"
+
+msgid "Preview image"
+msgstr "预览图"
+
+msgid "Checked at"
+msgstr "检查于"
+
+msgid "Undo metadata refresh"
+msgstr "撤销元数据刷新"
