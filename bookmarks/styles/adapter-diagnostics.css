@@ -1,0 +1,347 @@
+/* 书签抓取诊断页（/bookmarks/<id>/diagnostics） */
+
+.diag-page {
+  /* 复用 admin 测试区的变量作用域（那些样式定义在 .settings-page[ld-site-adapters] 下） */
+  --wa-border: var(--secondary-border-color);
+  --wa-surface: var(--body-color);
+  --wa-surface-alt: color-mix(in srgb, var(--body-color) 97%, var(--body-color-contrast));
+  --wa-hover: color-mix(in srgb, var(--body-color) 93%, var(--body-color-contrast));
+  --wa-active: color-mix(in srgb, var(--primary-color) 10%, var(--body-color));
+  --wa-accent: var(--primary-color);
+  --wa-muted: var(--secondary-text-color);
+  --wa-radius: 6px;
+
+  /* 宽度与留白交给外层 .content.container，这里只管纵向排布 */
+  display: flex;
+  flex-direction: column;
+  gap: var(--unit-6);
+}
+
+/* ── 页头 ───────────────────────────────────────────────── */
+
+.diag-title {
+  font-size: var(--font-size-xl);
+  font-weight: 500;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--unit-2);
+}
+
+.diag-title-sep {
+  color: var(--tertiary-text-color);
+  font-weight: 300;
+}
+
+.diag-title-link {
+  color: var(--primary-color);
+  font-size: var(--font-size-lg);
+  font-weight: 400;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+
+.diag-title-link:hover,
+.diag-title-link:focus {
+  text-decoration: none;
+  border-bottom-color: currentColor;
+}
+
+/* ── 区域 ───────────────────────────────────────────────── */
+
+.diag-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--unit-3);
+}
+
+.diag-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--unit-1);
+}
+
+.diag-section-title {
+  font-size: var(--font-size-lg);
+  font-weight: 500;
+  margin: 0;
+}
+
+.diag-section-actions {
+  margin-left: auto;
+}
+
+.diag-help {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--tertiary-text-color);
+  cursor: pointer;
+  border-radius: var(--border-radius);
+}
+
+.diag-help:hover,
+.diag-help:focus {
+  color: var(--secondary-text-color);
+}
+
+.diag-help-popover {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  width: 260px;
+  max-width: calc(100vw - 32px);
+  padding: var(--unit-2);
+  background: var(--body-color);
+  border: 1px solid var(--secondary-border-color);
+  border-radius: var(--border-radius);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  color: var(--secondary-text-color);
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.diag-help:hover .diag-help-popover,
+.diag-help:focus .diag-help-popover {
+  display: block;
+}
+
+/* ── 抓取测试 ───────────────────────────────────────────── */
+
+.diag-test-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--unit-2);
+}
+
+.diag-test-url {
+  flex: 1 1 240px;
+  width: auto;
+  min-width: 0;
+  font-family: var(--font-mono, monospace);
+  font-size: var(--font-size-sm);
+}
+
+.diag-test-target {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 45%;
+}
+
+@media (max-width: 640px) {
+  .diag-test-row {
+    flex-wrap: wrap;
+  }
+
+  .diag-test-url {
+    flex: 1 1 100%;
+  }
+
+  .diag-test-target {
+    flex: 1 1 auto;
+  }
+}
+
+/* ── 抓取状态 ───────────────────────────────────────────── */
+
+.diag-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--unit-3);
+}
+
+/* 抓取状态：外层一个总框，内部各阶段保留自己的小框（尺寸对齐 .wa-test-output） */
+.diag-status--framed {
+  gap: var(--unit-3);
+  border: 1px solid var(--secondary-border-color);
+  border-radius: 4px;
+  padding: var(--unit-3);
+}
+
+.diag-phase-time {
+  margin-left: auto;
+  color: var(--tertiary-text-color);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* 结果区行距与内容：admin 的行间距偏大，这里收紧一点，避免空半格 */
+.diag-page .wa-result-row {
+  padding: 6px 12px;
+}
+
+.diag-page .wa-result-label {
+  width: 120px;
+}
+
+.diag-page .wa-result-value {
+  line-height: 1.5;
+}
+
+.diag-preview {
+  display: block;
+  max-height: 56px;
+  max-width: 100%;
+  margin-top: 4px;
+  border-radius: var(--border-radius);
+}
+
+.diag-mono {
+  font-family: var(--font-mono, monospace);
+  font-size: var(--font-size-sm);
+}
+
+.diag-muted {
+  color: var(--tertiary-text-color);
+}
+
+.diag-sep {
+  color: var(--tertiary-text-color);
+  margin: 0 var(--unit-1);
+}
+
+#test-bar[hidden] {
+  display: none;
+}
+
+#test-result .wa-test-bar,
+#test-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--unit-2);
+  margin-bottom: var(--unit-3);
+}
+
+#test-output {
+  white-space: normal;
+  word-break: normal;
+}
+
+.diag-raw {
+  margin-top: var(--unit-2);
+}
+
+.diag-raw .wa-result-code {
+  max-height: 420px;
+  overflow: auto;
+}
+
+/* 窄屏：标签在上、值在下，避免 140px 标签挤压内容 */
+@media (max-width: 640px) {
+  .diag-page .wa-result-row {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .diag-page .wa-result-label {
+    width: auto;
+  }
+
+  .diag-page .wa-result-heading {
+    flex-wrap: wrap;
+  }
+
+  .diag-phase-time {
+    margin-left: 0;
+  }
+}
+
+/* ── 认证凭据 ───────────────────────────────────────────── */
+
+.diag-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--unit-1);
+}
+
+.diag-row {
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr);
+  gap: var(--unit-2);
+  align-items: baseline;
+  font-size: var(--font-size-sm);
+}
+
+.diag-k {
+  color: var(--tertiary-text-color);
+}
+
+.diag-v {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.diag-card {
+  border: 1px solid var(--secondary-border-color);
+  border-radius: var(--border-radius-lg);
+  padding: var(--unit-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--unit-2);
+}
+
+.diag-card--flush {
+  padding: 0;
+  overflow: hidden;
+}
+
+.diag-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.diag-table th,
+.diag-table td {
+  text-align: left;
+  padding: var(--unit-2) var(--unit-3);
+  border-bottom: 1px solid var(--secondary-border-color);
+  vertical-align: top;
+}
+
+.diag-table thead th {
+  color: var(--tertiary-text-color);
+  font-weight: 400;
+}
+
+.diag-table tbody th {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.diag-table tbody tr:last-child th,
+.diag-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.diag-chip {
+  display: inline-block;
+  font-weight: 400;
+  padding: 0 var(--unit-1);
+  border-radius: var(--border-radius);
+  border: 1px solid transparent;
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+.diag-chip--ok {
+  color: var(--success-color);
+  background: color-mix(in srgb, var(--success-color) 12%, transparent);
+}
+
+.diag-chip--fail {
+  color: var(--error-color);
+  background: color-mix(in srgb, var(--error-color) 12%, transparent);
+}
+
+.diag-chip--none {
+  color: var(--tertiary-text-color);
+  background: var(--body-color-contrast);
+}

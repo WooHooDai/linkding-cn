@@ -65,6 +65,21 @@ urlpatterns = [
         views.bookmarks.load_temporary_preview_image,
         name="bookmarks.load_temporary_preview_image",
     ),
+    path(
+        "bookmarks/<int:bookmark_id>/diagnostics",
+        views.bookmark_diagnostics,
+        name="bookmarks.diagnostics",
+    ),
+    path(
+        "bookmarks/<int:bookmark_id>/diagnostics/temp/<str:filename>",
+        views.diagnostics_temp_file,
+        name="bookmarks.diagnostics_temp",
+    ),
+    path(
+        "bookmarks/<int:bookmark_id>/diagnostics/reader/<str:filename>",
+        views.diagnostics_temp_reader,
+        name="bookmarks.diagnostics_reader",
+    ),
     # Assets
     path(
         "assets/<int:asset_id>",

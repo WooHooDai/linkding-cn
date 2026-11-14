@@ -1,0 +1,258 @@
+{% extends "bookmarks/layout.html" %}
+{% load i18n static %}
+{% block head %}
+  <link rel="stylesheet" href="{% static 'site-adapters.css' %}">
+  {% translate "Fetch diagnostics - Linkding" as page_title %}
+  {% with page_title=page_title %}
+    {{ block.super }}
+  {% endwith %}
+{% endblock %}
+{% block content %}
+  <main class="diag-page" aria-labelledby="main-heading"
+        data-bookmark-id="{{ diagnostics.bookmark_id }}" data-user-id="{{ request.user.id }}">
+    <h1 id="main-heading" class="diag-title">
+      {% translate "Fetch diagnostics" %}<span class="diag-title-sep">·</span><a class="diag-title-link" href="{{ back_url }}">{% blocktranslate with id=diagnostics.bookmark_id %}Bookmark #{{ id }}{% endblocktranslate %}</a>
+    </h1>
+
+    {# 抓取测试：结构与 admin URL Test 一致 #}
+    <section class="diag-section">
+      <div class="diag-section-head">
+        <h2 class="diag-section-title">{% translate "Fetch test" %}</h2>
+        <span class="diag-help" tabindex="0" role="note"
+              aria-label="{% translate 'Quickly test one field. Test results do not update the bookmark.' %}">
+          <svg width="18" height="18" aria-hidden="true"><use href="#ld-icon-info"></use></svg>
+          <span class="diag-help-popover" role="tooltip">{% translate "Quickly test one field. Test results do not update the bookmark." %}</span>
+        </span>
+      </div>
+
+      <form method="post" class="diag-test-row" data-turbo="false"
+            data-label-running="{% translate 'Running…' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="run_pipeline">
+        <input class="form-input diag-test-url" type="text" value="{{ diagnostics.url }}" readonly aria-label="URL">
+        <select class="form-select diag-test-target" name="target">
+          <option value="health"{% if test_result.target == "health" or not test_result %} selected{% endif %}>{% translate "Health check" %}</option>
+          <option value="metadata"{% if test_result.target == "metadata" %} selected{% endif %}>{% translate "Metadata" %}</option>
+          <option value="snapshot"{% if test_result.target == "snapshot" %} selected{% endif %}>{% translate "Snapshot" %}</option>
+          <option value="reader"{% if test_result.target == "reader" %} selected{% endif %}>{% translate "Reader mode" %}</option>
+          <option value="full"{% if test_result.target == "full" %} selected{% endif %}>{% translate "Full pipeline" %}</option>
+        </select>
+        <button type="submit" class="btn btn-sm btn-primary">{% translate "Test" %}</button>
+      </form>
+
+      <div class="wa-test-bar" id="test-bar"{% if not test_result %} hidden{% endif %}>
+        <button type="button" class="btn btn-sm" id="btn-raw-json"
+                data-label-raw="{% translate 'Raw JSON' %}"
+                data-label-result="{% translate 'Test result' %}">{% translate "Raw JSON" %}</button>
+        <button type="button" class="btn btn-sm" id="btn-clear-test">{% translate "Clear" %}</button>
+      </div>
+      <div id="test-status"{% if not test_result %} hidden{% endif %}>{% if test_result %}{% include "site_adapters/_test_status.html" %}{% endif %}</div>
+      <div id="test-result">{% if test_result %}{% include "site_adapters/_test_result.html" %}{% endif %}</div>
+    </section>
+
+    <section class="diag-section">
+      <div class="diag-section-head">
+        <h2 class="diag-section-title">{% translate "Fetch status" %}</h2>
+      </div>
+      <div class="diag-status diag-status--framed">
+        {% include "site_adapters/_status_blocks.html" with phases=diagnostics.phases %}
+      </div>
+    </section>
+
+    <section class="diag-section">
+      <div class="diag-section-head">
+        <h2 class="diag-section-title">{% translate "Authentication credentials" %}</h2>
+        <span class="diag-help" tabindex="0" role="note"
+              aria-label="{% translate 'Declared credentials come from the matched adapter; current credentials are what this account actually has.' %}">
+          <svg width="18" height="18" aria-hidden="true"><use href="#ld-icon-info"></use></svg>
+          <span class="diag-help-popover" role="tooltip">{% translate "Declared credentials come from the matched adapter; current credentials are what this account actually has." %}</span>
+        </span>
+        <span class="diag-section-actions">
+          <a class="btn btn-sm" href="{{ credentials_url }}">{% translate "Manage credentials" %}</a>
+        </span>
+      </div>
+      {% if diagnostics.route_key %}
+        <div class="diag-rows">
+          <div class="diag-row"><span class="diag-k">{% translate "Matched route" %}</span><span class="diag-v diag-mono">{{ diagnostics.route_key }}</span></div>
+        </div>
+      {% endif %}
+      <div class="diag-card diag-card--flush">
+        <table class="diag-table">
+          <thead>
+            <tr>
+              <th scope="col">{% translate "Field" %}</th>
+              <th scope="col">{% translate "Declared credentials" %}</th>
+              <th scope="col">{% translate "Current credentials" %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in diagnostics.credentials %}
+              <tr>
+                <th scope="row">{{ row.section }}</th>
+                <td>{{ row.declared }}</td>
+                <td>{{ row.current }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <script>
+      (function () {
+        var form = document.querySelector(".diag-test-row");
+        var main = document.querySelector(".diag-page");
+        var container = document.getElementById("test-result");
+        var status = document.getElementById("test-status");
+        if (!form || !main || !container) return;
+
+        var bookmarkId = main.dataset.bookmarkId;
+        var cacheKey = "ld.diagTest.v1." + (main.dataset.userId || "anon");
+        var MAX_ENTRIES = 10;
+
+        function readCache() {
+          try {
+            return JSON.parse(localStorage.getItem(cacheKey)) || {};
+          } catch (e) {
+            return {};
+          }
+        }
+
+        function writeCache(cache) {
+          try {
+            var entries = Object.keys(cache).map(function (id) {
+              return [id, cache[id]];
+            });
+            entries.sort(function (a, b) {
+              return (b[1].at || 0) - (a[1].at || 0);
+            });
+            var trimmed = {};
+            entries.slice(0, MAX_ENTRIES).forEach(function (entry) {
+              trimmed[entry[0]] = entry[1];
+            });
+            localStorage.setItem(cacheKey, JSON.stringify(trimmed));
+          } catch (e) {
+            // 隐私模式或超配额：不记忆，功能仍可用
+          }
+        }
+
+        function saveResult(payload, target) {
+          var cache = readCache();
+          cache[bookmarkId] = {
+            at: Date.now(),
+            target: target || "",
+            statusHtml: payload.status_html || "",
+            html: payload.html || "",
+          };
+          writeCache(cache);
+        }
+
+        function restoreResult() {
+          if (container.innerHTML.trim()) return;
+          var entry = readCache()[bookmarkId];
+          if (!entry) return;
+          var select = form.querySelector('select[name="target"]');
+          if (select && entry.target) select.value = entry.target;
+          container.innerHTML = entry.html || "";
+          if (status && entry.statusHtml) {
+            status.innerHTML = entry.statusHtml;
+            status.hidden = false;
+          }
+        }
+
+        function clearResult() {
+          var cache = readCache();
+          delete cache[bookmarkId];
+          writeCache(cache);
+          container.innerHTML = "";
+          if (status) {
+            status.textContent = "";
+            status.hidden = true;
+          }
+          var bar = document.getElementById("test-bar");
+          if (bar) bar.hidden = true;
+          // 同时删掉服务器上的测试临时文件
+          var token = form.querySelector('input[name="csrfmiddlewaretoken"]');
+          var body = new FormData();
+          body.append("action", "clean_test_files");
+          if (token) body.append("csrfmiddlewaretoken", token.value);
+          fetch(window.location.pathname, {
+            method: "POST",
+            body: body,
+            headers: { "X-Requested-With": "XMLHttpRequest" },
+          }).catch(function () {});
+        }
+
+        restoreResult();
+
+        form.addEventListener("submit", function (event) {
+          if (form.dataset.bypass === "1") return;
+          event.preventDefault();
+          var button = form.querySelector('button[type="submit"]');
+          var select = form.querySelector('select[name="target"]');
+          if (button) {
+            button.disabled = true;
+            button.classList.add("is-loading");
+          }
+          if (status) status.hidden = false;
+          var bar = document.getElementById("test-bar");
+          if (bar) bar.hidden = false;
+          if (status && select) {
+            var label = select.options[select.selectedIndex].textContent.trim();
+            var tag = document.createElement("span");
+            tag.className = "wa-status-tag wa-status-tag-running";
+            tag.textContent = label;
+            status.textContent = "";
+            status.appendChild(tag);
+            status.appendChild(
+              document.createTextNode(" " + (form.dataset.labelRunning || ""))
+            );
+          }
+          fetch(window.location.pathname, {
+            method: "POST",
+            body: new FormData(form),
+            headers: { "X-Requested-With": "XMLHttpRequest" },
+          })
+            .then(function (response) {
+              if (!response.ok) throw new Error("HTTP " + response.status);
+              return response.json();
+            })
+            .then(function (data) {
+              container.innerHTML = data.html || "";
+              if (status && data.status_html) {
+                status.innerHTML = data.status_html;
+                status.hidden = false;
+              }
+              saveResult(data, select ? select.value : "");
+            })
+            .catch(function () {
+              form.dataset.bypass = "1";
+              form.submit();
+            })
+            .finally(function () {
+              if (button) {
+                button.disabled = false;
+                button.classList.remove("is-loading");
+              }
+            });
+        });
+
+        document.addEventListener("click", function (event) {
+          if (event.target.closest("#btn-clear-test")) {
+            clearResult();
+            return;
+          }
+          var btn = event.target.closest("#btn-raw-json");
+          if (!btn) return;
+          var output = document.getElementById("test-output");
+          var raw = document.getElementById("test-raw");
+          if (!output || !raw) return;
+          var showRaw = raw.hidden;
+          raw.hidden = !showRaw;
+          output.hidden = showRaw;
+          btn.textContent = showRaw ? btn.dataset.labelResult : btn.dataset.labelRaw;
+        });
+      })();
+    </script>
+  </main>
+{% endblock %}

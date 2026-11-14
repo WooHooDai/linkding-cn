@@ -1,0 +1,12 @@
+{% load i18n %}
+<div id="test-output" class="wa-test-output">
+  <div class="diag-status">
+    {% include "site_adapters/_status_blocks.html" with phases=test_phases %}
+  </div>
+</div>
+
+<div id="test-raw" class="diag-raw" hidden>
+  <div class="wa-result-block">
+    <pre class="wa-result-code">{{ test_result_json }}</pre>
+  </div>
+</div>

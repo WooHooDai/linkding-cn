@@ -1,0 +1,36 @@
+{% load i18n %}
+{% for phase in phases %}
+  <div class="wa-result-block">
+    <h3 class="wa-result-heading">
+      {{ phase.label }}
+      <span class="diag-chip diag-chip--{{ phase.state_class }}">{{ phase.state_text }}</span>
+      {% if phase.when %}<span class="diag-phase-time">{{ phase.when }}</span>{% endif %}
+      {% if phase.duration %}<span class="diag-phase-time">{{ phase.duration }}</span>{% endif %}
+    </h3>
+    {% if phase.reason %}
+      <div class="wa-result-row">
+        <span class="wa-result-label">{% translate "Explanation" %}</span>
+        <span class="wa-result-value{% if phase.state == 'ok' %} diag-muted{% endif %}">{{ phase.reason }}</span>
+      </div>
+    {% endif %}
+    {% for field in phase.fields %}
+      <div class="wa-result-row">
+        <span class="wa-result-label">{{ field.label }}</span>
+        <span class="wa-result-value">
+          {{ field.value }}
+          {% if field.preview and field.value %}
+            <img class="diag-preview" src="{{ field.value }}" alt="" referrerpolicy="no-referrer">
+          {% endif %}
+        </span>
+      </div>
+    {% endfor %}
+    {% for link in phase.links %}
+      <div class="wa-result-row">
+        <span class="wa-result-label">{{ link.label }}</span>
+        <span class="wa-result-value">
+          <a href="{{ link.url }}" {% if link.url|slice:":1" == "/" %}target="_blank" rel="noopener"{% endif %}>{% translate "Link" %}</a>
+        </span>
+      </div>
+    {% endfor %}
+  </div>
+{% endfor %}

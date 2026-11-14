@@ -1,0 +1,10 @@
+{% load i18n %}
+<span class="wa-status-tag {% if test_result.failed %}wa-status-tag-error{% else %}wa-status-tag-ok{% endif %}">
+  {% if test_result.target == "health" %}{% translate "Health check" %}
+  {% elif test_result.target == "metadata" %}{% translate "Metadata" %}
+  {% elif test_result.target == "snapshot" %}{% translate "Snapshot" %}
+  {% elif test_result.target == "reader" %}{% translate "Reader mode" %}
+  {% else %}{% translate "Full pipeline" %}{% endif %}
+</span>
+{% if test_result.failed %}{% translate "Test failed" %}{% else %}{% translate "Test completed" %}{% endif %}
+<span class="wa-status-time">{{ test_duration }}</span>

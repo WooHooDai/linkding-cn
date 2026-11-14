@@ -1,5 +1,10 @@
 # ruff: noqa: F401,F403
 from . import bundles, health_check, highlights, reader, tags
+from site_adapters.views.diagnostics import (
+    bookmark_diagnostics,
+    diagnostics_temp_file,
+    diagnostics_temp_reader,
+)
 from .assets import *
 from .auth import *
 from .bookmarks import *

@@ -14,6 +14,11 @@ Split into submodules by responsibility:
 """
 
 # Re-export all public view functions for URL routing compatibility.
+from site_adapters.views.diagnostics import (
+    bookmark_diagnostics,
+    diagnostics_temp_file,
+    diagnostics_temp_reader,
+)
 from site_adapters.views.adapters import adapters_page
 from site_adapters.views.credentials import (
     match_domain_config,
@@ -46,6 +51,9 @@ from site_adapters.views.testing import (
 )
 
 __all__ = [
+    "bookmark_diagnostics",
+    "diagnostics_temp_file",
+    "diagnostics_temp_reader",
     'site_adapters_page',
     'domain_create', 'domain_delete', 'domain_read', 'domain_rename', 'domain_save',
     'action', 'save_cookie',
