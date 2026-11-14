@@ -881,11 +881,31 @@ def _enrich_metadata_task(
 
     logger.info("Enrich metadata for bookmark. url=%s", bookmark.url)
 
-    metadata = load_website_metadata(
-        bookmark.url,
-        ignore_cache=ignore_cache,
-        username=_bookmark_username(bookmark),
-    )
+    username = _bookmark_username(bookmark)
+    try:
+        metadata = load_website_metadata(
+            bookmark.url,
+            ignore_cache=ignore_cache,
+            username=username,
+        )
+    except Exception as exc:
+        from site_adapters.services.issues import (
+            code_from_exception,
+            report,
+        )
+
+        code, source = code_from_exception(exc, "metadata")
+        report(
+            phase="metadata",
+            code=code,
+            bookmark=bookmark,
+            source=source,
+            message=str(exc),
+        )
+        raise
+    from site_adapters.services.issues import note_metadata_result
+
+    note_metadata_result(bookmark, metadata, username)
     update_fields = []
 
     if (
@@ -936,11 +956,31 @@ def _refresh_metadata_task(bookmark_id: int):
 
     logger.info("Refresh metadata for bookmark. url=%s", bookmark.url)
 
-    metadata = load_website_metadata(
-        bookmark.url,
-        ignore_cache=True,
-        username=_bookmark_username(bookmark),
-    )
+    username = _bookmark_username(bookmark)
+    try:
+        metadata = load_website_metadata(
+            bookmark.url,
+            ignore_cache=True,
+            username=username,
+        )
+    except Exception as exc:
+        from site_adapters.services.issues import (
+            code_from_exception,
+            report,
+        )
+
+        code, source = code_from_exception(exc, "metadata")
+        report(
+            phase="metadata",
+            code=code,
+            bookmark=bookmark,
+            source=source,
+            message=str(exc),
+        )
+        raise
+    from site_adapters.services.issues import note_metadata_result
+
+    note_metadata_result(bookmark, metadata, username)
     update_fields = []
     preview_image_changed = False
 
@@ -1243,9 +1283,16 @@ def _create_html_snapshot_task(asset_id: int):
     try:
         assets.create_snapshot(asset)
 
-        logger.info(
-            f"Successfully created HTML snapshot for bookmark. url={asset.bookmark.url}"
-        )
+        # 守卫拦截时 create_snapshot 直接返回并把资产置为 skipped，
+        # 不能当成成功快照记日志
+        if asset.status == BookmarkAsset.STATUS_SKIPPED:
+            logger.info(
+                "HTML snapshot skipped for bookmark. url=%s", asset.bookmark.url
+            )
+        else:
+            logger.info(
+                f"Successfully created HTML snapshot for bookmark. url={asset.bookmark.url}"
+            )
     except Exception as error:
         # 刷新以获取 assets.create_snapshot 设置的最新状态
         asset.refresh_from_db()
@@ -1282,6 +1329,7 @@ def create_missing_html_snapshots(user: User) -> int:
         bookmarkasset__status__in=[
             BookmarkAsset.STATUS_PENDING,
             BookmarkAsset.STATUS_COMPLETE,
+            BookmarkAsset.STATUS_SKIPPED,
         ],
     )
     bookmarks_without_snapshots |= Bookmark.objects.filter(owner=user).exclude(
@@ -1618,6 +1666,10 @@ def _create_article_task(asset_id: int, reader_priority: int | None = None):
 
         # Save parsed content
         save_article_content(asset, content, title=result["title"])
+        from site_adapters.services.issues import resolve
+
+        resolve(phase="reader", bookmark=bookmark)
+
 
         logger.info("Successfully created article for bookmark. url=%s", bookmark.url)
     except Exception as error:
@@ -1636,6 +1688,16 @@ def _create_article_task(asset_id: int, reader_priority: int | None = None):
                 f"Failed to clean up article asset after processing failure. url={bookmark.url}",
                 exc_info=True,
             )
+        from site_adapters.services.issues import code_from_exception, note_run, report
+
+        issue_code, issue_source = code_from_exception(error, "reader")
+        report(
+            phase="reader",
+            code=issue_code,
+            bookmark=bookmark,
+            source=issue_source,
+            message=str(error),
+        )
         logger.error(
             f"Failed to create article for bookmark. url={bookmark.url}",
             exc_info=error,

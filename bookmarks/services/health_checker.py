@@ -866,6 +866,25 @@ def persist_bookmark_result(
     Bookmark.objects.filter(pk=bookmark.pk).update(
         health_status=result.get("status"), health_details=details
     )
+    _note_health_issue(bookmark, result)
+
+
+def _note_health_issue(bookmark: Bookmark, result: dict) -> None:
+    """健康判定同步登记为 issue：blocked/missing → 需登录，dead/failed → 网络。"""
+    from site_adapters.services import issues
+
+    http_status = result.get("http_status")
+    code = issues.code_from_health(result.get("status"), http_status)
+    if code is None:
+        issues.resolve(phase="health", bookmark=bookmark)
+        return
+    issues.report(
+        phase="health",
+        code=code,
+        bookmark=bookmark,
+        message=result.get("reason") or "",
+        evidence={"http_status": http_status, "health_status": result.get("status")},
+    )
 
 
 def check_bookmark(

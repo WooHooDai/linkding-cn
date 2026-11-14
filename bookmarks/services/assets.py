@@ -56,35 +56,157 @@ def create_snapshot_asset(bookmark: Bookmark) -> BookmarkAsset:
 
 
 def create_snapshot(asset: BookmarkAsset, username: str = ''):
+    # 快照前置守卫：auth 缺失 / 凭据失效 / 站点拦截时跳过，不启动浏览器。
+    from bookmarks.services.preflight import PreflightError, snapshot_preflight
+    from site_adapters.services import issues
+
+    url = asset.bookmark.url
+    bookmark = asset.bookmark
+    username = username or (bookmark.owner.username if bookmark.owner else '')
     try:
-        url = asset.bookmark.url
-        username = username or (asset.bookmark.owner.username if asset.bookmark.owner else '')
         config = get_snapshot_config(url, username=username)
-        declared = normalize_content_type((config or {}).get("content_type"))
-
-        if declared == "json":
-            _create_data_snapshot(asset, username=username, content_type="json")
-            return
-        elif declared == "xml":
-            _create_data_snapshot(asset, username=username, content_type="xml")
-            return
-        elif declared == "html":
-            _create_html_snapshot(asset, username=username)
-            return
-
-        detected = detect_content_type(url, config)
-        if is_pdf_content_type(detected):
-            _create_pdf_snapshot(asset)
-        else:
-            format_type = normalize_content_type(detected)
-            if format_type in ("json", "xml"):
-                _create_data_snapshot(asset, username=username, content_type=format_type)
-            else:
-                _create_html_snapshot(asset, username=username)
+        snapshot_preflight(url, config, username=username)
+    except PreflightError as exc:
+        issues.report(
+            phase="snapshot",
+            code=exc.code,
+            bookmark=bookmark,
+            source="preflight",
+            message=exc.reason,
+            evidence=exc.evidence or _execution_evidence(url),
+        )
+        # 拦截：清掉旧 skipped 占位（保证最多一条），写入本次 skipped
+        _mark_skipped(asset, exc.reason)
+        return
     except Exception:
         asset.status = BookmarkAsset.STATUS_FAILURE
         asset.save()
         raise
+
+    try:
+        _create_snapshot_inner(asset, url, username, config)
+    except snapshot_processor.SnapshotRejectedError as exc:
+        # health 预检 / 适配器钩子主动拒绝：同样视为「跳过」，原因进 issue
+        code, source = issues.code_from_exception(exc, "snapshot")
+        reason = getattr(exc, "reason", "") or str(exc)
+        issues.report(
+            phase="snapshot",
+            code=code,
+            bookmark=bookmark,
+            source=source,
+            message=reason,
+            evidence=_execution_evidence(url),
+        )
+        _mark_skipped(asset, reason)
+        return
+    except Exception as exc:
+        code, source = issues.code_from_exception(exc, "snapshot")
+        issues.report(
+            phase="snapshot",
+            code=code,
+            bookmark=bookmark,
+            source=source,
+            message=str(exc),
+            evidence=_execution_evidence(url),
+        )
+        asset.status = BookmarkAsset.STATUS_FAILURE
+        asset.save()
+        raise
+
+    # 成功收尾：清掉残留 skipped 占位，并关闭该阶段的未解决问题
+    _clear_skipped_snapshots(bookmark)
+    issues.resolve(phase="snapshot", bookmark=bookmark)
+
+
+def _create_snapshot_inner(
+    asset: BookmarkAsset, url: str, username: str, config: dict | None
+):
+    declared = normalize_content_type((config or {}).get("content_type"))
+
+    if declared == "json":
+        _create_data_snapshot(asset, username=username, content_type="json")
+        return
+    elif declared == "xml":
+        _create_data_snapshot(asset, username=username, content_type="xml")
+        return
+    elif declared == "html":
+        _create_html_snapshot(asset, username=username)
+        return
+
+    detected = detect_content_type(url, config)
+    if is_pdf_content_type(detected):
+        _create_pdf_snapshot(asset)
+    else:
+        format_type = normalize_content_type(detected)
+        if format_type in ("json", "xml"):
+            _create_data_snapshot(asset, username=username, content_type=format_type)
+        else:
+            _create_html_snapshot(asset, username=username)
+
+
+def _mark_skipped(asset: BookmarkAsset, reason: str = ""):
+    """把资产置为 skipped 占位：清掉旧的 skipped，保证最多一条。"""
+    _clear_skipped_snapshots(asset.bookmark)
+    asset.status = BookmarkAsset.STATUS_SKIPPED
+    asset.display_name = _("Snapshot skipped")
+    asset.save()
+    logger.info("Snapshot skipped for %s: %s", asset.bookmark.url, reason)
+
+
+def _delete_asset_file(asset: BookmarkAsset):
+    """删除资产物理文件（best-effort，不阻塞主流程）。"""
+    if not asset.file:
+        return
+    try:
+        path = os.path.join(
+            settings.LD_ASSET_FOLDER, os.path.basename(str(asset.file))
+        )
+        if os.path.isfile(path):
+            os.remove(path)
+    except OSError as exc:
+        logger.warning("Failed to remove asset file %s: %s", asset.file, exc)
+
+
+def _clear_skipped_snapshots(bookmark: Bookmark):
+    """删除该书签所有 skipped 占位快照资产。
+
+    - 守卫拦截时调用：保证记录里最多一条 skipped（本次新建的）
+    - 快照成功后调用：清除残留占位，避免对用户产生误导
+    """
+    skipped = list(
+        BookmarkAsset.objects.filter(
+            bookmark=bookmark,
+            asset_type=BookmarkAsset.TYPE_SNAPSHOT,
+            status=BookmarkAsset.STATUS_SKIPPED,
+        )
+    )
+    if not skipped:
+        return
+    skipped_ids = {a.id for a in skipped}
+    for asset in skipped:
+        _delete_asset_file(asset)
+        asset.delete()
+    if bookmark.latest_snapshot_id in skipped_ids:
+        Bookmark.objects.filter(pk=bookmark.pk).update(latest_snapshot=None)
+
+
+def _execution_evidence(url: str) -> dict:
+    """从执行日志取最近一次证据（returncode / stderr 摘要 / execution_id）。"""
+    try:
+        from site_adapters.services.execution_log import latest_execution
+
+        entry = latest_execution(url)
+        if not entry:
+            return {}
+        return {
+            "execution_id": entry.get("execution_id", ""),
+            "returncode": entry.get("returncode"),
+            "step": entry.get("step", ""),
+            "stderr": (entry.get("stderr") or "")[:500],
+        }
+    except Exception:
+        return {}
+
 
 def _create_html_snapshot(asset: BookmarkAsset, username: str = ''):
     # Create snapshot into temporary file

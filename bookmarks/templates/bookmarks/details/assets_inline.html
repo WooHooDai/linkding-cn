@@ -11,12 +11,14 @@
             {{ asset.display_name }}
             {% if asset.status == 'pending' %}<span class="info-file-status"> ({% if asset.retry_hint %}{{ asset.retry_hint }}{% else %}{% translate "queued" %}{% endif %})</span>{% endif %}
             {% if asset.status == 'failure' %}<span class="info-file-status info-file-failed"> ({% translate "failed" %})</span>{% endif %}
+            {% if asset.status == 'skipped' %}<span class="info-file-status info-file-skipped"> ({% translate "skipped" %})</span>{% endif %}
           </a>
         {% else %}
           <span class="info-file-name" title="{{ asset.display_name }}">
             {{ asset.display_name }}
             {% if asset.status == 'pending' %}<span class="info-file-status"> ({% if asset.retry_hint %}{{ asset.retry_hint }}{% else %}{% translate "queued" %}{% endif %})</span>{% endif %}
             {% if asset.status == 'failure' %}<span class="info-file-status info-file-failed"> ({% translate "failed" %})</span>{% endif %}
+            {% if asset.status == 'skipped' %}<span class="info-file-status info-file-skipped"> ({% translate "skipped" %})</span>{% endif %}
           </span>
         {% endif %}
         {% if asset.file_size %}

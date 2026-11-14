@@ -14,6 +14,7 @@ import os
 import re
 import threading
 import time
+import uuid
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
@@ -148,7 +149,9 @@ def log_execution(
 
     step: "snapshot" | "metadata_script" | "cookie_refresh" | "cookie_verify"
     """
+    execution_id = uuid.uuid4().hex[:12]
     entry = {
+        'execution_id': execution_id,
         'timestamp': datetime.now(UTC).isoformat(),
         'url': url,
         'domain_key': domain_key,
@@ -182,3 +185,41 @@ def log_execution(
             _cleanup_old_logs()
     except OSError as e:
         logger.error("Failed to write execution log: %s", e)
+
+    return execution_id
+
+
+def latest_execution(url: str, step: str | None = None) -> dict | None:
+    """按 URL 回查最近一条执行记录（当天的优先，其次昨天）。
+
+    供 issue 的 evidence 引用：抓取异常时不需要把 execution_id 一路透传，
+    直接按 url 取最近一次即可，避免在调用链上层层加参数。
+    """
+    if not url:
+        return None
+    for days_back in (0, 1):
+        day = datetime.now(UTC) - timedelta(days=days_back)
+        path = os.path.join(_get_log_dir(), f'execution-{day.strftime("%Y-%m-%d")}.jsonl')
+        entry = _scan_for_url(path, url, step)
+        if entry:
+            return entry
+    return None
+
+
+def _scan_for_url(path: str, url: str, step: str | None) -> dict | None:
+    try:
+        with open(path, encoding='utf-8') as f:
+            lines = f.readlines()
+    except OSError:
+        return None
+    for line in reversed(lines):
+        try:
+            entry = json.loads(line)
+        except (TypeError, ValueError):
+            continue
+        if entry.get('url') != url:
+            continue
+        if step and entry.get('step') != step:
+            continue
+        return entry
+    return None

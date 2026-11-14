@@ -45,6 +45,7 @@ from bookmarks.services.search_query_parser import (
 from bookmarks.services.wayback import generate_fallback_webarchive_url
 
 
+
 def format_health_checked_at(checked_at: str) -> str:
     """将健康检查时间（ISO 字符串）转换为本地时区的展示格式。
 
@@ -2821,6 +2822,9 @@ class BookmarkAssetItem:
         icon_classes = []
         text_classes = []
         if asset.status == BookmarkAsset.STATUS_PENDING:
+            icon_classes.append("text-tertiary")
+            text_classes.append("text-tertiary")
+        elif asset.status == BookmarkAsset.STATUS_SKIPPED:
             icon_classes.append("text-tertiary")
             text_classes.append("text-tertiary")
         elif asset.status == BookmarkAsset.STATUS_FAILURE:

@@ -155,7 +155,30 @@ def update_bookmark(
 
 def enhance_with_website_metadata(bookmark: Bookmark):
     username = bookmark.owner.username if bookmark.owner else ""
-    metadata = website_loader.load_website_metadata(bookmark.url, username=username)
+    try:
+        metadata = website_loader.load_website_metadata(bookmark.url, username=username)
+    except website_loader.RetryableMetadataError:
+        # 可重试失败由调用方安排重试，不登记 issue，避免重试刷屏
+        raise
+    except Exception as exc:
+        from site_adapters.services.issues import (
+            code_from_exception,
+            note_run,
+            report,
+        )
+
+        code, source = code_from_exception(exc, "metadata")
+        report(
+            phase="metadata",
+            code=code,
+            bookmark=bookmark,
+            source=source,
+            message=str(exc),
+        )
+        raise
+    from site_adapters.services.issues import note_metadata_result
+
+    note_metadata_result(bookmark, metadata, username)
     update_fields = []
 
     if bookmark.has_placeholder_title:

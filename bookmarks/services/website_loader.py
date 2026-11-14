@@ -245,9 +245,14 @@ class WebsiteMetadata:
 
 
 
-def _empty_metadata(url: str):
+def _empty_metadata(url: str, error: str | None = None):
     return WebsiteMetadata(
-        url=url, title=None, description=None, author=None, preview_image=None
+        url=url,
+        title=None,
+        description=None,
+        author=None,
+        preview_image=None,
+        error=error,
     )
 
 
@@ -674,18 +679,18 @@ def _load_website_metadata(url: str, config: dict = None, username: str = '', in
 
             if include_sources:
                 return _empty_metadata(url), {"error": str(exc)}
-            return _empty_metadata(url)
+            return _empty_metadata(url, error=str(exc))
         except Exception as exc:
             logger.error("Unexpected metadata request failure. url=%s", exc_info=exc)
             if include_sources:
                 return _empty_metadata(url), {"error": str(exc)}
-            return _empty_metadata(url)
+            return _empty_metadata(url, error=str(exc))
 
     if last_exc is not None:
         logger.warning("All %d retries exhausted, returning empty metadata. url=%s", _METADATA_MAX_RETRIES, url)
         if include_sources:
             return _empty_metadata(url), {"error": str(last_exc)}
-        return _empty_metadata(url)
+        return _empty_metadata(url, error=str(last_exc))
 
     try:
         start = timezone.now()
@@ -729,7 +734,7 @@ def _load_website_metadata(url: str, config: dict = None, username: str = '', in
         logger.error("Unexpected metadata parsing failure. url=%s", url, exc_info=exc)
         if include_sources:
             return _empty_metadata(url), {"error": str(exc)}
-        return _empty_metadata(url)
+        return _empty_metadata(url, error=str(exc))
 
     if config:
         title = apply_rewrite(title, config.get('rewrite_title'))

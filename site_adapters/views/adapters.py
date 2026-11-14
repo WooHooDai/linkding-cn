@@ -62,6 +62,7 @@ def adapters_page(request):
                 cookie_str = request.POST.get('value', '').strip()
                 if cookie_str:
                     save_user_cookie(username=username, domain=domain, cookie_str=cookie_str)
+                    _resolve_issues_for(request.user, domain)
             elif cred_type == 'header':
                 header_name = request.POST.get('header_name', '').strip()
                 header_value = request.POST.get('value', '').strip()
@@ -207,3 +208,13 @@ def adapters_page(request):
         return HttpResponse(html)
 
     return render(request, 'settings/adapters.html', ctx)
+
+
+def _resolve_issues_for(user, domain: str) -> None:
+    """保存凭据后关闭该用户在该域的未解决问题（配置类提示随之消失）。"""
+    try:
+        from site_adapters.services.issues import resolve_all
+
+        resolve_all(owner=user, domain_key=domain)
+    except Exception as exc:
+        logger.debug('Failed to resolve adapter issues for %s: %s', domain, exc)

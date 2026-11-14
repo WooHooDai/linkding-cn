@@ -16,6 +16,7 @@ from django.db.models import Q
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 from django.http import QueryDict
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
@@ -256,6 +257,7 @@ class BookmarkAsset(models.Model):
     STATUS_PENDING = "pending"
     STATUS_COMPLETE = "complete"
     STATUS_FAILURE = "failure"
+    STATUS_SKIPPED = "skipped"
 
     bookmark = models.ForeignKey(Bookmark, on_delete=models.CASCADE)
     date_created = models.DateTimeField(auto_now_add=True, null=False)
@@ -294,6 +296,77 @@ class BookmarkAsset(models.Model):
 
     def __str__(self):
         return self.display_name or f"Bookmark Asset #{self.pk}"
+
+
+class AdapterIssue(models.Model):
+    """站点适配器抓取问题（未解决 / 已解决）。
+
+    一条记录代表「某书签在某阶段反复遇到的同一类问题」：同一 (bookmark, phase,
+    code) 未解决时只累加 occurrences，成功后置 resolved_at 关闭，不再堆积事件行。
+
+    与 execution log 的关系：evidence 里保存 execution_id 与 HTTP 状态，
+    更细的 stdout/stderr 通过 ``site_adapters.services.execution_log`` 回查。
+    """
+
+    SEVERITY_INFO = "info"
+    SEVERITY_WARNING = "warning"
+    SEVERITY_ERROR = "error"
+    SEVERITY_CHOICES = [
+        (SEVERITY_INFO, _("Info")),
+        (SEVERITY_WARNING, _("Warning")),
+        (SEVERITY_ERROR, _("Error")),
+    ]
+
+    PHASE_METADATA = "metadata"
+    PHASE_SNAPSHOT = "snapshot"
+    PHASE_READER = "reader"
+    PHASE_HEALTH = "health"
+    PHASE_CREDENTIAL = "credential"
+    PHASE_CHOICES = [
+        (PHASE_METADATA, _("Metadata")),
+        (PHASE_SNAPSHOT, _("Snapshot")),
+        (PHASE_READER, _("Reader")),
+        (PHASE_HEALTH, _("Health")),
+        (PHASE_CREDENTIAL, _("Credential")),
+    ]
+
+    owner = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="adapter_issues"
+    )
+    bookmark = models.ForeignKey(
+        Bookmark,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="adapter_issues",
+    )
+    domain_key = models.CharField(max_length=255, blank=True, null=False, default="")
+    phase = models.CharField(max_length=32, choices=PHASE_CHOICES)
+    code = models.CharField(max_length=64)
+    severity = models.CharField(
+        max_length=16, choices=SEVERITY_CHOICES, default=SEVERITY_WARNING
+    )
+    source = models.CharField(max_length=64, blank=True, default="")
+    message = models.TextField(blank=True, default="")
+    evidence = models.JSONField(default=dict, blank=True)
+    occurrences = models.PositiveIntegerField(default=1)
+    first_seen = models.DateTimeField(default=timezone.now)
+    last_seen = models.DateTimeField(default=timezone.now)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["bookmark", "resolved_at"]),
+            models.Index(fields=["owner", "domain_key", "resolved_at"]),
+        ]
+
+    def __str__(self):
+        target = self.bookmark_id or self.domain_key
+        return f"{self.code} @ {target}"
+
+    @property
+    def is_open(self) -> bool:
+        return self.resolved_at is None
 
 
 @receiver(post_delete, sender=BookmarkAsset)
