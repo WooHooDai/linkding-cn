@@ -56,7 +56,7 @@ def bookmark_diagnostics(request, bookmark_id):
                     "failed": True,
                 }
     else:
-        pass
+        pipeline_test.cleanup_stale()
 
     diagnostics = build_diagnostics(
         bookmark, username=username, show_local_adapter=request.user.is_superuser

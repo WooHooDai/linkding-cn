@@ -21,6 +21,13 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
+TEST_TTL_SECONDS = 30 * 60
+# 页面访问触发的清理最多每 10 分钟跑一次，避免每次打开诊断页都扫目录
+CLEANUP_INTERVAL_SECONDS = 10 * 60
+# 兜底上限：即使 TTL 逻辑失效，也不让目录无限增长
+MAX_DIRS = 500
+
+_last_cleanup_at = 0.0
 
 TARGETS = ("health", "metadata", "snapshot", "reader", "full")
 
@@ -42,7 +49,56 @@ def delete_bookmark_files(bookmark_id: int) -> bool:
     return True
 
 
+def cleanup_stale(now: float | None = None, force: bool = False) -> int:
+    """按 TTL 清理过期目录；默认限频（10 分钟一次）。"""
+    global _last_cleanup_at
+    current = now or time.time()
+    if not force and current - _last_cleanup_at < CLEANUP_INTERVAL_SECONDS:
+        return 0
+    _last_cleanup_at = current
+
+    root = test_root()
+    if not os.path.isdir(root):
+        return 0
+    cutoff = current - TEST_TTL_SECONDS
+    removed = 0
+    for name in os.listdir(root):
+        path = os.path.join(root, name)
+        if not os.path.isdir(path):
+            continue
+        try:
+            if os.path.getmtime(path) < cutoff:
+                shutil.rmtree(path, ignore_errors=True)
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
+def enforce_limits(max_dirs: int = MAX_DIRS) -> int:
+    """目录数超过上限时，按修改时间从旧到新删除，返回删除数量。"""
+    root = test_root()
+    if not os.path.isdir(root):
+        return 0
+    entries = []
+    for name in os.listdir(root):
+        path = os.path.join(root, name)
+        if os.path.isdir(path):
+            try:
+                entries.append((os.path.getmtime(path), path))
+            except OSError:
+                continue
+    overflow = len(entries) - max_dirs
+    if overflow <= 0:
+        return 0
+    entries.sort()
+    for _, path in entries[:overflow]:
+        shutil.rmtree(path, ignore_errors=True)
+    return overflow
+
+
 def prepare_dir(bookmark_id: int) -> str:
+    cleanup_stale(force=True)
     path = bookmark_test_dir(bookmark_id)
     shutil.rmtree(path, ignore_errors=True)
     os.makedirs(path, exist_ok=True)

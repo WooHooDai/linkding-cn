@@ -402,3 +402,121 @@ class DiagnosticsHealthValueTestCase(TestCase, BookmarkFactoryMixin):
 
 class ApiCheckStateTestCase(TestCase, BookmarkFactoryMixin):
     """详情弹窗「重新抓取元数据」走 API check，同步写抓取状态。"""
+
+
+class TestFilesCleanupTestCase(TestCase, BookmarkFactoryMixin):
+    def setUp(self):
+        self.get_or_create_test_user()
+        self.bookmark = self.setup_bookmark()
+        self.client.force_login(self.user)
+        self.tmpdir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmpdir, True)
+        self.override = override_settings(LD_SITE_ADAPTERS_DIR=self.tmpdir)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+
+    def test_clean_action_removes_directory(self):
+        from site_adapters.services import pipeline_test
+
+        workdir = pipeline_test.prepare_dir(self.bookmark.id)
+        with open(os.path.join(workdir, "snapshot.html"), "w", encoding="utf-8") as fh:
+            fh.write("x")
+        response = self.client.post(
+            reverse("linkding:bookmarks.diagnostics", args=[self.bookmark.id]),
+            {"action": "clean_test_files"},
+            headers={"x-requested-with": "XMLHttpRequest"},
+        )
+        self.assertEqual(response.json(), {"ok": True})
+        self.assertFalse(os.path.isdir(workdir))
+
+    def test_enforce_limits_removes_oldest(self):
+        from site_adapters.services import pipeline_test
+
+        root = pipeline_test.test_root()
+        os.makedirs(root, exist_ok=True)
+        paths = []
+        for index in range(3):
+            path = os.path.join(root, f"cap{index}")
+            os.makedirs(path, exist_ok=True)
+            os.utime(path, (time.time() - (30 - index) * 60,) * 2)
+            paths.append(path)
+
+        removed = pipeline_test.enforce_limits(max_dirs=1)
+        self.assertEqual(removed, 2)
+        self.assertTrue(os.path.isdir(paths[-1]))
+        self.assertFalse(os.path.isdir(paths[0]))
+
+    def test_cleanup_is_throttled(self):
+        from site_adapters.services import pipeline_test
+
+        workdir = pipeline_test.prepare_dir(self.bookmark.id)
+        old = time.time() - 3600
+        os.utime(workdir, (old, old))
+
+        # 10 分钟内再次访问：直接跳过，不扫目录
+        with mock.patch.object(pipeline_test, "_last_cleanup_at", time.time()):
+            self.assertEqual(pipeline_test.cleanup_stale(), 0)
+        self.assertTrue(os.path.isdir(workdir))
+
+        # force（新测试前）才会真正清掉过期目录
+        self.assertEqual(pipeline_test.cleanup_stale(force=True), 1)
+        self.assertFalse(os.path.isdir(workdir))
+
+
+class DiagnosticsReaderViewTestCase(TestCase, BookmarkFactoryMixin):
+    def setUp(self):
+        self.get_or_create_test_user()
+        self.bookmark = self.setup_bookmark()
+        self.client.force_login(self.user)
+        self.tmpdir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmpdir, True)
+        self.override = override_settings(LD_SITE_ADAPTERS_DIR=self.tmpdir)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+        from site_adapters.services import pipeline_test
+
+        self.workdir = pipeline_test.prepare_dir(self.bookmark.id)
+        with open(os.path.join(self.workdir, "reader.html"), "w", encoding="utf-8") as fh:
+            fh.write("<p>中文正文</p>")
+        with open(os.path.join(self.workdir, "reader.json"), "w", encoding="utf-8") as fh:
+            fh.write('{"title": "标题", "word_count": 3, "original_url": "https://x.com"}')
+
+    def test_temp_file_sets_charset(self):
+        response = self.client.get(
+            reverse(
+                "linkding:bookmarks.diagnostics_temp",
+                args=[self.bookmark.id, "reader.html"],
+            )
+        )
+        self.assertIn("charset=utf-8", response["Content-Type"])
+
+    def test_reader_view_uses_reader_template(self):
+        response = self.client.get(
+            reverse(
+                "linkding:bookmarks.diagnostics_reader",
+                args=[self.bookmark.id, "reader.html"],
+            )
+        )
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn("reader-preview-data", content)
+        # json_script 会把非 ASCII 转义，检查转义后的正文
+        self.assertIn("\\u4e2d\\u6587\\u6b63\\u6587", content)
+
+    def test_reader_links_point_to_reader_view(self):
+        from site_adapters.services.status import from_test_steps
+
+        phases = from_test_steps(
+            [
+                {
+                    "phase": "reader",
+                    "state": "ok",
+                    "reason": "",
+                    "detail": {"filename": "reader.html"},
+                }
+            ],
+            self.bookmark.id,
+        )
+        urls = [link["url"] for link in phases[0]["links"]]
+        self.assertIn("/diagnostics/temp/reader.html", urls[0])
+        self.assertIn("/diagnostics/reader/reader.html", urls[1])

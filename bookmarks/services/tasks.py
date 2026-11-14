@@ -1279,6 +1279,21 @@ def create_html_snapshots(bookmark_list: list[Bookmark], priority: int | None = 
 # SingleFile does not support running multiple snapshot captures in parallel.
 # Keep a periodic fallback that can re-trigger the dispatcher if pending work was
 # missed due to an interrupted worker or process restart.
+@huey.periodic_task(crontab(minute="*/10"))
+def cleanup_adapter_test_files():
+    """清理书签诊断页的测试临时文件（30 分钟 TTL + 目录数上限）。"""
+    from site_adapters.services import pipeline_test
+
+    removed = pipeline_test.cleanup_stale(force=True)
+    trimmed = pipeline_test.enforce_limits()
+    if removed or trimmed:
+        logger.info(
+            "Cleaned adapter test files: %s expired, %s over limit",
+            removed,
+            trimmed,
+        )
+
+
 @huey.periodic_task(crontab(minute="*"))
 def _schedule_html_snapshots_task():
     if BookmarkAsset.objects.filter(
