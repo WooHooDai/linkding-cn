@@ -11,6 +11,83 @@ function gettext(s) {
   return window.gettext ? window.gettext(s) : s;
 }
 
+// ---- 抓取状态 chip 的局部刷新 ----
+
+const FETCH_STATE_TEXT = {
+  ok: () => gettext("Fetch succeeded"),
+  failed: () => gettext("Fetch failed"),
+  none: () => gettext("Not fetched"),
+};
+
+function escapeText(value) {
+  return String(value ?? "").replace(
+    /[&<>"']/g,
+    (ch) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        ch
+      ],
+  );
+}
+
+function renderFetchPhases(phases) {
+  return phases
+    .map((phase) => {
+      const label = escapeText(phase.label);
+      if (phase.state === "none") {
+        return `<li><span class="health-dot detail-fetch-dot detail-fetch-dot--none"></span><span>${label}：${gettext("Not fetched")}</span></li>`;
+      }
+      const verb =
+        phase.state === "ok" ? gettext("succeeded at") : gettext("failed at");
+      return `<li><span class="health-dot detail-fetch-dot detail-fetch-dot--${phase.state}"></span><span class="detail-fetch-item"><span>${label}</span><span class="detail-fetch-item-when">${verb} <time class="health-popover-time">${escapeText(phase.when)}</time></span></span></li>`;
+    })
+    .join("");
+}
+
+function applyFetchStatus(data) {
+  const host = document.querySelector("[data-fetch-chip-status]");
+  if (!host) return;
+  const chip = host.closest("[data-fetch-chip]");
+  chip?.classList.remove("is-loading");
+
+  const dot = host.querySelector(".detail-fetch-dot");
+  if (dot) {
+    dot.className = `health-dot detail-fetch-dot detail-fetch-dot--${data.state}`;
+  }
+  const text = host.querySelector(".health-text");
+  if (text) {
+    text.textContent = (FETCH_STATE_TEXT[data.state] || FETCH_STATE_TEXT.none)();
+  }
+  const list = host.querySelector(".health-popover-list");
+  if (list) list.innerHTML = renderFetchPhases(data.phases || []);
+}
+
+function setFetchPending() {
+  const chip = document.querySelector("[data-fetch-chip]");
+  if (!chip) return;
+  chip.classList.add("is-loading");
+  const text = chip.querySelector(".health-text");
+  if (text) text.textContent = gettext("Fetching...");
+}
+
+// 后台任务（快照/元数据）完成后回填 chip：轮询到不再 pending 为止
+async function pollFetchStatus(bookmarkId, attempts = 8, interval = 1500) {
+  for (let i = 0; i < attempts; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, interval));
+    if (!document.querySelector("[data-fetch-chip-status]")) return;
+    try {
+      const response = await fetch(`/bookmarks/${bookmarkId}/fetch-status`, {
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) continue;
+      const data = await response.json();
+      applyFetchStatus(data);
+      if (!data.pending) return;
+    } catch {
+      // 网络抖动继续重试
+    }
+  }
+}
+
 // 撤销删除后把详情弹窗重新拉起来：frame 仍在页面上，换 src 即重新加载
 function reopenDetailsModal(bookmarkId) {
   const link = document.querySelector(
@@ -156,6 +233,11 @@ class DetailsModal extends Modal {
     if (healthChipStatus) {
       this._healthPopoverCleanup = attachHealthPopover(healthChipStatus);
     }
+    // 「最近抓取失败」chip 复用同一套浮层交互
+    const fetchChipStatus = this.querySelector("[data-fetch-chip-status]");
+    if (fetchChipStatus) {
+      this._fetchPopoverCleanup = attachHealthPopover(fetchChipStatus);
+    }
 
     // ---- 文件操作 ----
     this.addEventListener("click", (e) => {
@@ -170,8 +252,10 @@ class DetailsModal extends Modal {
         return;
       }
       if (action === "create-snapshot") {
+        setFetchPending();
         this._addFormInput("create_html_snapshot", this.bookmarkId);
         this._actionForm?.requestSubmit();
+        setTimeout(() => pollFetchStatus(this.bookmarkId, 20, 2000), 2000);
         return;
       }
       if (action === "upload-asset") {
@@ -792,6 +876,7 @@ class DetailsModal extends Modal {
     try {
       // 等内联编辑的保存在途请求落定，避免两条 PATCH 乱序
       await this._inflightPatch?.catch(() => {});
+      setFetchPending();
 
       const apiUrl = `${this.apiBase}bookmarks/check?url=${encodeURIComponent(url)}&ignore_cache=true`;
       const r = await fetch(apiUrl);
@@ -851,6 +936,7 @@ class DetailsModal extends Modal {
       this._refreshing = false;
       btn?.classList.remove("is-loading");
       btn?.removeAttribute("disabled");
+      pollFetchStatus(this.bookmarkId, 4, 800);
     }
   }
 
@@ -1061,6 +1147,10 @@ class DetailsModal extends Modal {
     if (this._onMorph) {
       document.removeEventListener("turbo:before-morph-element", this._onMorph);
       this._onMorph = null;
+    }
+    if (this._fetchPopoverCleanup) {
+      this._fetchPopoverCleanup.destroy();
+      this._fetchPopoverCleanup = null;
     }
     if (this._healthPopoverCleanup) {
       this._healthPopoverCleanup.destroy();

@@ -555,6 +555,10 @@
   color: var(--error-color);
 }
 
+.info-file-skipped {
+  color: var(--warning-color);
+}
+
 .info-file-actions {
   display: flex;
   align-items: center;
@@ -686,3 +690,76 @@
   flex: 1;
 }
 
+
+/* ── 「抓取状态」chip 与浮层 ─────────────────────────────── */
+
+.detail-fetch-dot--ok {
+  --health-color: var(--health-ok-color);
+}
+
+.detail-fetch-dot--failed {
+  --health-color: var(--health-error-color);
+}
+
+.detail-fetch-dot--none {
+  --health-color: transparent;
+  background: transparent;
+  border: 1.5px solid var(--health-muted-color);
+}
+
+.detail-fetch-chip .health-popover {
+  max-width: 340px;
+}
+
+.health-popover-list {
+  margin: var(--unit-1) 0 0;
+  padding-left: 0;
+  list-style: none;
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  white-space: normal;
+}
+
+.health-popover-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--unit-1);
+  margin-bottom: 2px;
+}
+
+.health-popover-list li .health-dot {
+  width: 7px;
+  height: 7px;
+  margin-top: 0.45em;
+}
+
+.detail-fetch-item {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.detail-fetch-item-when {
+  color: var(--tertiary-text-color);
+  font-size: var(--font-size-sm);
+  font-style: italic;
+}
+
+.detail-fetch-chip.is-loading .health-text {
+  opacity: 0.7;
+}
+
+.health-popover-time {
+  color: var(--tertiary-text-color);
+  font-style: italic;
+  white-space: nowrap;
+}
+
+.health-popover-link {
+  display: block;
+  margin-top: var(--unit-2);
+  color: var(--primary-color);
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+}

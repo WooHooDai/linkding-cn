@@ -2,6 +2,7 @@
 from . import bundles, health_check, highlights, reader, tags
 from site_adapters.views.diagnostics import (
     bookmark_diagnostics,
+    bookmark_fetch_status,
     diagnostics_temp_file,
     diagnostics_temp_reader,
 )

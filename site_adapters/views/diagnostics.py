@@ -18,6 +18,7 @@ from bookmarks.models import Bookmark
 from site_adapters.services import pipeline_test
 from site_adapters.services.status import (
     build_diagnostics,
+    build_fetch_status,
     format_duration,
     from_test_steps,
 )
@@ -163,4 +164,31 @@ def diagnostics_temp_reader(request, bookmark_id, filename):
             )[0],
             "bookmarks_index_url": reverse("linkding:bookmarks.index"),
         },
+    )
+
+
+@login_required
+def bookmark_fetch_status(request, bookmark_id):
+    """弹窗抓取状态的局部刷新接口：状态 + 是否有任务在跑。"""
+    from bookmarks.models import BookmarkAsset
+
+    bookmark = get_object_or_404(Bookmark, pk=bookmark_id, owner=request.user)
+    status = build_fetch_status(bookmark)
+    pending = bookmark.bookmarkasset_set.filter(
+        asset_type=BookmarkAsset.TYPE_SNAPSHOT,
+        status=BookmarkAsset.STATUS_PENDING,
+    ).exists()
+    return JsonResponse(
+        {
+            "state": status["state"],
+            "pending": pending,
+            "phases": [
+                {
+                    "label": item["label"],
+                    "state": item["state"],
+                    "when": item.get("when", ""),
+                }
+                for item in status["phases"]
+            ],
+        }
     )

@@ -1,6 +1,7 @@
 import hashlib
 import calendar
 import json
+import logging
 import re
 import urllib.parse
 from collections import Counter
@@ -44,6 +45,7 @@ from bookmarks.services.search_query_parser import (
 )
 from bookmarks.services.wayback import generate_fallback_webarchive_url
 
+logger = logging.getLogger(__name__)
 
 
 def format_health_checked_at(checked_at: str) -> str:
@@ -2908,6 +2910,16 @@ class BookmarkDetailsContext:
         )
 
         self.preview_image_file = bookmark.preview_image_file
+
+        # 抓取状态（元数据 / 快照 / 阅读）；健康检查有独立 chip，故不含在内。
+        self.fetch_status = {"state": "none", "phases": []}
+        if self.is_editable:
+            try:
+                from site_adapters.services.status import build_fetch_status
+
+                self.fetch_status = build_fetch_status(bookmark)
+            except Exception as exc:
+                logger.debug("Failed to build fetch status: %s", exc)
 
         # 高亮和批注数量（单次查询）
         from django.db.models import Count, Q

@@ -66,6 +66,11 @@ urlpatterns = [
         name="bookmarks.load_temporary_preview_image",
     ),
     path(
+        "bookmarks/<int:bookmark_id>/fetch-status",
+        views.bookmark_fetch_status,
+        name="bookmarks.fetch_status",
+    ),
+    path(
         "bookmarks/<int:bookmark_id>/diagnostics",
         views.bookmark_diagnostics,
         name="bookmarks.diagnostics",

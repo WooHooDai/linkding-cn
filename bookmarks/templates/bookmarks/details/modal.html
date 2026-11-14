@@ -223,6 +223,39 @@
                 </button>
               {% endif %}
             </span>
+            <span class="detail-status-chip detail-health-chip detail-fetch-chip">
+              <span class="detail-health-chip-status health-status" data-fetch-chip-status
+                    data-fetch-chip data-fetch-bookmark-id="{{ details.bookmark.id }}"
+                    tabindex="0" role="button" aria-haspopup="true" aria-expanded="false">
+                <span class="health-dot detail-fetch-dot detail-fetch-dot--{{ details.fetch_status.state }}"></span>
+                <span class="health-text">
+                  {% if details.fetch_status.state == "ok" %}{% translate "Fetch succeeded" %}
+                  {% elif details.fetch_status.state == "failed" %}{% translate "Fetch failed" %}
+                  {% else %}{% translate "Not fetched" %}{% endif %}
+                </span>
+                <span class="health-popover" role="tooltip">
+                  <ul class="health-popover-list">
+                    {% for phase in details.fetch_status.phases %}
+                      <li>
+                        <span class="health-dot detail-fetch-dot detail-fetch-dot--{{ phase.state }}"></span>
+                        {% if phase.state == "none" %}
+                          <span>{{ phase.label }}：{% translate "Not fetched" %}</span>
+                        {% else %}
+                          <span class="detail-fetch-item">
+                            <span>{{ phase.label }}</span>
+                            <span class="detail-fetch-item-when">
+                              {% if phase.state == "ok" %}{% translate "succeeded at" %}{% else %}{% translate "failed at" %}{% endif %}
+                              <time class="health-popover-time">{{ phase.when }}</time>
+                            </span>
+                          </span>
+                        {% endif %}
+                      </li>
+                    {% endfor %}
+                  </ul>
+                  <a class="health-popover-link" href="{% url 'linkding:bookmarks.diagnostics' details.bookmark.id %}">{% translate "Diagnostics panel" %}</a>
+                </span>
+              </span>
+            </span>
           </div>
         {% endif %}
 

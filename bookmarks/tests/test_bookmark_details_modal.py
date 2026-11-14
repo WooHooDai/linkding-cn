@@ -415,9 +415,16 @@ class BookmarkDetailsModalTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin
         self.assertIsNotNone(chips)
         chip = chips.select_one("span.detail-health-chip")
         self.assertIsNotNone(chip)
-        # 健康 chip 位于最后（分享 chip 之后）
-        all_chips = list(chips.select("span.detail-health-chip, button[data-chip-field]"))
+        # 健康 chip 位于分享 chip 之后；其后是「抓取状态」chip
+        all_chips = list(
+            chips.select(
+                "span.detail-health-chip:not(.detail-fetch-chip), button[data-chip-field]"
+            )
+        )
         self.assertEqual(all_chips[-1], chip)
+        fetch_chip = chips.select_one("span.detail-fetch-chip")
+        self.assertIsNotNone(fetch_chip)
+        self.assertEqual(chips.select("span.detail-fetch-chip")[-1], fetch_chip)
 
     def test_health_checked_state(self):
         from bookmarks.models import HEALTH_STATUS_BLOCKED
