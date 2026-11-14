@@ -77,6 +77,13 @@ def create_snapshot(asset: BookmarkAsset, username: str = ''):
         )
         # 拦截：清掉旧 skipped 占位（保证最多一条），写入本次 skipped
         _mark_skipped(asset, exc.reason)
+        issues.note_state(
+            bookmark=bookmark,
+            phase="snapshot",
+            state="failed",
+            code=exc.code,
+            message=exc.reason,
+        )
         return
     except Exception:
         asset.status = BookmarkAsset.STATUS_FAILURE
@@ -98,6 +105,13 @@ def create_snapshot(asset: BookmarkAsset, username: str = ''):
             evidence=_execution_evidence(url),
         )
         _mark_skipped(asset, reason)
+        issues.note_state(
+            bookmark=bookmark,
+            phase="snapshot",
+            state="failed",
+            code=code,
+            message=reason,
+        )
         return
     except Exception as exc:
         code, source = issues.code_from_exception(exc, "snapshot")
@@ -109,13 +123,20 @@ def create_snapshot(asset: BookmarkAsset, username: str = ''):
             message=str(exc),
             evidence=_execution_evidence(url),
         )
+        issues.note_state(
+            bookmark=bookmark,
+            phase="snapshot",
+            state="failed",
+            code=code,
+            message=str(exc),
+        )
         asset.status = BookmarkAsset.STATUS_FAILURE
         asset.save()
         raise
 
     # 成功收尾：清掉残留 skipped 占位，并关闭该阶段的未解决问题
     _clear_skipped_snapshots(bookmark)
-    issues.resolve(phase="snapshot", bookmark=bookmark)
+    issues.note_state(bookmark=bookmark, phase="snapshot", state="ok")
 
 
 def _create_snapshot_inner(

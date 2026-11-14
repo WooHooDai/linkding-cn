@@ -369,6 +369,41 @@ class AdapterIssue(models.Model):
         return self.resolved_at is None
 
 
+class AdapterPhaseState(models.Model):
+    """书签某个抓取阶段的**最后一次正式抓取**结果。
+
+    只保留一条（bookmark + phase 唯一），由正式抓取写入；诊断页的测试不写这里。
+    弹窗「抓取状态」与诊断页「抓取状态」表都读它，因此不需要历史与清理逻辑。
+    """
+
+    STATE_OK = "ok"
+    STATE_FAILED = "failed"
+    STATE_CHOICES = [
+        (STATE_OK, _("Ok")),
+        (STATE_FAILED, _("Failed")),
+    ]
+
+    bookmark = models.ForeignKey(
+        Bookmark, on_delete=models.CASCADE, related_name="adapter_phase_states"
+    )
+    phase = models.CharField(max_length=32)
+    state = models.CharField(max_length=16, choices=STATE_CHOICES)
+    code = models.CharField(max_length=64, blank=True, default="")
+    message = models.TextField(blank=True, default="")
+    payload = models.JSONField(default=dict, blank=True)
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["bookmark", "phase"], name="unique_adapter_phase_state"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.phase}:{self.state} @ {self.bookmark_id}"
+
+
 @receiver(post_delete, sender=BookmarkAsset)
 def bookmark_asset_deleted(sender, instance, **kwargs):
     if instance.file:

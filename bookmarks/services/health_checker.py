@@ -876,7 +876,7 @@ def _note_health_issue(bookmark: Bookmark, result: dict) -> None:
     http_status = result.get("http_status")
     code = issues.code_from_health(result.get("status"), http_status)
     if code is None:
-        issues.resolve(phase="health", bookmark=bookmark)
+        issues.note_state(bookmark=bookmark, phase="health", state="ok")
         return
     issues.report(
         phase="health",
@@ -884,6 +884,13 @@ def _note_health_issue(bookmark: Bookmark, result: dict) -> None:
         bookmark=bookmark,
         message=result.get("reason") or "",
         evidence={"http_status": http_status, "health_status": result.get("status")},
+    )
+    issues.note_state(
+        bookmark=bookmark,
+        phase="health",
+        state="failed",
+        code=code,
+        message=result.get("reason") or "",
     )
 
 

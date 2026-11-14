@@ -163,7 +163,7 @@ def enhance_with_website_metadata(bookmark: Bookmark):
     except Exception as exc:
         from site_adapters.services.issues import (
             code_from_exception,
-            note_run,
+            note_state,
             report,
         )
 
@@ -173,6 +173,13 @@ def enhance_with_website_metadata(bookmark: Bookmark):
             code=code,
             bookmark=bookmark,
             source=source,
+            message=str(exc),
+        )
+        note_state(
+            bookmark=bookmark,
+            phase="metadata",
+            state="failed",
+            code=code,
             message=str(exc),
         )
         raise

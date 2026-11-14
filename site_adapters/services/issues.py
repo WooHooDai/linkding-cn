@@ -302,6 +302,49 @@ def resolve_all(*, bookmark=None, owner=None, domain_key: str = "") -> None:
         resolve(phase=phase, bookmark=bookmark, owner=owner, domain_key=domain_key)
 
 
+# ── 阶段状态（最后一次正式抓取） ────────────────────────────────────────
+
+
+def note_state(
+    *,
+    bookmark,
+    phase: str,
+    state: str,
+    code: str = "",
+    message: str = "",
+    payload: dict | None = None,
+) -> None:
+    """记录某阶段最后一次正式抓取结果（每个阶段只保留一条）。
+
+    写这条记录的只应是正式抓取：快照生成、元数据抓取、阅读生成、健康检查。
+    诊断页的测试不写这里，避免把"测试"当成"抓取状态"。
+    """
+    try:
+        from bookmarks.models import AdapterPhaseState
+
+        AdapterPhaseState.objects.update_or_create(
+            bookmark=bookmark,
+            phase=phase,
+            defaults={
+                "state": state,
+                "code": code or "",
+                "message": (message or "")[:2000],
+                "payload": payload or {},
+                "at": timezone.now(),
+            },
+        )
+        if state == AdapterPhaseState.STATE_OK:
+            resolve(phase=phase, bookmark=bookmark)
+    except Exception as exc:  # noqa: BLE001 - 观测失败不能影响抓取
+        if _is_db_error(exc):
+            logger.warning(
+                "Adapter phase state recording disabled (database not migrated?): %s",
+                exc,
+            )
+        else:
+            logger.debug("Failed to record phase state %s/%s: %s", phase, state, exc)
+
+
 # ── 查询 ───────────────────────────────────────────────────────────────
 
 
@@ -376,7 +419,18 @@ def note_metadata_result(bookmark, metadata, username: str = "") -> None:
         error = getattr(metadata, "error", None)
 
         if any(values):
-            resolve(phase="metadata", bookmark=bookmark)
+            payload = metadata.to_dict() if hasattr(metadata, "to_dict") else {}
+            note_state(
+                bookmark=bookmark,
+                phase="metadata",
+                state="ok",
+                payload={
+                    "title": payload.get("title") or "",
+                    "author": payload.get("author") or "",
+                    "description": payload.get("description") or "",
+                    "preview_image": payload.get("preview_image") or "",
+                },
+            )
             return
 
         if error:
@@ -385,6 +439,13 @@ def note_metadata_result(bookmark, metadata, username: str = "") -> None:
                 phase="metadata",
                 code=code,
                 bookmark=bookmark,
+                message=error,
+            )
+            note_state(
+                bookmark=bookmark,
+                phase="metadata",
+                state="failed",
+                code=code,
                 message=error,
             )
             return
@@ -396,12 +457,26 @@ def note_metadata_result(bookmark, metadata, username: str = "") -> None:
                 bookmark=bookmark,
                 message="This site requires a login cookie to fetch metadata.",
             )
+            note_state(
+                bookmark=bookmark,
+                phase="metadata",
+                state="failed",
+                code=CODE_CREDENTIAL_MISSING,
+                message="This site requires a login cookie to fetch metadata.",
+            )
             return
 
         report(
             phase="metadata",
             code=CODE_PARSE_EMPTY,
             bookmark=bookmark,
+            message="No metadata could be parsed from the page.",
+        )
+        note_state(
+            bookmark=bookmark,
+            phase="metadata",
+            state="failed",
+            code=CODE_PARSE_EMPTY,
             message="No metadata could be parsed from the page.",
         )
     except Exception as exc:  # noqa: BLE001

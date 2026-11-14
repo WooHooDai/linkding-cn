@@ -214,6 +214,15 @@ class BookmarkViewSet(
                 request.user, normalized_metadata_url
             ).first()
 
+        # 详情弹窗的「重新抓取元数据」走这里（同步、不经队列），顺带更新抓取状态
+        if bookmark is not None and not from_client:
+            try:
+                from site_adapters.services.issues import note_metadata_result
+
+                note_metadata_result(bookmark, metadata, request.user.username)
+            except Exception as exc:  # noqa: BLE001 - 观测失败不影响接口
+                logger.debug("Failed to record metadata state: %s", exc)
+
         existing_bookmark_data = (
             self.get_serializer(bookmark).data if bookmark else None
         )

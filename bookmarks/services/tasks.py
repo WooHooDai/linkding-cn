@@ -891,6 +891,7 @@ def _enrich_metadata_task(
     except Exception as exc:
         from site_adapters.services.issues import (
             code_from_exception,
+            note_state,
             report,
         )
 
@@ -900,6 +901,13 @@ def _enrich_metadata_task(
             code=code,
             bookmark=bookmark,
             source=source,
+            message=str(exc),
+        )
+        note_state(
+            bookmark=bookmark,
+            phase="metadata",
+            state="failed",
+            code=code,
             message=str(exc),
         )
         raise
@@ -966,6 +974,7 @@ def _refresh_metadata_task(bookmark_id: int):
     except Exception as exc:
         from site_adapters.services.issues import (
             code_from_exception,
+            note_state,
             report,
         )
 
@@ -975,6 +984,13 @@ def _refresh_metadata_task(bookmark_id: int):
             code=code,
             bookmark=bookmark,
             source=source,
+            message=str(exc),
+        )
+        note_state(
+            bookmark=bookmark,
+            phase="metadata",
+            state="failed",
+            code=code,
             message=str(exc),
         )
         raise
@@ -1666,10 +1682,9 @@ def _create_article_task(asset_id: int, reader_priority: int | None = None):
 
         # Save parsed content
         save_article_content(asset, content, title=result["title"])
-        from site_adapters.services.issues import resolve
+        from site_adapters.services.issues import note_state
 
-        resolve(phase="reader", bookmark=bookmark)
-
+        note_state(bookmark=bookmark, phase="reader", state="ok")
 
         logger.info("Successfully created article for bookmark. url=%s", bookmark.url)
     except Exception as error:
@@ -1688,7 +1703,7 @@ def _create_article_task(asset_id: int, reader_priority: int | None = None):
                 f"Failed to clean up article asset after processing failure. url={bookmark.url}",
                 exc_info=True,
             )
-        from site_adapters.services.issues import code_from_exception, note_run, report
+        from site_adapters.services.issues import code_from_exception, note_state, report
 
         issue_code, issue_source = code_from_exception(error, "reader")
         report(
@@ -1696,6 +1711,13 @@ def _create_article_task(asset_id: int, reader_priority: int | None = None):
             code=issue_code,
             bookmark=bookmark,
             source=issue_source,
+            message=str(error),
+        )
+        note_state(
+            bookmark=bookmark,
+            phase="reader",
+            state="failed",
+            code=issue_code,
             message=str(error),
         )
         logger.error(
