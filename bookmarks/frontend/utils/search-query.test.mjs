@@ -16,8 +16,15 @@ function loadBundled(entryPoint) {
   return import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 }
 
-const { tokenizeQuery, resolveTokens, serializeTokens, splitTokenText } =
-  await loadBundled("bookmarks/frontend/utils/search-query.js");
+const {
+  tokenizeQuery,
+  resolveTokens,
+  serializeTokens,
+  splitTokenText,
+  phraseBoundsAt,
+  openPhraseAt,
+  quotePhrase,
+} = await loadBundled("bookmarks/frontend/utils/search-query.js");
 
 const texts = (tokens) => tokens.map((token) => token.text);
 
@@ -45,7 +52,52 @@ test("tokenizeQuery: 字段值带空格的引号写法整体成段", () => {
 test("tokenizeQuery: 未闭合引号不切段，且不算完整", () => {
   const tokens = tokenizeQuery('"hello world');
   assert.deepEqual(texts(tokens), ['"hello world']);
+  assert.equal(tokens[0].type, "phrase");
+  assert.equal(tokens[0].closed, false);
   assert.equal(tokens[0].complete, false);
+});
+
+test("tokenizeQuery: 引号里的空格不断词，整段是短语", () => {
+  const tokens = tokenizeQuery('"小红书 - 你访问的页面不见了" 关键词');
+  assert.deepEqual(texts(tokens), ['"小红书 - 你访问的页面不见了"', "关键词"]);
+  assert.equal(tokens[0].type, "phrase");
+  assert.equal(tokens[0].closed, true);
+  assert.equal(tokens[1].type, "term");
+});
+
+// ---------- phraseBoundsAt / openPhraseAt / quotePhrase ----------
+
+test("phraseBoundsAt: 引号短语中间不能定型", () => {
+  assert.deepEqual(phraseBoundsAt('"小红书 ', 4), { start: 0, end: 5 });
+  assert.deepEqual(phraseBoundsAt('"小红书 - 你访问" ', 4), { start: 0, end: 11 });
+});
+
+test("phraseBoundsAt: 短语之外的空白照常定型", () => {
+  assert.equal(phraseBoundsAt('"小红书" ', 5), null);
+  assert.equal(phraseBoundsAt("#a #b ", 3), null);
+  assert.equal(phraseBoundsAt("", 0), null);
+});
+
+test("openPhraseAt: 未闭合短语的末尾也算在里面", () => {
+  assert.ok(openPhraseAt('"小红', 3));
+  assert.ok(openPhraseAt('"小红书 ', 4));
+  assert.equal(openPhraseAt('"小红书"', 4), null);
+  assert.equal(openPhraseAt("#a ", 3), null);
+});
+
+test("quotePhrase: 整段普通词补成引号短语", () => {
+  assert.equal(
+    quotePhrase("小红书 - 你访问的页面不见了"),
+    '"小红书 - 你访问的页面不见了"',
+  );
+});
+
+test("quotePhrase: 单个词与带语法的粘贴保持原样", () => {
+  assert.equal(quotePhrase("小红"), "小红");
+  assert.equal(quotePhrase("#笔记 青蛙"), "#笔记 青蛙");
+  assert.equal(quotePhrase("author:青蛙 王子"), "author:青蛙 王子");
+  assert.equal(quotePhrase("a or b"), "a or b");
+  assert.equal(quotePhrase("a\\b c"), "a\\b c");
 });
 
 test("tokenizeQuery: 尾部没有空白的片段不算完整", () => {
@@ -202,5 +254,16 @@ test("splitTokenText: 普通词没有前缀", () => {
   assert.deepEqual(splitTokenText({ type: "term", text: "关键词" }), {
     key: "",
     value: "关键词",
+  });
+});
+
+test("splitTokenText: 短语把开头引号当前缀", () => {
+  assert.deepEqual(splitTokenText({ type: "phrase", text: '"小红书 - 你访问"' }), {
+    key: '"',
+    value: "小红书 - 你访问\"",
+  });
+  assert.deepEqual(splitTokenText({ type: "phrase", text: "'未闭合" }), {
+    key: "'",
+    value: "未闭合",
   });
 });

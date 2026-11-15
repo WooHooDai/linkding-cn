@@ -125,11 +125,12 @@ export function tokenizeQuery(text) {
       const quoted = readQuoted(text, start);
       index = quoted.end;
       tokens.push({
-        type: "term",
+        type: "phrase",
         text: quoted.text,
         start,
         end: index,
         complete: quoted.closed || index < length,
+        closed: quoted.closed,
       });
       continue;
     }
@@ -175,6 +176,48 @@ export function tokenizeQuery(text) {
   }
 
   return tokens;
+}
+
+/**
+ * 光标是否停在一句还没闭合的引号短语里（短语还在打，后面还会接着长）。
+ * 和下面的 phraseBoundsAt 不同：这里看的是插入位置，含短语末尾。
+ */
+export function openPhraseAt(text, index) {
+  return (
+    tokenizeQuery(text).find(
+      (token) =>
+        token.type === "phrase" &&
+        !token.closed &&
+        token.start < index &&
+        index <= token.end,
+    ) ?? null
+  );
+}
+
+/**
+ * 落在引号短语内部的字符下标 → 该短语的 { start, end }，否则 null。
+ * 定型只能切在 token 边界上：切在短语中间会把一句短语撕成几个条件。
+ */
+export function phraseBoundsAt(text, index) {
+  const token = tokenizeQuery(text).find(
+    (item) => item.type === "phrase" && item.start < index && index < item.end,
+  );
+  return token ? { start: token.start, end: token.end } : null;
+}
+
+/**
+ * 粘贴进来的整段文字若全是普通词（不含 # !、字段、括号、逻辑符这类语法），
+ * 就整条当短语。从浏览器标签页或分享文案里复制标题是最常见的粘贴场景，
+ * 那种标题只有用引号表达式才是原意，拆成几个 AND 词反而搜不到。
+ */
+export function quotePhrase(text) {
+  const tokens = tokenizeQuery(text);
+  if (tokens.length < 2 || tokens.some((token) => token.type !== "term")) {
+    return text;
+  }
+  // 全是普通词说明没有引号可冲突，但反斜杠会被后端当转义读，只能原样保留
+  if (text.includes("\\")) return text;
+  return `"${text}"`;
 }
 
 function endsOperand(token) {
@@ -279,6 +322,10 @@ export function serializeTokens(tokens) {
 export function splitTokenText(token) {
   if (token.type === "tag") return { key: "#", value: token.text.slice(1) };
   if (token.type === "keyword") return { key: "!", value: token.text.slice(1) };
+  // 引号当前缀弱化掉，剩下的（含结尾引号）原样显示，读起来还是 `"短语"`
+  if (token.type === "phrase") {
+    return { key: token.text[0] || '"', value: token.text.slice(1) };
+  }
   if (token.type === "field") {
     const separator = token.text.indexOf(":");
     if (separator >= 0) {

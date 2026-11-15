@@ -8,7 +8,13 @@ import { cache } from "../utils/tag-cache.js";
 import { scoreTag } from "../utils/tag-match.js";
 import { clampText, debounce } from "../utils/input.js";
 import { gettext, interpolate } from "../utils/i18n.js";
-import { splitTokenText, tokenizeQuery } from "../utils/search-query.js";
+import {
+  openPhraseAt,
+  phraseBoundsAt,
+  quotePhrase,
+  splitTokenText,
+  tokenizeQuery,
+} from "../utils/search-query.js";
 
 const CHIP_CLASS = "search-chip";
 const DRAFT_CLASS = "search-chip-draft";
@@ -26,7 +32,8 @@ const GAP_CLASS = "search-chip-gap";
  *   text  可编辑文本   → 文本节点；draft=true 表示由 chip 化开的编辑焦点
  *
  * 事件 → 变换：
- *   打字 / 粘贴          同步片段；空格或粘贴时把光标之前的文本定型
+ *   打字                 同步片段；空格时把光标之前的文本定型
+ *   粘贴                 清成纯文本后插入；整段普通词自动补引号成一个短语
  *   空格 / 回车 / 失焦   确认（commit）：文本 → chip + gap
  *   点击 chip            先确认旧 draft，再把该 chip 化开为唯一 draft
  *   点击 ×               删除 chip 及一侧分隔空格
@@ -36,7 +43,7 @@ const GAP_CLASS = "search-chip-gap";
  *   IME 组合期间        组件完全冻结（回车属于输入法，不是提交）
  *
  * 不变量：最多一个 draft；draft 不与相邻 text/gap 合并；gap 里不能放 caret；
- * 任何会重建 DOM 的操作之前都要先 syncFromDom()。
+ * 引号短语闭合之前，其中的空格不定型；任何会重建 DOM 的操作之前都要先 syncFromDom()。
  */
 function pushSpace(segments, value) {
   if (!value) return;
@@ -405,10 +412,19 @@ export class SearchAutocomplete extends TurboLitElement {
 
   // --- 片段变换（都不改动查询字符串本身，除非明确删除） ---
 
-  // 把 [from, to) 里的文本按查询语法定型成 chip，已有的 chip 保持原样
+  // 把 [from, to) 里的文本按查询语法定型成 chip，已有的 chip 保持原样。
+  // 相邻的可编辑片段要接着攒起来一次性切词：一个引号短语可能横跨几个片段
+  // （比如化开的 draft 后面接着粘进来的文本），逐段切会把一个短语切成好几截。
   commitRange(from, to) {
     const next = [];
     let cursor = 0;
+    let pending = "";
+    const flush = () => {
+      if (!pending) return;
+      next.push(...this.toSegments(pending));
+      pending = "";
+    };
+
     for (const segment of this.segments) {
       const start = cursor;
       const end = cursor + segment.value.length;
@@ -416,22 +432,31 @@ export class SearchAutocomplete extends TurboLitElement {
       const overlapStart = Math.max(start, from);
       const overlapEnd = Math.min(end, to);
       if (overlapStart >= overlapEnd) {
+        flush();
         next.push({ ...segment });
         continue;
       }
-      if (overlapStart > start) {
-        next.push({ ...segment, value: segment.value.slice(0, overlapStart - start) });
+      // chip 是不拆的整体，两侧的文本到这里各切各的
+      const head =
+        overlapStart > start ? segment.value.slice(0, overlapStart - start) : "";
+      if (head) {
+        flush();
+        next.push({ ...segment, value: head });
       }
       const overlap = segment.value.slice(overlapStart - start, overlapEnd - start);
-      if (segment.type === "text") {
-        next.push(...this.toSegments(overlap));
-      } else {
+      if (segment.type === "chip") {
+        flush();
         next.push({ ...segment, value: overlap });
+      } else {
+        pending += overlap;
       }
       if (overlapEnd < end) {
+        flush();
         next.push({ ...segment, value: segment.value.slice(overlapEnd - start) });
       }
     }
+    flush();
+
     const merged = mergeSegments(next);
     const changed =
       merged.length !== this.segments.length ||
@@ -454,27 +479,42 @@ export class SearchAutocomplete extends TurboLitElement {
         break;
       }
     }
-    return boundary > 0 ? this.commitRange(0, boundary) : false;
+    if (boundary <= 0) return false;
+    // 这个空格在引号短语里面：这里定型会把一句话撕成几个条件，
+    // 等短语闭合（或失焦整体定型）再说
+    if (phraseBoundsAt(query, boundary - 1)) return false;
+    return this.commitRange(0, boundary);
   }
 
   commitAll() {
     return this.commitRange(0, this.queryLength());
   }
 
-  // 编辑焦点转移到别处时，把上一次化开的文本按当前内容重新定型
+  // 编辑焦点转移到别处时，把上一次化开的文本按当前内容重新定型。
+  // 引号短语可能一直延续到这个 draft 后面的文本里（比如粘进来的半句），
+  // 所以还在短语里时要把后面的片段一起算进去再切词。
   commitDrafts() {
-    const next = [];
-    let changed = false;
-    for (const segment of this.segments) {
-      if (segment.type === "text" && segment.draft) {
-        next.push(...this.toSegments(segment.value));
-        changed = true;
-      } else {
-        next.push({ ...segment });
-      }
+    const first = this.segments.findIndex(
+      (segment) => segment.type === "text" && segment.draft,
+    );
+    if (first < 0) return false;
+
+    const query = this.segments.map((segment) => segment.value).join("");
+    let start = 0;
+    for (let index = 0; index < first; index += 1) {
+      start += this.segments[index].value.length;
     }
-    if (changed) this.segments = mergeSegments(next);
-    return changed;
+
+    let end = start;
+    for (let index = first; index < this.segments.length; index += 1) {
+      const segment = this.segments[index];
+      if (segment.type === "chip") break;
+      end += segment.value.length;
+      // 句尾还落在短语中间：短语延续到后面的片段里，接着算进来
+      if (!phraseBoundsAt(query, end)) break;
+    }
+
+    return this.commitRange(start, end);
   }
 
   gapsInRange(from, to) {
@@ -690,6 +730,43 @@ export class SearchAutocomplete extends TurboLitElement {
     } else {
       this.syncQuery();
     }
+    this.afterEdit();
+  }
+
+  // 粘贴自己接手：要先把带进来的 HTML 清成纯文本、把整段标题补成引号短语，
+  // 这两件事都得在内容写进 DOM 之前决定，所以拦下默认行为再按片段规则插入。
+  handlePaste(event) {
+    // 组合期间浏览器和输入法还在处理这次粘贴，不插手
+    if (event.isComposing || this.isComposing) return;
+    const pasted = event.clipboardData?.getData("text/plain");
+    if (!pasted) return;
+    event.preventDefault();
+
+    // 搜索框只有一行：换行和连续空白都压成单个空格
+    const text = pasted.replace(/\s+/g, " ").trim();
+    if (!text) return;
+
+    const { start, end } = this.syncFromDom();
+    const from = start ?? this.queryLength();
+    const to = Math.max(from, end ?? from);
+    // 粘进还没打完的短语里时保持原样，等整段短语定型，别把半截短语切成 chip
+    const insidePhrase = openPhraseAt(
+      this.segments.map((segment) => segment.value).join(""),
+      from,
+    );
+    if (!insidePhrase) {
+      this.commitDrafts();
+      this.commitBefore(from);
+    }
+
+    const inserted = insidePhrase
+      ? // 短语已经在引号里，粘进来的内容只需要转义，不能再套一层引号
+        text.replace(/\\/g, "\\\\").replace(/"/g, '\\"')
+      : quotePhrase(text);
+    this.replaceRange(from, to, inserted);
+    const caret = from + inserted.length;
+    if (!insidePhrase) this.commitRange(0, caret);
+    this.renderEditor(caret);
     this.afterEdit();
   }
 
@@ -1085,6 +1162,7 @@ export class SearchAutocomplete extends TurboLitElement {
             spellcheck="false"
             @beforeinput=${this.handleBeforeInput}
             @input=${this.handleInput}
+            @paste=${this.handlePaste}
             @compositionstart=${this.handleCompositionStart}
             @compositionend=${this.handleCompositionEnd}
             @keydown=${this.handleKeyDown}
