@@ -1821,8 +1821,13 @@ msgid "Search chips"
 msgstr "搜索词胶囊"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_page.html
-msgid "Split search terms into chips in the search bar, so you can tell different term types apart and remove individual terms quickly."
-msgstr "将搜索框中的搜索词拆分成多个胶囊，方便区分搜索词类型、快速移除部分搜索词。"
+msgid ""
+"Experimental feature: it may change a lot, or be removed, in the future.§"
+"Split search terms into chips in the search bar, so you can tell different "
+"term types apart and remove individual terms quickly."
+msgstr ""
+"实验性功能：未来可能有较大变化，或被移除。§将搜索框中的搜索词拆分成多个胶囊，方便区分搜索词类型、"
+"快速移除部分搜索词。"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_page.html:124
 msgid "In strict mode, tags must be prefixed with a hash character (#)."

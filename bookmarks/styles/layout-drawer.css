@@ -331,6 +331,31 @@ body:has(.highlights-page) .layout-drawer-header {
   }
 }
 
+/* 实验性功能用极简 BETA 文字标，靠形状区别于各行的 info 圆点 */
+.ld-help-button-beta {
+  width: auto;
+  /* 文字标本身只有 9px 高，撑出 18px 的可点区域，靠负外边距保持视觉紧贴 */
+  height: 18px;
+  padding-inline: 3px 2px;
+  margin-inline: -1px;
+}
+
+.ld-beta-tag {
+  /* 上移成上标，避开中文文字的视觉重心 */
+  position: relative;
+  top: -2px;
+  color: var(--primary-color);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.ld-help-button-beta:hover .ld-beta-tag,
+.ld-help-button-beta[aria-expanded="true"] .ld-beta-tag {
+  color: var(--primary-color-highlight);
+}
+
 .ld-help-text {
   display: none;
 }
