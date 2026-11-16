@@ -165,19 +165,21 @@
   visibility: visible;
 }
 
-/* 抓取撤销按钮靠右 */
+/* 抓取撤销按钮靠右（预览图等无动作组的行） */
 .detail-label-row [data-undo-field] {
   margin-left: auto;
 }
 
-/* 有撤销按钮的行：清空按钮隐藏时不能占位，否则会把撤销顶离右缘 */
-.detail-section:has([data-undo-field]) .detail-clear-btn {
-  display: none;
+/* 行内动作组：清空常驻占位，撤销留在右缘，聚焦不产生布局位移 */
+.detail-label-actions {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--unit-2);
+  margin-left: auto;
 }
 
-.detail-section:has([data-undo-field]):focus-within .detail-clear-btn {
-  display: inline-block;
-  visibility: visible;
+.detail-label-actions [data-undo-field] {
+  margin-left: 0;
 }
 
 /* 抓取覆盖过的字段：轻微底色提示，可用底部「撤销」回滚 */

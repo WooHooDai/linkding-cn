@@ -285,9 +285,11 @@
           <div class="detail-label-row">
             <span class="detail-label">{% translate "Author" %}</span>
             {% if details.is_editable %}
-              <button type="button" class="btn btn-link btn-sm" data-undo-field="author"
-                      title="{% translate 'Undo metadata refresh' %}" style="display: none">{% translate "Undo" %}</button>
-              <button class="btn btn-link btn-sm detail-clear-btn" data-clear-field="author">{% translate "Clear" %}</button>
+              <span class="detail-label-actions">
+                <button class="btn btn-link btn-sm detail-clear-btn" data-clear-field="author">{% translate "Clear" %}</button>
+                <button type="button" class="btn btn-link btn-sm" data-undo-field="author"
+                        title="{% translate 'Undo metadata refresh' %}" style="display: none">{% translate "Undo" %}</button>
+              </span>
             {% endif %}
           </div>
           {% if details.is_editable %}
@@ -306,9 +308,11 @@
           <div class="detail-label-row">
             <span class="detail-label">{% translate "Description" %}</span>
             {% if details.is_editable %}
-              <button type="button" class="btn btn-link btn-sm" data-undo-field="description"
-                      title="{% translate 'Undo metadata refresh' %}" style="display: none">{% translate "Undo" %}</button>
-              <button class="btn btn-link btn-sm detail-clear-btn" data-clear-field="description">{% translate "Clear" %}</button>
+              <span class="detail-label-actions">
+                <button class="btn btn-link btn-sm detail-clear-btn" data-clear-field="description">{% translate "Clear" %}</button>
+                <button type="button" class="btn btn-link btn-sm" data-undo-field="description"
+                        title="{% translate 'Undo metadata refresh' %}" style="display: none">{% translate "Undo" %}</button>
+              </span>
             {% endif %}
           </div>
           {% if details.is_editable %}
