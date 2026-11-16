@@ -85,6 +85,8 @@
 
   --responsive-breakpoint: var(--size-xs);
   --app-viewport-height: 100vh;
+  /* 软键盘占据的高度 */
+  --app-keyboard-inset: 0px;
 
   /* Z-index */
   --zindex-0: 1;
