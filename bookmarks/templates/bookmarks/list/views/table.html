@@ -72,7 +72,7 @@
             </a>
             {% endif %}
             <a href="{{ bookmark_item.url }}" target="{{ bookmark_list.link_target }}" rel="noopener"
-               class="title-link truncate" title="{{ bookmark_item.title }}">
+               class="title-link truncate" title="{{ bookmark_item.title }}"{% if bookmark_item.auto_read %} data-auto-read{% endif %}>
               <span>{{ bookmark_item.title }}</span>
             </a>
           </div>

@@ -7,7 +7,8 @@
           {% include 'bookmarks/details/asset_icon.html' %}
         </div>
         {% if asset.file %}
-          <a class="info-file-link" href="{% url 'linkding:assets.view' asset.id %}" target="_blank" data-turbo="false" title="{{ asset.display_name }}">
+          <a class="info-file-link" href="{% url 'linkding:assets.view' asset.id %}" target="_blank" data-turbo="false"
+             {% if details.auto_read and asset.id == details.latest_snapshot_id %}data-auto-read {% endif %}title="{{ asset.display_name }}">
             {{ asset.display_name }}
             {% if asset.status == 'pending' %}<span class="info-file-status"> ({% if asset.retry_hint %}{{ asset.retry_hint }}{% else %}{% translate "queued" %}{% endif %})</span>{% endif %}
             {% if asset.status == 'failure' %}<span class="info-file-status info-file-failed"> ({% translate "failed" %})</span>{% endif %}

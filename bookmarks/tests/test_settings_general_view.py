@@ -20,6 +20,7 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
         "display_url",
         "permanent_notes",
         "default_mark_unread",
+        "auto_mark_read",
         "default_mark_shared",
         "enable_favicons",
         "enable_preview_images",
@@ -423,6 +424,7 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
                         {"key": "remove", "enabled": True},
                     ]),
                     "default_mark_unread": True,
+                    "auto_mark_read": True,
                     "enable_favicons": True,
                     "enable_preview_images": True,
                     "enable_automatic_html_snapshots": False,
@@ -484,6 +486,7 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
         self.assertFalse(self.user.profile.display_archive_bookmark_action)
         self.assertTrue(self.user.profile.display_remove_bookmark_action)
         self.assertTrue(self.user.profile.default_mark_unread)
+        self.assertTrue(self.user.profile.auto_mark_read)
         self.assertTrue(self.user.profile.enable_favicons)
         self.assertTrue(self.user.profile.enable_preview_images)
         self.assertFalse(self.user.profile.enable_automatic_html_snapshots)

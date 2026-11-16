@@ -9,7 +9,7 @@
        title="{% translate 'View latest snapshot' %}"
        target="{{ bookmark_list.link_target }}"
        data-turbo="false"
-       rel="noopener">{{ bookmark_item.display_date }}</a>
+       {% if bookmark_item.auto_read %}data-auto-read {% endif %}rel="noopener">{{ bookmark_item.display_date }}</a>
   {% else %}
     <span class="date-link"
           title="{% translate 'No snapshot available' %}"
@@ -20,7 +20,7 @@
      class="date-link{% if bookmark_item.has_article %} date-link-exists{% endif %}"
      title="{% translate 'Reader mode' %}"
      target="{{ bookmark_list.link_target }}"
-     >{{ bookmark_item.display_date }}</a>
+     {% if bookmark_item.auto_read %}data-auto-read {% endif %}>{{ bookmark_item.display_date }}</a>
 {% elif bookmark_list.date_route == "web_archive" %}
   <a href="{{ bookmark_item.web_archive_fallback_url }}"
      class="date-link{% if bookmark_item.web_archive_url %} date-link-exists{% endif %}"

@@ -44,7 +44,7 @@
             <div class="detail-url-view">
               <img class="favicon" src="{% url 'linkding:favicon_image' domain=details.favicon_domain %}" alt="">
               <a class="detail-url-link" href="{{ details.bookmark.url }}" rel="noopener"
-                 target="{{ details.profile.bookmark_link_target }}">{{ details.bookmark.url }}</a>
+                 target="{{ details.profile.bookmark_link_target }}"{% if details.auto_read %} data-auto-read{% endif %}>{{ details.bookmark.url }}</a>
               <button type="button" class="info-file-action-btn" id="edit-url-btn" title="{% translate 'Edit URL' %}">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><use xlink:href="#ld-icon-edit"></use></svg>
               </button>
@@ -61,7 +61,7 @@
           <div class="detail-url-view">
             <img class="favicon" src="{% url 'linkding:favicon_image' domain=details.favicon_domain %}" alt="">
             <a class="detail-url-link" href="{{ details.bookmark.url }}" rel="noopener"
-               target="{{ details.profile.bookmark_link_target }}">{{ details.bookmark.url }}</a>
+               target="{{ details.profile.bookmark_link_target }}"{% if details.auto_read %} data-auto-read{% endif %}>{{ details.bookmark.url }}</a>
           </div>
         {% endif %}
 
@@ -69,13 +69,15 @@
         <div class="weblinks">
           {% if details.latest_snapshot %}
             <a class="weblink" href="{% url 'linkding:assets.view' details.latest_snapshot.id %}"
-               target="{{ details.profile.bookmark_link_target }}" data-turbo="false">
+               target="{{ details.profile.bookmark_link_target }}" data-turbo="false"
+               {% if details.auto_read %}data-auto-read{% endif %}>
               <svg class="favicon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
               <span>{% translate "Latest snapshot" %}</span>
             </a>
           {% endif %}
           <a class="weblink" href="{% url 'linkding:bookmarks.read' details.bookmark.id %}"
-             target="{{ details.profile.bookmark_link_target }}" data-turbo="false">
+             target="{{ details.profile.bookmark_link_target }}" data-turbo="false"
+             {% if details.auto_read %}data-auto-read{% endif %}>
             <svg class="favicon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6l0 13"/><path d="M12 6l0 13"/><path d="M21 6l0 13"/></svg>
             <span>{% translate "Reader mode" %}</span>
           </a>

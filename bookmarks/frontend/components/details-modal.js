@@ -1,4 +1,5 @@
 import { setAfterPageLoadFocusTarget } from "../utils/focus.js";
+import { markReadOnOpen } from "../utils/auto-read.js";
 import { handleBookmarkAction } from "../utils/bookmark-action.js";
 import { deleteWithUndo } from "../utils/bookmark-delete.js";
 import { getCSRFToken } from "../utils/csrf.js";
@@ -178,6 +179,26 @@ class DetailsModal extends Modal {
     this.querySelectorAll(".detail-status-chip[data-chip-field]").forEach((btn) => {
       btn.addEventListener("click", () => this._toggleChip(btn));
     });
+
+    // ---- 打开即已读（原站 URL / 最新快照 / 阅读视图） ----
+    // 用事件委托：资产列表里的链接会随快照创建、文件上传局部刷新，不逐个 bind
+    if (!this._autoReadBound) {
+      this._autoReadBound = true;
+      this.addEventListener("click", (event) => {
+        const link = event.target.closest?.("a[data-auto-read]");
+        if (!link) return;
+        // chip 的 chipValue 才是当前状态（弹窗里改过就不等于渲染时的值）
+        const chip = this.querySelector('.detail-status-chip[data-chip-field="unread"]');
+        const unread = chip
+          ? chip.dataset.chipValue === "true"
+          : this.dataset.bookmarkUnread === "true";
+        if (!unread) return;
+
+        if (chip) this._applyChipState(chip, "unread", false);
+        this._syncListItemField("unread", false);
+        markReadOnOpen(this.bookmarkId).catch(() => {});
+      });
+    }
 
     // ---- 清空按钮 ----
     this.querySelectorAll(".detail-clear-btn").forEach((btn) => {

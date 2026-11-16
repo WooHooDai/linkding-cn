@@ -518,6 +518,8 @@ class BookmarkItem:
         # 月份组标题使用：该收藏日期所在月的 1 号（非月份组不使用）
         self.group_month = timezone.localdate(bookmark.date_added).replace(day=1)
         self.unread = bookmark.unread
+        # 打开即已读：只有本人书签、当前仍为未读、且开关开启时才需要前端打标记
+        self.auto_read = bool(profile.auto_mark_read and bookmark.unread and is_editable)
         self.shared = bookmark.shared
         self.owner = bookmark.owner
         self.health_status = bookmark.health_status
@@ -2859,6 +2861,9 @@ class BookmarkDetailsContext:
 
         self.profile = request.user_profile
         self.is_editable = bookmark.owner == user
+        self.auto_read = bool(
+            user_profile.auto_mark_read and bookmark.unread and self.is_editable
+        )
         self.sharing_enabled = user_profile.enable_sharing
         self.preview_image_enabled = user_profile.enable_preview_images
         hostname = utils.extract_hostname(bookmark.url)
@@ -2899,7 +2904,20 @@ class BookmarkDetailsContext:
         self.has_pending_assets = any(
             asset.status == BookmarkAsset.STATUS_PENDING for asset in self.assets
         )
+        # 自动已读只认真实的最新快照（服务端按同一字段判断），与上面的展示回退区分开
+        self.latest_snapshot_id = bookmark.latest_snapshot_id
+        # 以 bookmark.latest_snapshot 为准：一个书签可能存了多个快照，而
+        # bookmarkasset_set 按主键升序，直接取第一个完成项拿到的是最旧那版
         self.latest_snapshot = next(
+            (
+                asset
+                for asset in self.assets
+                if asset.asset.asset_type == BookmarkAsset.TYPE_SNAPSHOT
+                and asset.status == BookmarkAsset.STATUS_COMPLETE
+                and asset.id == bookmark.latest_snapshot_id
+            ),
+            None,
+        ) or next(
             (
                 asset
                 for asset in self.assets

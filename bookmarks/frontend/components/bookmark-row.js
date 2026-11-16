@@ -96,10 +96,14 @@ class BookmarkItem extends Behavior {
 
     // 初始化 action 按钮（分享、已读、归档、删除等）
     this._initActionButtons();
+
+    // 点击原站 URL 自动已读（模板只在开关开启且未读时挂 data-auto-read）
+    this._initAutoRead();
   }
 
   destroy() {
     this._teardownDblClickEdit();
+    this._teardownAutoRead();
 
     if (isEditorActiveFor(this.bookmarkId)) {
       closeActiveEditor({ save: false });

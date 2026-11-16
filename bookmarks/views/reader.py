@@ -17,7 +17,9 @@ def _safe_filename(name: str) -> str:
 
 from bookmarks.models import Bookmark, BookmarkAsset
 from bookmarks.services import tasks
+from bookmarks.services.bookmarks import mark_bookmark_read_on_open
 from bookmarks.type_defs import HttpRequest
+from bookmarks.utils import is_prefetch_request
 from bookmarks.views import access
 
 
@@ -28,6 +30,10 @@ def read(request: HttpRequest, bookmark_id: int):
 
     bookmark = access.bookmark_read(request, bookmark_id)
     is_owner = bookmark.owner == request.user
+
+    # 打开阅读视图即视为读过（仅本人的书签；预取/预渲染不算真的打开）
+    if is_owner and not is_prefetch_request(request):
+        mark_bookmark_read_on_open(bookmark, request.user_profile)
 
     # Non-owners cannot trigger article generation
     if not is_owner:

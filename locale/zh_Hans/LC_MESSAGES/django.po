@@ -2903,6 +2903,16 @@ msgstr "默认未读"
 msgid "Set newly created bookmarks to unread by default."
 msgstr "新建书签默认设为未读。"
 
+#: bookmarks/templates/settings/general.html:315
+msgid "Auto mark as read"
+msgstr "自动已读"
+
+#: bookmarks/templates/settings/general.html:317
+msgid ""
+"When you open a bookmark's URL, snapshot, or reader mode, its unread state "
+"will be switched to read automatically."
+msgstr "打开书签网址、快照或阅读视图时，书签的未读状态将被自动切换为“已读”。"
+
 #: bookmarks/templates/settings/general.html:237
 msgid "Auto tagging"
 msgstr "自动标签"

@@ -1,4 +1,5 @@
 import { handleBookmarkAction } from "../utils/bookmark-action.js";
+import { markReadOnOpen } from "../utils/auto-read.js";
 import { deleteWithUndo } from "../utils/bookmark-delete.js";
 import { gettext } from "./bookmark-row-editor.js";
 
@@ -39,6 +40,30 @@ export const bookmarkRowActions = {
         button._onAltConfirm = () => this._executeAction(button, altAction);
       }
     });
+  },
+
+  /* 打开即已读：原站 URL、最新快照、阅读视图都算（开关开启时模板才挂 data-auto-read）。
+     标题链接的单击已被双击判定在行上 capture 接管并 stopPropagation，
+     所以监听也得挂在行上——同一节点后注册的 capture 监听仍会执行。
+     属性是渲染期定死的，状态却会变（手动切回未读），所以每次点击现查行的 unread 类。 */
+  _initAutoRead() {
+    this.onAutoReadClick = (event) => {
+      const link = event.target.closest?.("a[data-auto-read]");
+      if (!link || !this.element.contains(link)) return;
+      if (!this.element.classList.contains("unread")) return;
+
+      this._applyStateToRow("mark_as_read", true);
+      markReadOnOpen(this.bookmarkId).catch(() =>
+        this._applyStateToRow("mark_as_read", false),
+      );
+    };
+    this.element.addEventListener("click", this.onAutoReadClick, true);
+  },
+
+  _teardownAutoRead() {
+    if (!this.onAutoReadClick) return;
+    this.element.removeEventListener("click", this.onAutoReadClick, true);
+    this.onAutoReadClick = null;
   },
 
   async _executeAction(button, action) {

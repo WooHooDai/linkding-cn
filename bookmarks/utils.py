@@ -218,6 +218,20 @@ def redirect_with_query(request, redirect_url):
     return HttpResponseRedirect(redirect_url)
 
 
+def is_prefetch_request(request) -> bool:
+    """预取/预渲染请求：页面并没有真的展示给用户。
+
+    Turbo 用 X-Sec-Purpose 标注预取，Chromium 的预渲染用 Sec-Purpose。
+    这类请求能跑通服务端逻辑，所以「打开即已读」必须先把它们排除。
+    """
+    purpose = (
+        request.META.get("HTTP_SEC_PURPOSE")
+        or request.META.get("HTTP_X_SEC_PURPOSE")
+        or ""
+    ).lower()
+    return "prefetch" in purpose or "prerender" in purpose
+
+
 def generate_username(email, claims):
     # taken from mozilla-django-oidc docs :)
     # Using Python 3 and Django 1.11+, usernames can contain alphanumeric

@@ -1,7 +1,7 @@
 {% if bookmark_list.show_url %}
   <div class="url-path truncate">
     <a href="{{ bookmark_item.url }}" target="{{ bookmark_list.link_target }}" rel="noopener"
-       class="url-display">
+       class="url-display"{% if bookmark_item.auto_read %} data-auto-read{% endif %}>
       {{ bookmark_item.url }}
     </a>
   </div>

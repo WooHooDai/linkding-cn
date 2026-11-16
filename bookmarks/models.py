@@ -1563,6 +1563,8 @@ class UserProfile(models.Model):
     highlights_sidebar_modules = models.JSONField(default=list, blank=True, null=False)
     enable_automatic_html_snapshots = models.BooleanField(default=True, null=False)
     default_mark_unread = models.BooleanField(default=True, null=False)
+    # 打开书签（原站 URL / 快照 / 阅读视图）时自动置为已读
+    auto_mark_read = models.BooleanField(default=False, null=False)
     default_mark_shared = models.BooleanField(default=False, null=False)
     items_per_page = models.IntegerField(
         null=False, default=30, validators=[MinValueValidator(10)]
@@ -2297,6 +2299,7 @@ class UserProfileForm(forms.ModelForm):
             "bookmark_quick_edit_display_mode",
             "permanent_notes",
             "default_mark_unread",
+            "auto_mark_read",
             "default_mark_shared",
             "custom_css",
             "custom_domain_root",
@@ -2423,6 +2426,7 @@ class UserProfileQuickSettingsForm(forms.ModelForm):
             "bookmark_toolbar_auto_hide",
             "permanent_notes",
             "default_mark_unread",
+            "auto_mark_read",
             "default_mark_shared",
             "enable_favicons",
             "enable_preview_images",

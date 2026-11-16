@@ -8,6 +8,9 @@ from django.http import (
     HttpResponse,
 )
 
+from bookmarks.models import BookmarkAsset
+from bookmarks.services.bookmarks import mark_bookmark_read_on_open
+from bookmarks.utils import is_prefetch_request
 from bookmarks.views import access
 
 
@@ -46,8 +49,30 @@ def _get_asset_content(asset):
     return content
 
 
+def _mark_read_if_opened_snapshot(request, asset):
+    """打开内部快照即视为读过。
+
+    assets.view 也供阅读正文、上传附件使用，只有快照算「打开书签原本的页面」；
+    且只认当前的最新快照——翻旧快照只是想看当时存下的那一版，不算把书签读过了。
+    共享给别人的书签、未登录访客都不改原主的已读状态。
+    """
+    if asset.asset_type != BookmarkAsset.TYPE_SNAPSHOT:
+        return
+    if asset.id != asset.bookmark.latest_snapshot_id:
+        return
+
+    user = request.user
+    if not user.is_authenticated or asset.bookmark.owner_id != user.id:
+        return
+    if is_prefetch_request(request):
+        return
+
+    mark_bookmark_read_on_open(asset.bookmark, request.user_profile)
+
+
 def view(request, asset_id: int):
     asset = access.asset_read(request, asset_id)
+    _mark_read_if_opened_snapshot(request, asset)
     content = _get_asset_content(asset)
 
     content_type = asset.content_type

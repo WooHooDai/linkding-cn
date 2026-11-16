@@ -367,6 +367,19 @@ def mark_bookmarks_as_unread(bookmark_ids: [int | str], current_user: User):
     )
 
 
+def mark_bookmark_read_on_open(bookmark: Bookmark, profile) -> bool:
+    """打开书签（原站 URL / 快照 / 阅读视图）时自动已读。
+
+    只看当前状态：此刻是未读就置为已读，不区分「以前读过没有」。归属由调用方保证。
+    """
+    if not profile.auto_mark_read or not bookmark.unread:
+        return False
+
+    bookmark.unread = False
+    bookmark.save()
+    return True
+
+
 def share_bookmarks(bookmark_ids: [int | str], current_user: User):
     sanitized_bookmark_ids = _sanitize_id_list(bookmark_ids)
 
