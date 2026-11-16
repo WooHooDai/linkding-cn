@@ -26,7 +26,7 @@ class BookmarkTrashViewTestCase(TestCase, BookmarkFactoryMixin):
 
     def _get_toolbar_sort_select(self, response):
         soup = BeautifulSoup(response.content.decode(), "html.parser")
-        return soup.select_one('select[data-toolbar-nav="sort"]')
+        return soup.select_one('select[data-sort-pref]')
 
     def test_toolbar_sort_offers_deleted_date(self):
         self._setup_trashed_bookmark()

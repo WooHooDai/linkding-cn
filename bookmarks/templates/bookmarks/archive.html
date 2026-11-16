@@ -18,7 +18,7 @@
       <div class="section-header header-stack mb-0" data-sticky-on="{{ sticky_header_controls|yesno:'true,false' }}"
            ld-list-toolbar data-save-url="{% url 'linkding:settings.save' %}">
         <div id="bookmark-search-container">
-          {% bookmark_search bookmark_list.search mode='archived' hide_sort=True %}
+          {% bookmark_search bookmark_list.search mode='archived' %}
         </div>
         <div class="header-actions">
           {% include 'bookmarks/bulk_edit/toggle.html' %}

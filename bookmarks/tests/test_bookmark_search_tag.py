@@ -121,7 +121,7 @@ class BookmarkSearchTagTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertNoHiddenInput(preferences_form, "shared")
         self.assertNoHiddenInput(preferences_form, "unread")
 
-        self.assertSelect(preferences_form, "sort", BookmarkSearch.SORT_ADDED_DESC)
+        self.assertIsNone(preferences_form.select_one('select[name="sort"]'))
         self.assertRadioGroup(
             preferences_form, "shared", BookmarkSearch.FILTER_SHARED_OFF
         )
@@ -137,11 +137,12 @@ class BookmarkSearchTagTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
 
         self.assertHiddenInput(preferences_form, "q", "foo")
         self.assertHiddenInput(preferences_form, "user", "john")
-        self.assertNoHiddenInput(preferences_form, "sort")
+        # 排序被 URL 覆盖时只作为 hidden 原样带走，面板里没有它的控件
+        self.assertHiddenInput(preferences_form, "sort", BookmarkSearch.SORT_TITLE_ASC)
+        self.assertIsNone(preferences_form.select_one('select[name="sort"]'))
         self.assertNoHiddenInput(preferences_form, "shared")
         self.assertNoHiddenInput(preferences_form, "unread")
 
-        self.assertSelect(preferences_form, "sort", BookmarkSearch.SORT_TITLE_ASC)
         self.assertRadioGroup(
             preferences_form, "shared", BookmarkSearch.FILTER_SHARED_SHARED
         )
@@ -162,7 +163,7 @@ class BookmarkSearchTagTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertNoHiddenInput(preferences_form, "shared")
         self.assertNoHiddenInput(preferences_form, "unread")
 
-        self.assertSelect(preferences_form, "sort", BookmarkSearch.SORT_ADDED_DESC)
+        self.assertIsNone(preferences_form.select_one('select[name="sort"]'))
         self.assertNoRadioGroup(preferences_form, "shared")
         self.assertNoRadioGroup(preferences_form, "unread")
 
@@ -174,11 +175,11 @@ class BookmarkSearchTagTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
 
         self.assertHiddenInput(preferences_form, "q", "foo")
         self.assertHiddenInput(preferences_form, "user", "john")
-        self.assertNoHiddenInput(preferences_form, "sort")
+        self.assertHiddenInput(preferences_form, "sort", BookmarkSearch.SORT_TITLE_ASC)
+        self.assertIsNone(preferences_form.select_one('select[name="sort"]'))
         self.assertNoHiddenInput(preferences_form, "shared")
         self.assertNoHiddenInput(preferences_form, "unread")
 
-        self.assertSelect(preferences_form, "sort", BookmarkSearch.SORT_TITLE_ASC)
         self.assertNoRadioGroup(preferences_form, "shared")
         self.assertNoRadioGroup(preferences_form, "unread")
 
@@ -187,15 +188,23 @@ class BookmarkSearchTagTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         url = "/test"
         rendered_template = self.render_template(url)
         soup = self.make_soup(rendered_template)
-        button = soup.select_one("button[aria-label='Search preferences']")
+        button = soup.select_one(".search-options button.dropdown-toggle")
+
+        self.assertNotIn("badge", button["class"])
+
+        # 排序是独立偏好，不再点亮筛选按钮
+        url = "/test?sort=title_asc"
+        rendered_template = self.render_template(url)
+        soup = self.make_soup(rendered_template)
+        button = soup.select_one(".search-options button.dropdown-toggle")
 
         self.assertNotIn("badge", button["class"])
 
         # With modifications
-        url = "/test?sort=title_asc"
+        url = "/test?shared=yes"
         rendered_template = self.render_template(url)
         soup = self.make_soup(rendered_template)
-        button = soup.select_one("button[aria-label='Search preferences']")
+        button = soup.select_one(".search-options button.dropdown-toggle")
 
         self.assertIn("badge", button["class"])
 
@@ -203,7 +212,7 @@ class BookmarkSearchTagTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         url = "/test?q=foo&user=john"
         rendered_template = self.render_template(url)
         soup = self.make_soup(rendered_template)
-        button = soup.select_one("button[aria-label='Search preferences']")
+        button = soup.select_one(".search-options button.dropdown-toggle")
 
         self.assertNotIn("badge", button["class"])
 
@@ -212,27 +221,17 @@ class BookmarkSearchTagTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         url = "/test"
         rendered_template = self.render_template(url)
 
-        self.assertUnmodifiedLabel(rendered_template, "Sort by")
-        self.assertUnmodifiedLabel(rendered_template, "Shared")
-        self.assertUnmodifiedLabel(rendered_template, "Unread")
-
-        # Modified sort
-        url = "/test?sort=title_asc"
-        rendered_template = self.render_template(url)
-        self.assertModifiedLabel(rendered_template, "Sort by")
         self.assertUnmodifiedLabel(rendered_template, "Shared")
         self.assertUnmodifiedLabel(rendered_template, "Unread")
 
         # Modified shared
         url = "/test?shared=yes"
         rendered_template = self.render_template(url)
-        self.assertUnmodifiedLabel(rendered_template, "Sort by")
         self.assertModifiedLabel(rendered_template, "Shared")
         self.assertUnmodifiedLabel(rendered_template, "Unread")
 
         # Modified unread
         url = "/test?unread=yes"
         rendered_template = self.render_template(url)
-        self.assertUnmodifiedLabel(rendered_template, "Sort by")
         self.assertUnmodifiedLabel(rendered_template, "Shared")
         self.assertModifiedLabel(rendered_template, "Unread")

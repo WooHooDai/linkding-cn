@@ -521,7 +521,6 @@ class BookmarkIndexViewTestCase(
         )
 
     DEFAULT_PREFERENCES = {
-        "sort": BookmarkSearch.SORT_ADDED_DESC,
         "shared": BookmarkSearch.FILTER_SHARED_OFF,
         "unread": BookmarkSearch.FILTER_UNREAD_OFF,
         "tagged": BookmarkSearch.FILTER_TAGGED_OFF,
@@ -543,7 +542,7 @@ class BookmarkIndexViewTestCase(
         user_profile.refresh_from_db()
         self.assertEqual(user_profile.search_preferences, self.DEFAULT_PREFERENCES)
 
-        # with param
+        # 排序是独立偏好，保存筛选不该把它一起写进去
         self.client.post(
             reverse("linkding:bookmarks.index"),
             {
@@ -552,10 +551,7 @@ class BookmarkIndexViewTestCase(
             },
         )
         user_profile.refresh_from_db()
-        self.assertEqual(
-            user_profile.search_preferences,
-            {**self.DEFAULT_PREFERENCES, "sort": BookmarkSearch.SORT_TITLE_ASC},
-        )
+        self.assertEqual(user_profile.search_preferences, self.DEFAULT_PREFERENCES)
 
         # add a param
         self.client.post(
@@ -571,7 +567,6 @@ class BookmarkIndexViewTestCase(
             user_profile.search_preferences,
             {
                 **self.DEFAULT_PREFERENCES,
-                "sort": BookmarkSearch.SORT_TITLE_ASC,
                 "unread": BookmarkSearch.FILTER_UNREAD_YES,
             },
         )
@@ -591,6 +586,8 @@ class BookmarkIndexViewTestCase(
         )
 
         # ignores non-preferences
+        user_profile.search_preferences = {}
+        user_profile.save()
         self.client.post(
             reverse("linkding:bookmarks.index"),
             {
@@ -602,9 +599,50 @@ class BookmarkIndexViewTestCase(
             },
         )
         user_profile.refresh_from_db()
+        self.assertEqual(user_profile.search_preferences, self.DEFAULT_PREFERENCES)
+
+    def test_random_sort_reshuffles_on_each_list_load(self):
+        url = reverse("linkding:bookmarks.index") + "?sort=random"
+
+        self.client.get(url)
+        first_seed = self.client.session["random_sort_seed"]
+
+        self.client.get(url)
+        self.assertNotEqual(self.client.session["random_sort_seed"], first_seed)
+
+        # 翻页沿用同一轮洗牌，否则下一页会和上一页重复
+        seed = self.client.session["random_sort_seed"]
+        self.client.get(url + "&page=2")
+        self.assertEqual(self.client.session["random_sort_seed"], seed)
+
+    def test_set_sort_preference(self):
+        user_profile = self.user.profile
+        url = reverse("linkding:bookmarks.index")
+
+        response = self.client.post(url, {"set_sort": BookmarkSearch.SORT_TITLE_ASC})
+        self.assertEqual(response.status_code, 200)
+        user_profile.refresh_from_db()
         self.assertEqual(
-            user_profile.search_preferences,
-            {**self.DEFAULT_PREFERENCES, "sort": BookmarkSearch.SORT_TITLE_ASC},
+            user_profile.search_preferences["sort"], BookmarkSearch.SORT_TITLE_ASC
+        )
+
+        # 之后保存筛选默认值，不能把排序顶回去
+        self.client.post(url, {"save": "", "unread": BookmarkSearch.FILTER_UNREAD_YES})
+        user_profile.refresh_from_db()
+        self.assertEqual(
+            user_profile.search_preferences["sort"], BookmarkSearch.SORT_TITLE_ASC
+        )
+        self.assertEqual(
+            user_profile.search_preferences["unread"],
+            BookmarkSearch.FILTER_UNREAD_YES,
+        )
+
+        # 非法值不落库
+        response = self.client.post(url, {"set_sort": "not-a-sort"})
+        self.assertEqual(response.status_code, 422)
+        user_profile.refresh_from_db()
+        self.assertEqual(
+            user_profile.search_preferences["sort"], BookmarkSearch.SORT_TITLE_ASC
         )
 
     def test_url_encode_bookmark_actions_url(self):

@@ -1,7 +1,6 @@
 import hashlib
 import logging
 import random as rng
-import time
 import urllib.parse
 from pathlib import Path
 
@@ -275,6 +274,7 @@ def index(request: HttpRequest):
         request, request.GET, request.user_profile.search_preferences
     )
     create_bundle_query_string = _get_create_bundle_query_string(search)
+    _rotate_random_sort_seed(request, search)
     bookmark_list = contexts.ActiveBookmarkListContext(request, search)
     if _is_list_partial_request(request):
         return _render_list_partial(request, bookmark_list)
@@ -352,6 +352,7 @@ def archived(request: HttpRequest):
         request, request.GET, request.user_profile.search_preferences
     )
     create_bundle_query_string = _get_create_bundle_query_string(search)
+    _rotate_random_sort_seed(request, search)
     bookmark_list = contexts.ArchivedBookmarkListContext(request, search)
     if _is_list_partial_request(request):
         return _render_list_partial(request, bookmark_list)
@@ -400,6 +401,7 @@ def shared(request: HttpRequest):
         request, request.GET, request.user_profile.search_preferences
     )
     create_bundle_query_string = _get_create_bundle_query_string(search)
+    _rotate_random_sort_seed(request, search)
     bookmark_list = contexts.SharedBookmarkListContext(request, search)
     if _is_list_partial_request(request):
         return _render_list_partial(request, bookmark_list)
@@ -457,6 +459,7 @@ def trashed(request: HttpRequest):
         request, request.GET, trash_prefs
     )
     create_bundle_query_string = _get_create_bundle_query_string(search)
+    _rotate_random_sort_seed(request, search)
     bookmark_list = contexts.TrashedBookmarkListContext(request, search)
     if _is_list_partial_request(request):
         return _render_list_partial(request, bookmark_list)
@@ -641,21 +644,58 @@ def _get_create_bundle_query_string(search: BookmarkSearch) -> str:
     return urllib.parse.urlencode(params, doseq=True)
 
 
+def _search_preferences_field(request: HttpRequest) -> str:
+    """回收站有独立的偏好，其余页面共用一份。"""
+    if request.path.endswith("/trash") or request.path.endswith("/trash/"):
+        return "trash_search_preferences"
+    return "search_preferences"
+
+
+def _save_sort_preference(request: HttpRequest):
+    """排序改即存：与分组、视图一样属于「怎么看」的偏好，不走面板的「应用」。"""
+    if not request.user.is_authenticated:
+        return JsonResponse({"status": "error"}, status=403)
+
+    value = request.POST.get("set_sort", "")
+    field = _search_preferences_field(request)
+    choices = (
+        BookmarkSearchForm.trash_sort_choices()
+        if field == "trash_search_preferences"
+        else BookmarkSearchForm.SORT_CHOICES
+    )
+    if value not in dict(choices):
+        return JsonResponse({"status": "error"}, status=422)
+
+    profile = request.user_profile
+    preferences = dict(getattr(profile, field) or {})
+    preferences["sort"] = value
+    setattr(profile, field, preferences)
+    profile.save(update_fields=[field])
+    return JsonResponse({"status": "ok"})
+
+
+def _rotate_random_sort_seed(request: HttpRequest, search: BookmarkSearch):
+    """随机排序每次首屏重新洗牌；翻页沿用同一轮，否则下一页会和上一页重复。"""
+    if search.sort != BookmarkSearch.SORT_RANDOM or "page" in request.GET:
+        return
+    request.session["random_sort_seed"] = rng.randrange(1, 2**31)
+
+
 def search_action(request: HttpRequest):
+    if "set_sort" in request.POST:
+        return _save_sort_preference(request)
+
     if "save" in request.POST:
         if not request.user.is_authenticated:
             return HttpResponseForbidden()
-        search = BookmarkSearch.from_request(request, request.POST)
 
-        # 根据当前页面路径决定保存到哪个偏好设置字段
-        if request.path.endswith("/trash") or request.path.endswith("/trash/"):
-            # 回收站页面，保存到trash_search_preferences
-            request.user_profile.trash_search_preferences = search.preferences_dict
-        else:
-            # 其他页面，保存到search_preferences
-            request.user_profile.search_preferences = search.preferences_dict
-
-        request.user_profile.save()
+        field = _search_preferences_field(request)
+        stored = dict(getattr(request.user_profile, field) or {})
+        search = BookmarkSearch.from_request(request, request.POST, stored)
+        # 合并而不是覆盖：面板提交不到的偏好（如排序）要原样留着
+        preferences = {**stored, **search.preferences_dict}
+        setattr(request.user_profile, field, preferences)
+        request.user_profile.save(update_fields=[field])
 
     # Handle single random bookmark request
     if "random_single" in request.POST:
@@ -698,11 +738,6 @@ def search_action(request: HttpRequest):
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse({"url": url})
         return HttpResponseRedirect(url)
-
-    # Handle random sort request
-    if "sort" in request.POST and request.POST["sort"] == "random":
-        new_seed = int(time.time())
-        request.session["random_sort_seed"] = new_seed
 
     # redirect to base url including new query params
     search = BookmarkSearch.from_request(

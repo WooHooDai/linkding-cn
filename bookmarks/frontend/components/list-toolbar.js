@@ -22,6 +22,23 @@ function writeExpanded(expanded) {
   } catch {}
 }
 
+async function postPref(url, body) {
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      body,
+      headers: {
+        "X-CSRFToken": getCSRFToken(),
+        "X-Requested-With": "XMLHttpRequest",
+      },
+    });
+    return response.ok;
+  } catch (error) {
+    console.error(error);
+    return false;
+  }
+}
+
 async function savePref(url, field, value) {
   const body = new FormData();
   body.append("csrfmiddlewaretoken", getCSRFToken());
@@ -30,15 +47,7 @@ async function savePref(url, field, value) {
   // 布尔字段的空值不能提交（BooleanField 认不了空串），字段缺席即表示未勾选
   if (value !== "") body.append(field, value);
 
-  const response = await fetch(url, {
-    method: "POST",
-    body,
-    headers: {
-      "X-CSRFToken": getCSRFToken(),
-      "X-Requested-With": "XMLHttpRequest",
-    },
-  });
-  return response.ok;
+  return postPref(url, body);
 }
 
 class ListToolbar extends Behavior {
@@ -134,8 +143,38 @@ class ListToolbar extends Behavior {
     this.syncGroupState();
   }
 
+  async saveSort(value) {
+    const body = new FormData();
+    body.append("csrfmiddlewaretoken", getCSRFToken());
+    body.append("set_sort", value);
+
+    const ok = await postPref(window.location.pathname, body);
+    if (!ok) {
+      showToast(gettext("Couldn't save settings. Please try again."), {
+        tone: "error",
+      });
+      return;
+    }
+
+    // URL 上的 sort 是「本次覆盖」（随机按钮、bundle），会盖住刚存的偏好
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("sort")) {
+      url.searchParams.delete("sort");
+      window.history.replaceState({}, "", `${url.pathname}${url.search}`);
+    }
+    await refreshBookmarkList({ resetPage: true });
+  }
+
   async onChange(event) {
     const dropdown = event.target.closest("ld-dropdown");
+
+    // 排序是「怎么看」的偏好：先落库，再按新偏好重取列表
+    const sortPref = event.target.closest("[data-sort-pref]");
+    if (sortPref) {
+      dropdown?.close?.();
+      await this.saveSort(sortPref.value);
+      return;
+    }
 
     // 排序 / 分组这类改完就走的导航：只换这一个参数，其余筛选原样带走
     const nav = event.target.closest("[data-toolbar-nav]");

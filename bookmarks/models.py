@@ -615,8 +615,9 @@ class BookmarkSearch:
         "annotation",
         "health_status",
     ]
+    # 会写进 profile 的偏好。排序不在此列：它在工具栏上改即存（见 views.search_action
+    # 的 set_sort），所以既不该被「保存为默认」覆盖，也不该参与「与默认不同」的圆点判定。
     preferences = [
-        "sort",
         "shared",
         "unread",
         "tagged",

@@ -430,7 +430,6 @@ class BookmarkArchivedViewTestCase(
         )
 
     DEFAULT_PREFERENCES = {
-        "sort": BookmarkSearch.SORT_ADDED_DESC,
         "shared": BookmarkSearch.FILTER_SHARED_OFF,
         "unread": BookmarkSearch.FILTER_UNREAD_OFF,
         "tagged": BookmarkSearch.FILTER_TAGGED_OFF,
@@ -452,7 +451,7 @@ class BookmarkArchivedViewTestCase(
         user_profile.refresh_from_db()
         self.assertEqual(user_profile.search_preferences, self.DEFAULT_PREFERENCES)
 
-        # with param
+        # 排序是独立偏好，保存筛选不该把它一起写进去
         self.client.post(
             reverse("linkding:bookmarks.archived"),
             {
@@ -461,10 +460,7 @@ class BookmarkArchivedViewTestCase(
             },
         )
         user_profile.refresh_from_db()
-        self.assertEqual(
-            user_profile.search_preferences,
-            {**self.DEFAULT_PREFERENCES, "sort": BookmarkSearch.SORT_TITLE_ASC},
-        )
+        self.assertEqual(user_profile.search_preferences, self.DEFAULT_PREFERENCES)
 
         # add a param
         self.client.post(
@@ -480,7 +476,6 @@ class BookmarkArchivedViewTestCase(
             user_profile.search_preferences,
             {
                 **self.DEFAULT_PREFERENCES,
-                "sort": BookmarkSearch.SORT_TITLE_ASC,
                 "unread": BookmarkSearch.FILTER_UNREAD_YES,
             },
         )
@@ -500,6 +495,8 @@ class BookmarkArchivedViewTestCase(
         )
 
         # ignores non-preferences
+        user_profile.search_preferences = {}
+        user_profile.save()
         self.client.post(
             reverse("linkding:bookmarks.archived"),
             {
@@ -511,10 +508,7 @@ class BookmarkArchivedViewTestCase(
             },
         )
         user_profile.refresh_from_db()
-        self.assertEqual(
-            user_profile.search_preferences,
-            {**self.DEFAULT_PREFERENCES, "sort": BookmarkSearch.SORT_TITLE_ASC},
-        )
+        self.assertEqual(user_profile.search_preferences, self.DEFAULT_PREFERENCES)
 
     def test_url_encode_bookmark_actions_url(self):
         url = reverse("linkding:bookmarks.archived") + "?q=%23foo"

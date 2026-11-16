@@ -29,16 +29,6 @@
     <div class="menu menu-panel" tabindex="0">
       <form id="search_preferences" ld-date-filter-fields action="" method="post">
         {% csrf_token %}
-        {% if 'sort' in preferences_form.editable_fields and not hide_sort %}
-          <div class="form-group pref-row">
-            <label for="{{ preferences_form.sort.id_for_label }}"
-                   class="form-label{% if 'sort' in search.modified_params %} text-bold{% endif %}">{% translate "Sort by" %}</label>
-            {% formfield preferences_form.sort class="form-select select-sm" %}
-          </div>
-        {% elif 'sort' in preferences_form.editable_fields %}
-          {# 排序已在列表工具栏第二行：面板提交时把它原样带上，否则会被默认值顶回去 #}
-          <input type="hidden" name="sort" value="{{ search.sort }}">
-        {% endif %}
         {% if 'shared' in preferences_form.editable_fields %}
           <div class="form-group pref-row">
             <label id="search-shared-label"

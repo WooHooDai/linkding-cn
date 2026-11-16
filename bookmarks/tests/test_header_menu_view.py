@@ -98,7 +98,7 @@ class BookmarkHeaderMenuViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertIsNotNone(actions)
         self.assertIsNone(actions.select_one(".bulk-edit-active-toggle"))
         self.assertIsNone(soup.select_one("[data-toolbar-pref='group_by_date']"))
-        self.assertIsNotNone(soup.select_one("[data-toolbar-nav='sort']"))
+        self.assertIsNotNone(soup.select_one("[data-sort-pref]"))
 
     def test_index_toolbar_splits_search_and_list_controls(self):
         soup = self.render_index()
@@ -112,15 +112,16 @@ class BookmarkHeaderMenuViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertIsNotNone(main.select_one("[data-tools-toggle]"))
 
         # 排序 / 分组 / 全部展开折叠在第二行
-        self.assertIsNotNone(tools.select_one("[data-toolbar-nav='sort']"))
+        self.assertIsNotNone(tools.select_one("[data-sort-pref]"))
         self.assertIsNotNone(tools.select_one("[data-toolbar-pref='group_by_date']"))
         self.assertIsNotNone(tools.select_one("[data-group-expand-all]"))
         self.assertIsNotNone(tools.select_one("[data-group-collapse-all]"))
         self.assertIsNone(tools.select_one(".group-toggle-all"))
         self.assertIsNone(tools.select_one(".header-actions"))
 
-        # 第一行不再有可见的排序控件，但要留一个 hidden 把当前排序带过面板提交
-        self.assertIsNone(main.select_one("select[name='sort']") or soup.select_one(".section-header select[name='sort']"))
-        hidden_sort = main.select_one("input[name='sort']")
-        self.assertIsNotNone(hidden_sort)
-        self.assertEqual(hidden_sort.get("value"), "added_desc")
+        # 排序只在工具栏出现，筛选面板里不再有它，也没有 hidden 替它提交
+        self.assertIsNone(
+            main.select_one("select[name='sort']")
+            or soup.select_one(".section-header select[name='sort']")
+        )
+        self.assertIsNone(soup.select_one("form#search_preferences input[name='sort']"))

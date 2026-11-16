@@ -2,6 +2,8 @@
 {% comment %}
 列表工具栏第二行：排序 / 分组 / 全部展开折叠。
 窄屏把排序与分组各压成一颗图标按钮，点开就是原生选择列表（透明 select 铺满按钮）。
+排序是「怎么看」的偏好，改完即存（data-sort-pref）；bundle 自带排序，页内改动只是本次覆盖，
+所以那种情况仍走 URL（data-toolbar-nav）。
 {% endcomment %}
 <div class="header-tools-filters">
   <div class="header-tools-wide">
@@ -9,7 +11,12 @@
       <span class="input-group-addon text-secondary" aria-hidden="true">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M3 9l4 -4l4 4m-4 -4v14"/><path d="M21 15l-4 4l-4 -4m4 4v-14"/></svg>
       </span>
-      <select class="form-select header-tool-select" data-toolbar-nav="sort"
+      <select class="form-select header-tool-select"
+              {% if bookmark_list.search.bundle or not request.user.is_authenticated %}
+                data-toolbar-nav="sort"
+              {% else %}
+                data-sort-pref
+              {% endif %}
               title="{% translate 'Sort by' %}">
         {% for value, label in sort_choices %}
           <option value="{{ value }}"{% if bookmark_list.search.sort == value %} selected{% endif %}>{{ label }}</option>
@@ -40,7 +47,12 @@
         <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
         <path d="M3 9l4 -4l4 4m-4 -4v14"/><path d="M21 15l-4 4l-4 -4m4 4v-14"/>
       </svg>
-      <select class="header-tool-picker-native" data-toolbar-nav="sort"
+      <select class="header-tool-picker-native"
+              {% if bookmark_list.search.bundle or not request.user.is_authenticated %}
+                data-toolbar-nav="sort"
+              {% else %}
+                data-sort-pref
+              {% endif %}
               aria-label="{% translate 'Sort by' %}">
         {% for value, label in sort_choices %}
           <option value="{{ value }}"{% if bookmark_list.search.sort == value %} selected{% endif %}>{{ label }}</option>
