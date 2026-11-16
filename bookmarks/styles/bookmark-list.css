@@ -1,5 +1,15 @@
-/* 默认视图（ul.view-list）专属：行内工具栏的「自动隐藏」模式。
-   表格视图由 bookmark-table.css 的浮层规则管理，紧凑视图由 bookmark-compact.css 管理。 */
+/* 表格视图由 bookmark-table.css 的浮层规则管理，紧凑视图由 bookmark-compact.css 管理。 */
+
+/* 默认视图（ul.bookmark-list.view-list）专属：预览图绕排 + 行内工具栏的「自动隐藏」模式。 */
+ul.bookmark-list.view-list li[ld-bookmark-item] .content > .preview-image,
+ul.bookmark-list.view-list li[ld-bookmark-item] .content > .preview-image-container {
+  float: right;
+  margin: var(--unit-h) 0 var(--unit-h) var(--unit-2);
+}
+ul.bookmark-list.view-list li[ld-bookmark-item] .description.is-editing-description .description-container {
+  display: flow-root;
+}
+
 /* ── Hover toolbar mode ── */
 /* Hidden on all devices by default. Desktop uses :hover; mobile uses
    .toolbar-visible toggled by JS on tap. Targets ALL direct children

@@ -1,5 +1,4 @@
 {% load i18n %}
-{# 默认视图：标题 + URL + 描述/标签 + 动作栏 + 笔记 + 预览图，单列纵向排布。 #}
 <ul class="bookmark-list view-list{% if bookmark_list.toolbar_auto_hide %} toolbar-auto-hide{% endif %}"
     role="list" tabindex="-1" ld-bookmark-groups
     style="--ld-bookmark-description-max-lines:{{ bookmark_list.description_max_lines }};"
@@ -13,13 +12,13 @@
         data-notes-enabled="{{ bookmark_list.show_notes|yesno:'true,false,false' }}"
         class="{% if bookmark_item.css_classes %}{{ bookmark_item.css_classes }}{% endif %}{% if bookmark_list.show_notes %} show-notes{% endif %}">
       <div class="content">
+        {% include 'bookmarks/list/parts/preview_image.html' %}
         {% include 'bookmarks/list/parts/title.html' %}
         {% include 'bookmarks/list/parts/url.html' %}
         {% include 'bookmarks/list/parts/description.html' %}
         {% include 'bookmarks/list/parts/actions.html' %}
       </div>
       {% include 'bookmarks/list/parts/notes.html' %}
-      {% include 'bookmarks/list/parts/preview_image.html' %}
     </li>
   {% endfor %}
 </ul>

@@ -38,11 +38,8 @@ li[ld-bookmark-item] {
   }
 
   & .preview-image {
-    order: 2;
-    flex: 0 0 auto;
     width: 100px;
     height: 60px;
-    margin-top: var(--unit-h);
     border-radius: var(--border-radius);
     border: solid 1px var(--border-color);
     object-fit: cover;
@@ -76,11 +73,8 @@ li[ld-bookmark-item] {
 
   & .preview-image-container {
     position: relative;
-    order: 2;
-    flex: 0 0 auto;
     width: 100px;
     height: 60px;
-    margin-top: var(--unit-h);
 
     & > .preview-image {
       position: absolute;
