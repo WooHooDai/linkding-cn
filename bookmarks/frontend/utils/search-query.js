@@ -1,16 +1,39 @@
 // 搜索查询的切词与重组。切分规则对齐后端 services/search_query_parser.py：
 // 这里只负责把一个完整查询拆成可单独操作的片段，语义解析仍然只由后端做。
 
-const FIELD_NAMES = [
-  "title",
-  "desc",
-  "notes",
-  "url",
-  "domain",
-  "author",
-  "hl",
-  "ann",
-];
+// 字段名与关键词没有第二份清单：后端 search_syntax.py 定义一次，
+// head.html 注入 ld-search-syntax，这里读到什么就用什么。
+// 注入缺失时退化为「没有任何字段」——此时 domain:x 会被当成普通词，
+// 只是胶囊不再切分，不会改变查询字符串本身。
+const SYNTAX_ELEMENT_ID = "ld-search-syntax";
+let syntaxCache = null;
+
+export function searchSyntax() {
+  if (syntaxCache) return syntaxCache;
+  let payload = null;
+  try {
+    const element = document.getElementById(SYNTAX_ELEMENT_ID);
+    if (element?.textContent) payload = JSON.parse(element.textContent);
+  } catch {
+    payload = null;
+  }
+  syntaxCache = {
+    fields: Array.isArray(payload?.fields) ? payload.fields : [],
+    keywords: Array.isArray(payload?.keywords) ? payload.keywords : [],
+  };
+  // 切词时每个词都要过一遍字段名，名字数组只算一次
+  syntaxCache.fieldNames = syntaxCache.fields.map((field) => field.name);
+  syntaxCache.keywordNames = syntaxCache.keywords.map((keyword) => keyword.name);
+  return syntaxCache;
+}
+
+export function fieldNames() {
+  return searchSyntax().fieldNames;
+}
+
+export function keywordNames() {
+  return searchSyntax().keywordNames;
+}
 
 // 普通词与字段值的断点，和后端 read_term 的停止字符一致
 const TERM_STOP = "()\"'#!";
@@ -63,7 +86,7 @@ function readPlain(text, start, stopChars) {
 
 // 字段名区分大小写：后端是 startswith("author:")，Author: 只是普通词
 function tryReadField(text, start) {
-  for (const name of FIELD_NAMES) {
+  for (const name of fieldNames()) {
     const prefix = `${name}:`;
     if (!text.startsWith(prefix, start)) continue;
 
@@ -337,3 +360,203 @@ export function splitTokenText(token) {
   }
   return { key: "", value: token.text };
 }
+
+/**
+ * 每个 token 在语法里的状态，胶囊据此着色。
+ *
+ * invalid：未知的 !keyword。后端对未知关键词返回空 Q，条件等于被悄悄丢掉，
+ *          结果反而比带对关键词时更多，不标出来用户发现不了。
+ * negated：被 not 修饰的操作数，含 not (…) 的整组。
+ * dropped：结构不成立而失效的 and/or/括号（判定复用 resolveTokens）。
+ */
+export function analyzeTokens(tokens) {
+  const invalid = new Set();
+  const negated = new Set();
+  const keywords = new Set(keywordNames().map((name) => name.toLowerCase()));
+  const scopes = [];
+  let pendingNot = false;
+
+  tokens.forEach((token, index) => {
+    if (token.type === "operator") {
+      const name = token.text.toLowerCase();
+      // not 只管紧随其后的一个操作数；连着两个 not 负负得正
+      pendingNot = name === "not" ? !pendingNot : false;
+      return;
+    }
+    if (token.type === "paren") {
+      if (token.text === "(") {
+        scopes.push(pendingNot);
+        pendingNot = false;
+      } else {
+        scopes.pop();
+      }
+      return;
+    }
+    if (pendingNot || scopes.some(Boolean)) negated.add(index);
+    pendingNot = false;
+    if (token.type === "keyword" && !keywords.has(token.text.slice(1).toLowerCase())) {
+      invalid.add(index);
+    }
+  });
+
+  return { invalid, negated, dropped: resolveTokens(tokens).droppedIndexes };
+}
+
+/**
+ * 按后端 expression_to_string 的规则写一个字段条件：
+ * 空格、括号、引号、#! 都会被 tokenizer 断词，只能用引号包住并转义。
+ */
+export function formatFieldTerm(field, value) {
+  if (!value) return `${field}:`;
+  if (!/[\s()"'#!]/.test(value)) return `${field}:${value}`;
+  return `${field}:"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+/**
+ * 两次读到的查询串之间的纯插入：返回插进来的区间（左闭右开）与内容。
+ *
+ * 判断「用户刚插了什么」用差异而不是事件类型：打字、输入法、拖放、撤销拿到的
+ * 都是同一种描述，不必为每种 inputType 各写一套分支。有删除就返回 null——那是
+ * 用户自己划定的范围，边界该由他决定。
+ */
+export function insertionBetween(previous, next) {
+  if (!previous || previous === next) return null;
+
+  let start = 0;
+  const limit = Math.min(previous.length, next.length);
+  while (start < limit && previous[start] === next[start]) start += 1;
+
+  let tail = 0;
+  while (
+    tail < limit - start &&
+    previous[previous.length - 1 - tail] === next[next.length - 1 - tail]
+  ) {
+    tail += 1;
+  }
+
+  if (previous.length - start - tail > 0) return null;
+
+  const end = next.length - tail;
+  if (end <= start) return null;
+  return { start, end, text: next.slice(start, end) };
+}
+
+/**
+ * chip 是不可分割的整体：拼回字符串时它两侧必须有空白，否则后端会把 chip 和
+ * 紧挨着的文字读成同一个词（#software + one → #softwareone 一个标签）。
+ *
+ * 末尾也算「右侧」：查询以 chip 结尾时，光标停在内容末尾会直接压在它的边框上，
+ * 而那里没有「下一个片段」可以承载这个空白。
+ *
+ * 返回需要补空白的绝对下标，调用方拿它同时修正光标。
+ */
+export function chipSeparatorPositions(segments) {
+  const positions = [];
+  let cursor = 0;
+
+  for (let i = 0; i < segments.length; i += 1) {
+    const segment = segments[i];
+    const previous = segments[i - 1];
+    const start = cursor;
+    cursor += segment.value.length;
+    if (!previous) continue;
+
+    const glued =
+      previous.value &&
+      segment.value &&
+      (previous.type === "chip" || segment.type === "chip") &&
+      !/\s$/.test(previous.value) &&
+      !/^\s/.test(segment.value);
+
+    if (glued) positions.push(start);
+  }
+
+  if (segments[segments.length - 1]?.type === "chip") positions.push(cursor);
+
+  return positions;
+}
+
+/** 在给定下标处插入分隔空白；下标落在文本中间时会把它切开 */
+export function insertGapsAt(segments, positions) {
+  const ordered = [...new Set(positions)].sort((a, b) => b - a);
+  return ordered.reduce((result, index) => insertGapAt(result, index), segments);
+}
+
+function insertGapAt(segments, index) {
+  const next = [];
+  let cursor = 0;
+  let inserted = false;
+
+  for (const segment of segments) {
+    const start = cursor;
+    const end = cursor + segment.value.length;
+    cursor = end;
+
+    if (!inserted && index <= start) {
+      next.push({ type: "gap", value: " " });
+      inserted = true;
+    }
+
+    if (!inserted && index > start && index < end) {
+      const offset = index - start;
+      next.push({ ...segment, value: segment.value.slice(0, offset) });
+      next.push({ type: "gap", value: " " });
+      next.push({ ...segment, value: segment.value.slice(offset) });
+      inserted = true;
+      continue;
+    }
+
+    next.push(segment);
+  }
+
+  if (!inserted) next.push({ type: "gap", value: " " });
+  return next;
+}
+
+/** 补了空白之后，原来的绝对下标要跟着后移 */
+export function shiftIndex(index, positions) {
+  if (index === null || index === undefined) return index;
+  return index + positions.filter((position) => position < index).length;
+}
+
+/**
+ * 光标停在某个绝对下标时，往这里打字要不要先在左右补空白。
+ *
+ * 只看片段边界：落在普通词中间是正常改字，不该插手。三个会粘连的位置——
+ * chip 之后、chip 之前、以及已有词的首字之前（左边刚是一个分隔空白）。
+ */
+export function separatorFlagsAt(segments, index) {
+  const flags = { left: false, right: false };
+  let cursor = 0;
+
+  for (let i = 0; i < segments.length; i += 1) {
+    const segment = segments[i];
+    const start = cursor;
+    const end = cursor + segment.value.length;
+    cursor = end;
+    const previous = segments[i - 1];
+    const next = segments[i + 1];
+
+    if (index === start) {
+      if (previous?.type === "chip") flags.left = true;
+      if (segment.type === "chip") flags.right = true;
+      // 落在已有词的首、左边刚是分隔空白：右边也要断开，否则 newone
+      if (previous?.type === "gap" && segment.type !== "gap") {
+        flags.right = true;
+      }
+      return flags;
+    }
+
+    if (index === end) {
+      if (segment.type === "chip") flags.left = true;
+      if (next?.type === "chip") flags.right = true;
+      if (segment.type === "gap" && next && next.type !== "gap") {
+        flags.right = true;
+      }
+      return flags;
+    }
+  }
+
+  return flags;
+}
+

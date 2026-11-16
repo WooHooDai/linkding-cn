@@ -1216,6 +1216,39 @@ msgstr "删除这个条件"
 msgid "Remove %(filter)s"
 msgstr "移除 %(filter)s"
 
+#: bookmarks/frontend/components/search-autocomplete.js
+msgid "Conditions"
+msgstr "条件"
+
+#: bookmarks/frontend/components/search-autocomplete.js
+msgid "Tags"
+msgstr "标签"
+
+#: bookmarks/frontend/components/search-autocomplete.js
+msgid "Recent searches"
+msgstr "最近搜索"
+
+#: bookmarks/frontend/components/search-autocomplete.js
+msgid "Bookmarks"
+msgstr "书签"
+
+#: bookmarks/frontend/components/search-autocomplete.js
+msgid "Unknown keyword, this condition is ignored"
+msgstr "未知关键词，这个条件会被忽略"
+
+#: bookmarks/frontend/components/search-autocomplete.js
+msgid "This symbol has no effect here"
+msgstr "这个符号在这里不起作用"
+
+#: bookmarks/frontend/components/sidebar-filter-add.js
+msgid "Add to search"
+msgstr "加入搜索"
+
+#: bookmarks/frontend/components/sidebar-filter-add.js
+#, python-format
+msgid "Add %(filter)s to search"
+msgstr "把 %(filter)s 加入搜索"
+
 msgid "Fetch failed"
 msgstr "抓取失败"
 

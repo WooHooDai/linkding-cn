@@ -43,7 +43,20 @@ from bookmarks.services.search_query_parser import (
     extract_tag_names_from_query,
     parse_search_query,
 )
+from bookmarks.services.search_syntax import KEYWORD_NAMES
 from bookmarks.utils import unique
+
+
+# 关键词的生效条件按名字索引，名字本身来自 search_syntax（唯一来源）。
+# 少写一个不会报错、只会静默变成「匹配全部」，所以用断言把两处钉死。
+_KEYWORD_CONDITIONS = {
+    "unread": lambda: Q(unread=True),
+    "untagged": lambda: Q(tags=None),
+}
+
+assert set(_KEYWORD_CONDITIONS) == set(KEYWORD_NAMES), (
+    "search_syntax.SEARCH_KEYWORDS 与 _KEYWORD_CONDITIONS 不一致"
+)
 
 
 def query_bookmarks(
@@ -256,14 +269,9 @@ def _convert_ast_to_q_object(ast_node: SearchExpression, profile: UserProfile) -
         )
 
     elif isinstance(ast_node, SpecialKeywordExpression):
-        # Handle special keywords
-        if ast_node.keyword.lower() == "unread":
-            return Q(unread=True)
-        elif ast_node.keyword.lower() == "untagged":
-            return Q(tags=None)
-        else:
-            # Unknown keyword, return empty Q object (matches all)
-            return Q()
+        # 关键词表只此一份：未知关键词返回空 Q（匹配全部），由前端标红提示
+        condition = _KEYWORD_CONDITIONS.get(ast_node.keyword.lower())
+        return condition() if condition else Q()
 
     elif isinstance(ast_node, AndExpression):
         # Combine left and right with AND

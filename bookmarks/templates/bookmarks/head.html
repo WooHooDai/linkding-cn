@@ -28,6 +28,8 @@
   {% endif %}
   <script src="{% url 'javascript-catalog' %}"></script>
   {{ request.user_profile.get_shortcut_keys|json_script:"ld-shortcut-keys" }}
+  {# 搜索语法的唯一定义处（bookmarks/services/search_syntax.py），前端补全与胶囊校验都读它 #}
+  {{ search_syntax|json_script:"ld-search-syntax" }}
   <script src="{% static "bundle.js" %}?v={{ app_version }}"></script>
   {# Edge 浏览器原生 target="_blank" 链接打开缓慢，用 window.open 替代 #}
   <script>

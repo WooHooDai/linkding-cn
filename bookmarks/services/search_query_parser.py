@@ -4,6 +4,7 @@ from enum import Enum
 from django.utils.translation import gettext_lazy as _
 
 from bookmarks.models import UserProfile
+from bookmarks.services.search_syntax import FIELD_NAMES
 
 
 class TokenType(Enum):
@@ -27,7 +28,8 @@ class Token:
 
 
 class SearchQueryTokenizer:
-    FIELD_NAMES = ("title", "desc", "notes", "url", "domain", "author", "hl", "ann")
+    # 字段名清单定义在 search_syntax 里，前端补全读同一份
+    FIELD_NAMES = FIELD_NAMES
 
     def __init__(self, query: str):
         self.query = query.strip()

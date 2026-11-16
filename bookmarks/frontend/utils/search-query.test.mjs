@@ -2,6 +2,32 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildSync } from "esbuild";
 
+// 字段名与关键词在生产环境由 head.html 注入，node 里没有 DOM：
+// 造一个最小替身，内容对齐 bookmarks/services/search_syntax.py。
+globalThis.document = {
+  getElementById: (id) =>
+    id === "ld-search-syntax"
+      ? {
+          textContent: JSON.stringify({
+            fields: [
+              { name: "title", label: "标题", value_source: null },
+              { name: "desc", label: "描述", value_source: null },
+              { name: "notes", label: "笔记", value_source: null },
+              { name: "url", label: "URL", value_source: null },
+              { name: "domain", label: "域名", value_source: "domains" },
+              { name: "author", label: "作者", value_source: "authors" },
+              { name: "hl", label: "高亮文本", value_source: null },
+              { name: "ann", label: "批注", value_source: null },
+            ],
+            keywords: [
+              { name: "unread", label: "未读" },
+              { name: "untagged", label: "无标签" },
+            ],
+          }),
+        }
+      : null,
+};
+
 // search-query.js 是 ESM 语法（.js 扩展名），项目默认 CommonJS：
 // 与 tag-match.test.mjs 一样先打成独立 ESM 再经 data URL 加载。
 function loadBundled(entryPoint) {
@@ -24,6 +50,13 @@ const {
   phraseBoundsAt,
   openPhraseAt,
   quotePhrase,
+  analyzeTokens,
+  chipSeparatorPositions,
+  formatFieldTerm,
+  insertGapsAt,
+  insertionBetween,
+  separatorFlagsAt,
+  shiftIndex,
 } = await loadBundled("bookmarks/frontend/utils/search-query.js");
 
 const texts = (tokens) => tokens.map((token) => token.text);
@@ -266,4 +299,197 @@ test("splitTokenText: 短语把开头引号当前缀", () => {
     key: "'",
     value: "未闭合",
   });
+});
+
+// ---------- analyzeTokens ----------
+
+const analyze = (text) => analyzeTokens(tokenizeQuery(text));
+
+test("analyzeTokens: 未知关键词被标为无效，已知的不标", () => {
+  const { invalid } = analyze("!unread !unraed");
+  assert.deepEqual([...invalid], [1]);
+});
+
+test("analyzeTokens: 关键词大小写不敏感", () => {
+  assert.equal(analyze("!UNREAD").invalid.size, 0);
+});
+
+test("analyzeTokens: not 只作用于紧随其后的操作数", () => {
+  const { negated } = analyze("not #a or #b");
+  assert.deepEqual([...negated], [1]);
+});
+
+test("analyzeTokens: not 接括号时整组都被否定", () => {
+  const { negated } = analyze("not (#a or #b) and #c");
+  assert.deepEqual([...negated].sort((x, y) => x - y), [2, 4]);
+});
+
+test("analyzeTokens: 嵌套括号里的否定同样生效", () => {
+  const { negated } = analyze("not (a (b) c)");
+  assert.deepEqual([...negated].sort((x, y) => x - y), [2, 4, 6]);
+});
+
+test("analyzeTokens: 悬空的 and 与不配对的括号被丢弃", () => {
+  const { dropped } = analyze("#a and");
+  assert.deepEqual([...dropped], [1]);
+  assert.deepEqual([...(analyze("(#a").dropped)], [0]);
+});
+
+// ---------- formatFieldTerm ----------
+
+test("formatFieldTerm: 普通值直接拼", () => {
+  assert.equal(formatFieldTerm("domain", "github.com"), "domain:github.com");
+  assert.equal(formatFieldTerm("title", "react"), "title:react");
+});
+
+test("formatFieldTerm: 空格与语法字符要加引号并转义", () => {
+  assert.equal(formatFieldTerm("author", "张 三"), 'author:"张 三"');
+  assert.equal(formatFieldTerm("title", 'a "b"'), 'title:"a \\"b\\""');
+  assert.equal(formatFieldTerm("title", "#a"), 'title:"#a"');
+});
+
+test("formatFieldTerm: 空值只剩冒号", () => {
+  assert.equal(formatFieldTerm("domain", ""), "domain:");
+});
+
+// ---------- 边界分隔：差异 → 标志 → 补空白 ----------
+
+const seg = (type, value) => ({ type, value });
+// "#software" 共 9 个字符
+const CHIP = seg("chip", "#software");
+
+test("insertionBetween: 纯插入给出插入区间与内容", () => {
+  assert.deepEqual(insertionBetween("#software", "#softwareone"), {
+    start: 9,
+    end: 12,
+    text: "one",
+  });
+  assert.deepEqual(insertionBetween("#software one", "#software twoone"), {
+    start: 10,
+    end: 13,
+    text: "two",
+  });
+});
+
+test("insertionBetween: 无变化、首次输入、带删除都不算纯插入", () => {
+  assert.equal(insertionBetween("#a", "#a"), null);
+  assert.equal(insertionBetween("", "#a"), null);
+  assert.equal(insertionBetween("#a one", "#a two"), null);
+});
+
+test("separatorFlagsAt: 贴着 chip 末尾打字，左侧要补空白", () => {
+  assert.deepEqual(separatorFlagsAt([CHIP], 9), { left: true, right: false });
+});
+
+test("separatorFlagsAt: 光标落在 chip 与分隔空白之间，左侧仍要补", () => {
+  assert.deepEqual(separatorFlagsAt([CHIP, seg("gap", " "), seg("text", "one")], 9), {
+    left: true,
+    right: false,
+  });
+});
+
+test("separatorFlagsAt: 光标落在已有词首，右侧要断开", () => {
+  assert.deepEqual(separatorFlagsAt([CHIP, seg("gap", " "), seg("text", "one")], 10), {
+    left: false,
+    right: true,
+  });
+});
+
+test("separatorFlagsAt: 词中间与开头不插手", () => {
+  assert.deepEqual(separatorFlagsAt([seg("text", "software")], 4), {
+    left: false,
+    right: false,
+  });
+  assert.deepEqual(separatorFlagsAt([seg("text", "one")], 0), {
+    left: false,
+    right: false,
+  });
+});
+
+test("separatorFlagsAt: 插在 chip 前面时右侧断开", () => {
+  assert.deepEqual(separatorFlagsAt([seg("text", "one"), CHIP], 3), {
+    left: false,
+    right: true,
+  });
+});
+
+test("chipSeparatorPositions: 只挑 chip 与紧邻文字的接缝", () => {
+  assert.deepEqual(chipSeparatorPositions([CHIP, seg("text", "one")]), [9]);
+  assert.deepEqual(
+    chipSeparatorPositions([CHIP, seg("gap", " "), seg("text", "one")]),
+    [],
+  );
+  // 化开的 chip 两截都是文本，接着写不算粘连
+  assert.deepEqual(
+    chipSeparatorPositions([seg("text", "soft"), seg("text", "ware")]),
+    [],
+  );
+});
+
+test("chipSeparatorPositions: 末尾是 chip 时也要留一个落点", () => {
+  assert.deepEqual(chipSeparatorPositions([CHIP]), [9]);
+  assert.deepEqual(chipSeparatorPositions([seg("text", "one"), CHIP]), [3, 12]);
+  assert.deepEqual(chipSeparatorPositions([CHIP, seg("gap", " ")]), []);
+});
+
+test("insertGapsAt: 落在文本中间时把该段切开", () => {
+  assert.deepEqual(insertGapsAt([seg("text", "twoone")], [3]), [
+    seg("text", "two"),
+    seg("gap", " "),
+    seg("text", "one"),
+  ]);
+});
+
+test("insertGapsAt: 落在片段边界时不切开邻居", () => {
+  assert.deepEqual(insertGapsAt([CHIP, seg("text", "one")], [9]), [
+    CHIP,
+    seg("gap", " "),
+    seg("text", "one"),
+  ]);
+});
+
+test("shiftIndex: 只有光标之前的插入才让光标后移", () => {
+  assert.equal(shiftIndex(10, [9]), 11);
+  assert.equal(shiftIndex(9, [9]), 9);
+  assert.equal(shiftIndex(3, [9]), 3);
+  assert.equal(shiftIndex(null, [9]), null);
+});
+
+test("场景：在 #software 末尾接着打 one", () => {
+  const segments = [CHIP, seg("text", "one")];
+  const insertion = insertionBetween("#software", "#softwareone");
+  assert.deepEqual(separatorFlagsAt(segments, insertion.start), {
+    left: true,
+    right: false,
+  });
+  assert.equal(
+    insertGapsAt(segments, [insertion.start]).map((s) => s.value).join(""),
+    "#software one",
+  );
+});
+
+test("场景：把 two 插到 #software 与 one 之间（光标在空白之后）", () => {
+  const segments = [CHIP, seg("gap", " "), seg("text", "twoone")];
+  const insertion = insertionBetween("#software one", "#software twoone");
+  assert.deepEqual(separatorFlagsAt(segments, insertion.start), {
+    left: false,
+    right: true,
+  });
+  assert.equal(
+    insertGapsAt(segments, [insertion.end]).map((s) => s.value).join(""),
+    "#software two one",
+  );
+});
+
+test("场景：把 two 插到 #software 之后（光标在空白之前）", () => {
+  const segments = [CHIP, seg("text", "two"), seg("gap", " "), seg("text", "one")];
+  const insertion = insertionBetween("#software one", "#softwaretwo one");
+  assert.deepEqual(separatorFlagsAt(segments, insertion.start), {
+    left: true,
+    right: false,
+  });
+  assert.equal(
+    insertGapsAt(segments, [insertion.start]).map((s) => s.value).join(""),
+    "#software two one",
+  );
 });

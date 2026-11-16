@@ -9,9 +9,17 @@ import { scoreTag } from "../utils/tag-match.js";
 import { clampText, debounce } from "../utils/input.js";
 import { gettext, interpolate } from "../utils/i18n.js";
 import {
+  analyzeTokens,
+  chipSeparatorPositions,
+  formatFieldTerm,
+  insertGapsAt,
+  insertionBetween,
   openPhraseAt,
   phraseBoundsAt,
   quotePhrase,
+  searchSyntax,
+  separatorFlagsAt,
+  shiftIndex,
   splitTokenText,
   tokenizeQuery,
 } from "../utils/search-query.js";
@@ -19,6 +27,7 @@ import {
 const CHIP_CLASS = "search-chip";
 const DRAFT_CLASS = "search-chip-draft";
 const GAP_CLASS = "search-chip-gap";
+const HISTORY_LIMIT = 50;
 
 /**
  * 搜索框状态机
@@ -33,17 +42,28 @@ const GAP_CLASS = "search-chip-gap";
  *
  * 事件 → 变换：
  *   打字                 同步片段；空格时把光标之前的文本定型
+ *   候选弹出             补全型（条件 / 值 / 标签）第一条自动高亮，回车即上屏
+ *   贴在 chip 边打字     先补一个分隔空白，否则会和 chip 的文本粘成一条条件
+ *   输入 /               词首为 / 时只出条件（字段）候选，不查标签/历史/书签
  *   粘贴                 清成纯文本后插入；整段普通词自动补引号成一个短语
  *   空格 / 回车 / 失焦   确认（commit）：文本 → chip + gap
  *   点击 chip            先确认旧 draft，再把该 chip 化开为唯一 draft
  *   点击 ×               删除 chip 及一侧分隔空格
- *   删除键命中 chip/gap  化开相关 chip（不删字符）；命中 text 则交给浏览器
+ *   删除键命中 chip/gap  有选区就直接删（撤销能拿回来）；光标贴着才化开让它可改
  *   连接处删除键 吃掉分隔空格，吞并前一个 chip，连成一个 draft
  *   Home / End          按绝对下标自己移动光标（浏览器默认会卡住）
+ *   Ctrl/Cmd+A          全选整条查询，胶囊同时补一层「被选中」样式
+ *   Ctrl/Cmd+Z (+Shift) 自维护的撤销 / 重做；Ctrl+Y 也认
  *   IME 组合期间        组件完全冻结（回车属于输入法，不是提交）
  *
  * 不变量：最多一个 draft；draft 不与相邻 text/gap 合并；gap 里不能放 caret；
- * 引号短语闭合之前，其中的空格不定型；任何会重建 DOM 的操作之前都要先 syncFromDom()。
+ * 引号短语闭合之前，其中的空格不定型；chip 两侧必须有空白；
+ * 任何会重建 DOM 的操作之前都要先 syncFromDom()。
+ *
+ * 分隔空白由两处收口，不按事件类型各写一套：
+ *   写（renderEditor）  模型进 DOM 前保证「chip 两侧有空白」，所有路径都经过
+ *   读（applyInsertionSeparators） 用「上次渲染的串 → DOM 现状」的差异判断这次
+ *   插在哪里、插了什么，再决定要不要拆开；输入法、拖放、撤销都走同一条
  */
 function pushSpace(segments, value) {
   if (!value) return;
@@ -97,6 +117,56 @@ function wordBoundsInText(text, caret) {
   return { start, end: caret };
 }
 
+// 补全要替换整个词：光标可能停在词中间（点了 chip 再补全），只替换光标左边会留下残字
+function wholeWordBoundsInText(text, caret) {
+  const { start } = wordBoundsInText(text, caret);
+  let end = caret;
+  while (end < text.length && !/\s/.test(text[end])) end += 1;
+  return { start, end };
+}
+
+// 「/」是条件选择器：只在词首生效，url:/foo 里的斜杠不算
+function isSlashCommand(word) {
+  return word.startsWith("/");
+}
+
+// 字段值的候选直接取自页面上已有的侧边栏数据，不为它新增接口
+const FILTER_VALUE_SELECTORS = {
+  domains: {
+    nodes: "#domain-tree-container li[data-domain-host]",
+    read: (node) =>
+      node.dataset.domainGroup === "true" ? null : node.dataset.domainHost,
+  },
+  authors: {
+    nodes: "[data-author-name]",
+    read: (node) => node.dataset.authorName,
+  },
+};
+
+function filterValuePool(source) {
+  const config = FILTER_VALUE_SELECTORS[source];
+  if (!config) return [];
+  const values = [];
+  for (const node of document.querySelectorAll(config.nodes)) {
+    const value = config.read(node)?.trim();
+    if (value && !values.includes(value)) values.push(value);
+  }
+  return values;
+}
+
+function matchesNeedle(value, needle) {
+  return !needle || value.toLowerCase().includes(needle);
+}
+
+// 词首是不是一个已知字段名（`title:`）。字段名区分大小写，与后端一致；
+// 不校验的话 `http:` 这种普通词也会被当成条件去查值候选
+function fieldNameAtWordStart(word) {
+  const match = /^([a-z]+):/.exec(word);
+  if (!match) return null;
+  const name = match[1];
+  return searchSyntax().fields.some((field) => field.name === name) ? name : null;
+}
+
 export class SearchAutocomplete extends TurboLitElement {
   static properties = {
     inputName: { type: String, attribute: "input-name" },
@@ -128,6 +198,8 @@ export class SearchAutocomplete extends TurboLitElement {
     this.isFocus = false;
     this.isOpen = false;
     this.suggestions = {
+      fields: [],
+      values: [],
       recentSearches: [],
       bookmarks: [],
       tags: [],
@@ -138,6 +210,9 @@ export class SearchAutocomplete extends TurboLitElement {
     this.segments = [];
     this.isComposing = false;
     this.suggestionsDismissed = false;
+    // 撤销栈存的是「已定型」的查询串：每次定型记一步，Ctrl+Z / Ctrl+Shift+Z 前后走
+    this.history = [];
+    this.historyIndex = -1;
     this.editor = null;
     this.hiddenInput = null;
     this.field = null;
@@ -153,6 +228,10 @@ export class SearchAutocomplete extends TurboLitElement {
     this.hiddenInput = this.querySelector("input[name='q']");
     this.menu = this.querySelector(".menu");
     this.searchHistory.pushCurrent();
+
+    // 移动端全选走系统菜单，没有按键可拦，只能听选区
+    this.boundSelectionChange = () => this.handleSelectionChange();
+    document.addEventListener("selectionchange", this.boundSelectionChange);
 
     // 地址栏里带来的查询一进来就是已确认的条件，直接全部定型
     this.setQuery(this.inputValue || "", { commit: true, caret: null });
@@ -172,6 +251,9 @@ export class SearchAutocomplete extends TurboLitElement {
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    if (this.boundSelectionChange) {
+      document.removeEventListener("selectionchange", this.boundSelectionChange);
+    }
     this.close();
   }
 
@@ -245,16 +327,22 @@ export class SearchAutocomplete extends TurboLitElement {
       if (node.nodeType === Node.TEXT_NODE) {
         segments.push({ type: "text", value: node.nodeValue });
       } else if (node.matches?.(`.${CHIP_CLASS}`)) {
+        // 全选后整块替换时，个别浏览器会留下空壳 span，别把它读成一条条件
+        if (!node.textContent) continue;
         segments.push({
           type: "chip",
           value: node.dataset.value || "",
           tokenType: node.dataset.tokenType,
         });
       } else if (node.matches?.(`.${GAP_CLASS}`)) {
-        segments.push({
-          type: "gap",
-          value: node.dataset.gap || node.textContent || "",
-        });
+        // gap 现在有宽度、光标可以落进去打字：一旦掺进非空白，就按普通文本读，
+        // 否则 dataset 里的旧值会把刚打的字吞掉
+        const value = node.textContent || "";
+        segments.push(
+          /^\s+$/.test(value)
+            ? { type: "gap", value }
+            : { type: "text", value },
+        );
       } else if (node.matches?.(`.${DRAFT_CLASS}`)) {
         segments.push({ type: "text", value: node.textContent || "", draft: true });
       } else if (node.tagName !== "BR") {
@@ -336,17 +424,24 @@ export class SearchAutocomplete extends TurboLitElement {
     selection.addRange(range);
   }
 
-  createChipNode(segment) {
+  createChipNode(segment, state = {}) {
     const { key, value } = splitTokenText({
       type: segment.tokenType,
       text: segment.value,
     });
     const chip = document.createElement("span");
     chip.className = `${CHIP_CLASS} is-${segment.tokenType || "term"}`;
+    if (state.invalid) chip.classList.add("is-invalid");
+    if (state.negated) chip.classList.add("is-negated");
+    if (state.dropped) chip.classList.add("is-inactive");
     chip.dataset.value = segment.value;
     chip.dataset.tokenType = segment.tokenType || "term";
     chip.setAttribute("contenteditable", "false");
-    chip.title = gettext("Click to edit this filter");
+    chip.title = state.invalid
+      ? gettext("Unknown keyword, this condition is ignored")
+      : state.dropped
+        ? gettext("This symbol has no effect here")
+        : gettext("Click to edit this filter");
 
     const label = document.createElement("span");
     label.className = "search-chip-label";
@@ -380,12 +475,59 @@ export class SearchAutocomplete extends TurboLitElement {
     return chip;
   }
 
+  // chip 与 token 一一对应（顺序相同），把语法状态按序挂到每个 chip 上
+  chipStates() {
+    const text = this.segments.map((segment) => segment.value).join("");
+    const tokens = tokenizeQuery(text);
+    const analysis = analyzeTokens(tokens);
+    const states = [];
+    let cursor = 0;
+    for (const segment of this.segments) {
+      if (segment.type !== "chip") continue;
+      while (cursor < tokens.length && tokens[cursor].text !== segment.value) {
+        cursor += 1;
+      }
+      states.push({
+        invalid: analysis.invalid.has(cursor),
+        negated: analysis.negated.has(cursor),
+        dropped: analysis.dropped.has(cursor),
+      });
+      cursor += 1;
+    }
+    return states;
+  }
+
   renderEditor(start, end) {
+    // 模型写进 DOM 前的唯一收口：chip 两侧必须有空白。粘贴、补全、地址栏带入
+    // 这些不经过输入事件的路径全靠这里兜住，光标跟着插入的位置一起后移
+    const length = this.segments.reduce(
+      (total, segment) => total + segment.value.length,
+      0,
+    );
+    const positions = chipSeparatorPositions(this.segments);
+    const trailingGap = positions.includes(length);
+    if (positions.length) {
+      this.segments = mergeSegments(insertGapsAt(this.segments, positions));
+    }
+
+    // 末尾新补的那个空白要让光标越过去：它本来就是给光标留的落点，
+    // 留在前面等于仍旧贴在胶囊边框上
+    const shift = (index) => {
+      const shifted = shiftIndex(index, positions);
+      if (shifted === null || !trailingGap) return shifted;
+      return index >= length ? shifted + 1 : shifted;
+    };
+    const from = shift(start);
+    const to = shift(end ?? start);
+
     const nodes = [];
+    const states = this.chipStates();
+    let chipIndex = 0;
     for (const segment of this.segments) {
       if (!segment.value) continue;
       if (segment.type === "chip") {
-        nodes.push(this.createChipNode(segment));
+        nodes.push(this.createChipNode(segment, states[chipIndex]));
+        chipIndex += 1;
       } else if (segment.type === "gap") {
         const gap = document.createElement("span");
         gap.className = GAP_CLASS;
@@ -405,9 +547,61 @@ export class SearchAutocomplete extends TurboLitElement {
     // 编辑器内容由这里命令式维护：Lit 模板里它没有子节点绑定，重渲染不会动它
     this.editor.replaceChildren(...nodes);
     this.syncQuery();
-    if (start !== null && start !== undefined) {
-      this.setCaret(start, end ?? start);
+    this.recordHistory();
+    if (from !== null && from !== undefined) {
+      this.setCaret(from, to ?? from);
     }
+  }
+
+  // --- 撤销 ---
+
+  // 只在结构稳定（没有正在编辑的 draft）时记一步：连续打字不压栈，定型一次算一步，
+  // 于是 Ctrl+Z 的效果就是「退回上一个条件」
+  recordHistory() {
+    if (this.segments.some((segment) => segment.draft)) return;
+    if (this.history[this.historyIndex] === this.text) return;
+
+    // 撤销之后又有了新动作：后面的重做分支作废
+    this.history = this.history.slice(0, this.historyIndex + 1);
+    this.history.push(this.text);
+    if (this.history.length > HISTORY_LIMIT) this.history.shift();
+    this.historyIndex = this.history.length - 1;
+  }
+
+  // 自己维护撤销/重做栈：每次定型都重建了 DOM，浏览器原生撤销栈已经断掉了
+  undo() {
+    if (this.historyIndex < 0) return false;
+
+    // 正在打、还没定型的内容不在栈里：先退回当前这一步，指针不动
+    if (this.history[this.historyIndex] !== this.text) {
+      this.restoreHistory(this.history[this.historyIndex]);
+      return true;
+    }
+
+    if (this.historyIndex === 0) return false;
+    this.historyIndex -= 1;
+    this.restoreHistory(this.history[this.historyIndex]);
+    return true;
+  }
+
+  redo() {
+    if (this.historyIndex < 0) return false;
+    // 当前文本和栈里这一步不一致，说明用户已经往前走过了，没有可重做的
+    if (this.history[this.historyIndex] !== this.text) return false;
+    if (this.historyIndex >= this.history.length - 1) return false;
+
+    this.historyIndex += 1;
+    this.restoreHistory(this.history[this.historyIndex]);
+    return true;
+  }
+
+  restoreHistory(text) {
+    this.setQuery(text, { commit: true });
+    this.hiddenInput.value = text;
+    this.editor.focus();
+    this.setCaret(text.length);
+    this.editor.scrollLeft = this.editor.scrollWidth;
+    this.afterEdit();
   }
 
   // --- 片段变换（都不改动查询字符串本身，除非明确删除） ---
@@ -583,6 +777,31 @@ export class SearchAutocomplete extends TurboLitElement {
     );
   }
 
+  // 选区是否覆盖了整条查询。全选时要用它给胶囊补一层「被选中」的样式：
+  // 胶囊是 contenteditable=false 的整块，原生高亮只画在文字上，看起来像没选上
+  selectionCoversAll() {
+    if (!this.queryLength()) return false;
+    const selection = document.getSelection();
+    if (!selection?.rangeCount) return false;
+    const range = selection.getRangeAt(0);
+    if (range.collapsed) return false;
+
+    const start = this.absoluteIndex(range.startContainer, range.startOffset);
+    const end = this.absoluteIndex(range.endContainer, range.endOffset);
+    return start === 0 && end === this.queryLength();
+  }
+
+  syncSelectionState() {
+    if (!this.editor) return;
+    this.editor.classList.toggle("is-all-selected", this.selectionCoversAll());
+  }
+
+  // 移动端的全选走系统菜单，没有 keydown 可拦，只能跟着选区变化同步样式
+  handleSelectionChange() {
+    if (this.isComposing) return;
+    this.syncSelectionState();
+  }
+
   // 「chip + gap + draft」连接处按删除键：吃掉分隔空格，把前一个 chip 一起化开，
   // 两段连成一个 draft（一个编辑区能装任意多个词，不必放宽 draft 数量）。
   // gap 不可见，用户点「第二个词最前面」时 caret 常落在 gap 左侧的 chip 后缘，
@@ -690,6 +909,10 @@ export class SearchAutocomplete extends TurboLitElement {
 
   handleCompositionStart() {
     this.isComposing = true;
+    // 组合中的拼音还没进查询串，syncQuery 不会跑，data-empty 会一直停在 true，
+    // placeholder 就一直挂在下面和字母叠着。先按「有内容」处理，
+    // 等 compositionend 同步完再按实际长度恢复
+    if (this.editor) this.editor.dataset.empty = "false";
   }
 
   handleCompositionEnd() {
@@ -710,6 +933,26 @@ export class SearchAutocomplete extends TurboLitElement {
     }
   }
 
+  // 这次输入插在会粘连的位置时补上分隔空白，返回修正后的光标；没改动返回 null。
+  // 位置靠「上次渲染的串 → DOM 现状」的差异推断，输入法与拖放走的是同一条判定
+  applyInsertionSeparators(caret) {
+    const insertion = insertionBetween(
+      this.text,
+      this.segments.map((segment) => segment.value).join(""),
+    );
+    // 用户打的本来就是空白：空白本身就把两侧分开了，不该再补一个
+    if (!insertion || /^\s/.test(insertion.text)) return null;
+
+    const flags = separatorFlagsAt(this.segments, insertion.start);
+    const positions = [];
+    if (flags.left) positions.push(insertion.start);
+    if (flags.right) positions.push(insertion.end);
+    if (!positions.length) return null;
+
+    this.segments = mergeSegments(insertGapsAt(this.segments, positions));
+    return shiftIndex(caret, positions);
+  }
+
   handleInput(event) {
     // 组合期间组件完全冻结：连读 DOM 都会让拼音混进片段，重建更会掐断输入法
     if (event.isComposing || this.isComposing) return;
@@ -720,6 +963,19 @@ export class SearchAutocomplete extends TurboLitElement {
     const pasted = ["insertFromPaste", "insertFromDrop"].includes(event.inputType);
     const shouldCommit =
       (typeof inserted === "string" && /\s/.test(inserted)) || pasted;
+
+    // 贴着 chip 或落在词首打下的内容：先补分隔空白再继续，否则会和相邻条件
+    // 粘成一条（#software + one → #softwareone）
+    const separatedCaret = this.applyInsertionSeparators(caret);
+    if (separatedCaret !== null) {
+      if (shouldCommit) {
+        this.commitDrafts();
+        this.commitBefore(separatedCaret);
+      }
+      this.renderEditor(separatedCaret);
+      this.afterEdit();
+      return;
+    }
 
     // 普通打字不重建 DOM，光标交给浏览器；只有定型才需要换渲染形态。
     // 粘贴则总要重建一次，把带进来的 HTML 标签清成纯文本节点。
@@ -776,6 +1032,21 @@ export class SearchAutocomplete extends TurboLitElement {
     if (event.isComposing || event.keyCode === 229 || this.isComposing) return;
 
     if (this.handleMenuKey(event)) return;
+
+    // Ctrl/Cmd+Z 撤销、加 Shift 重做；Windows 习惯的 Ctrl+Y 也认
+    // 原生栈已经被重建 DOM 打断，这里全由自维护的栈接管
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+      event.preventDefault();
+      if (event.shiftKey) this.redo();
+      else this.undo();
+      return;
+    }
+    if (event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "y") {
+      event.preventDefault();
+      this.redo();
+      return;
+    }
+
     if (this.handleCaretKey(event)) return;
     if (event.key === "Backspace" || event.key === "Delete") {
       this.handleDeleteKey(event);
@@ -822,6 +1093,8 @@ export class SearchAutocomplete extends TurboLitElement {
       event.preventDefault();
       this.syncFromDom();
       this.setCaret(0, this.queryLength());
+      // selectionchange 是异步的，这里先同步一次样式，全选立刻看得出反馈
+      this.syncSelectionState();
       return true;
     }
     if (event.key !== "Home" && event.key !== "End") return false;
@@ -876,6 +1149,14 @@ export class SearchAutocomplete extends TurboLitElement {
     const target = this.chipRangeForDelete(range, backward);
     if (target) {
       event.preventDefault();
+      // 有选区说明用户明确指着这几个条件要删：直接删掉（撤销栈里能拿回来）。
+      // 光标只是贴着 chip 时才是「我要改这条」，化开比删掉安全
+      if (!collapsed) {
+        this.deleteChip(target.from, target.to);
+        this.renderEditor(Math.min(target.from, this.queryLength()));
+        this.afterEdit();
+        return;
+      }
       // 同一时间只保留一个编辑态：先确认上一段，再化开这一段
       this.commitDrafts();
       this.unmakeChips(target.from, target.to);
@@ -897,6 +1178,16 @@ export class SearchAutocomplete extends TurboLitElement {
     this.isFocus = true;
     // 上一次失焦把候选列表按下去过，重新聚焦后按方向键还得能拉出来
     this.suggestionsDismissed = false;
+  }
+
+  // 程序化聚焦（快捷键）默认把光标放在 offset 0，接着打字会把新词并进第一个
+  // 条件里，所以快捷键走这里：聚焦并把光标落到末尾
+  focusEnd() {
+    if (!this.editor) return;
+    this.editor.focus();
+    this.syncFromDom();
+    this.setCaret(this.queryLength());
+    this.editor.scrollLeft = this.editor.scrollWidth;
   }
 
   handleBlur(event) {
@@ -999,13 +1290,97 @@ export class SearchAutocomplete extends TurboLitElement {
     return this.text.substring(bounds.start, bounds.end);
   }
 
+  // 光标所在词的完整区间（左右都算满），补全时整词替换
+  getWordRangeAtCaret() {
+    const { segments, start } = this.readEditor();
+    const caret = start ?? this.queryLength();
+    let cursor = 0;
+    for (const segment of segments) {
+      const startIndex = cursor;
+      const endIndex = cursor + segment.value.length;
+      cursor = endIndex;
+      if (segment.type !== "text" || caret < startIndex || caret > endIndex) {
+        continue;
+      }
+      const bounds = wholeWordBoundsInText(segment.value, caret - startIndex);
+      return { start: startIndex + bounds.start, end: startIndex + bounds.end };
+    }
+    return { start: caret, end: caret };
+  }
+
+  fieldSuggestions(needle, nextIndex) {
+    const query = needle.toLowerCase();
+    return searchSyntax()
+      .fields.filter(
+        (field) =>
+          !query ||
+          field.name.startsWith(query) ||
+          field.label.toLowerCase().includes(query),
+      )
+      .map((field) => ({
+        type: "field",
+        index: nextIndex(),
+        name: field.name,
+        label: `${field.name}:`,
+        description: field.label,
+      }));
+  }
+
+  // 只有声明了 value_source 的字段才有值候选：域名与作者名是最长的两个值
+  valueSuggestions(word, nextIndex) {
+    const match = /^([a-z]+):(.*)$/.exec(word);
+    if (!match) return [];
+    const [, fieldName, needle] = match;
+    const field = searchSyntax().fields.find((item) => item.name === fieldName);
+    if (!field?.value_source) return [];
+    return filterValuePool(field.value_source)
+      .filter((value) => matchesNeedle(value, needle.toLowerCase()))
+      .slice(0, 6)
+      .map((value) => ({
+        type: "value",
+        index: nextIndex(),
+        field: field.name,
+        value,
+        label: value,
+      }));
+  }
+
   async loadSuggestions() {
     let suggestionIndex = 0;
     const nextIndex = () => suggestionIndex++;
 
+    const currentWord = this.getCurrentWord();
+
+    // 「/」的本意就是「我要挑一个条件」：此时混进标签与历史反而是噪音，
+    // 也就不必等标签缓存和书签接口
+    if (isSlashCommand(currentWord)) {
+      this.updateSuggestions(
+        [],
+        [],
+        [],
+        this.fieldSuggestions(currentWord.slice(1), nextIndex),
+        [],
+      );
+      this.toggleSuggestions();
+      return;
+    }
+
+    // 光标停在 `字段:` 后面时正在写这个条件的值，候选只该是值本身；
+    // 把它当普通查询去查书签，出来的是一堆不相干的结果
+    if (fieldNameAtWordStart(currentWord)) {
+      this.updateSuggestions(
+        [],
+        [],
+        [],
+        [],
+        this.valueSuggestions(currentWord, nextIndex),
+      );
+      this.toggleSuggestions();
+      return;
+    }
+
     const tags = await cache.getTags();
     let tagSuggestions = [];
-    const currentWord = this.getCurrentWord();
     if (currentWord && currentWord.length > 1 && currentWord[0] === "#") {
       const searchTag = currentWord.substring(1);
       const search = searchTag.toLowerCase();
@@ -1058,23 +1433,77 @@ export class SearchAutocomplete extends TurboLitElement {
       });
     }
 
-    this.updateSuggestions(recentSearches, bookmarks, tagSuggestions);
+    this.updateSuggestions(recentSearches, bookmarks, tagSuggestions, [], []);
 
+    this.toggleSuggestions();
+  }
+
+  toggleSuggestions() {
     if (this.suggestionsDismissed) return;
     if (this.hasSuggestions()) this.open();
     else this.close();
   }
 
-  updateSuggestions(recentSearches, bookmarks, tagSuggestions) {
+  updateSuggestions(
+    recentSearches,
+    bookmarks,
+    tagSuggestions,
+    fieldSuggestions,
+    valueSuggestions,
+  ) {
+    const fields = fieldSuggestions || [];
+    const values = valueSuggestions || [];
+    const tags = tagSuggestions || [];
     this.suggestions = {
+      fields,
+      values,
       recentSearches: recentSearches || [],
       bookmarks: bookmarks || [],
-      tags: tagSuggestions || [],
-      total: [...(tagSuggestions || []), ...(recentSearches || []), ...(bookmarks || [])],
+      tags,
+      // 条件优先：`/` 之后这几项本来就是空的，值补全则直接顶在第一条等着回车
+      total: [
+        ...fields,
+        ...values,
+        ...tags,
+        ...(recentSearches || []),
+        ...(bookmarks || []),
+      ],
     };
+
+    // 补全型候选（条件 / 字段值 / 标签）第一条直接高亮，回车即上屏。
+    // 历史与书签不抢回车：历史是整条替换当前输入，书签会打开新标签页——
+    // 让它们吃掉回车就毁掉了「打完词按回车就搜」这条最常走的路，所以只由
+    // 方向键显式选中。补全型候选都排在 total 前面，所以只需看前三条组是否为空
+    this.selectedIndex = fields.length || values.length || tags.length ? 0 : undefined;
   }
 
   completeSuggestion(suggestion) {
+    if (suggestion.type === "field") {
+      // 只补到冒号，值留给用户接着打（或由值候选接上）
+      const bounds = this.getWordRangeAtCaret();
+      this.syncFromDom();
+      this.commitDrafts();
+      const inserted = `${suggestion.name}:`;
+      this.replaceRange(bounds.start, bounds.end, inserted);
+      const caret = bounds.start + inserted.length;
+      this.renderEditor(caret);
+      // 不定型：`domain:` 单独成为一个 chip 没有意义，等值打完再连成一条
+      this.afterEdit();
+      return;
+    }
+    if (suggestion.type === "value") {
+      const bounds = this.getWordRangeAtCaret();
+      this.syncFromDom();
+      this.commitDrafts();
+      const inserted = `${formatFieldTerm(suggestion.field, suggestion.value)} `;
+      this.replaceRange(bounds.start, bounds.end, inserted);
+      const caret = bounds.start + inserted.length;
+      this.commitRange(0, caret);
+      this.renderEditor(caret);
+      this.close();
+      this.afterEdit();
+      return;
+    }
     if (suggestion.type === "search") {
       this.setQuery(suggestion.value, {
         commit: true,
@@ -1114,11 +1543,18 @@ export class SearchAutocomplete extends TurboLitElement {
     this.selectedIndex = newIndex;
   }
 
+  valueGroupTitle() {
+    const fieldName = this.suggestions.values[0]?.field;
+    if (!fieldName) return "";
+    const field = searchSyntax().fields.find((item) => item.name === fieldName);
+    return field ? field.label : "";
+  }
+
   renderSuggestions(suggestions, title) {
     if (suggestions.length === 0) return "";
 
     return html`
-      <li class="menu-item group-item">${title}</li>
+      ${title ? html`<li class="menu-item group-item">${title}</li>` : ""}
       ${suggestions.map(
         (suggestion) => html`
           <li
@@ -1127,6 +1563,9 @@ export class SearchAutocomplete extends TurboLitElement {
               : ""}"
           >
             <a
+              class="search-suggestion is-${suggestion.type}${suggestion.description
+                ? " has-hint"
+                : ""}"
               href="#"
               @pointerdown=${(event) => {
                 event.preventDefault();
@@ -1136,7 +1575,12 @@ export class SearchAutocomplete extends TurboLitElement {
               }}
               @click=${(event) => event.preventDefault()}
             >
-              ${suggestion.label}
+              <span class="search-suggestion-label">${suggestion.label}</span>
+              ${suggestion.description
+                ? html`<span class="search-suggestion-hint"
+                    >${suggestion.description}</span
+                  >`
+                : ""}
             </a>
           </li>
         `,
@@ -1174,12 +1618,23 @@ export class SearchAutocomplete extends TurboLitElement {
         </div>
         <input type="hidden" name="${this.inputName}" value="" />
         <ul class="menu ${this.isOpen ? "open" : ""}">
-          ${this.renderSuggestions(this.suggestions.tags, "Tags")}
+          ${this.renderSuggestions(
+            this.suggestions.fields,
+            gettext("Conditions"),
+          )}
+          ${this.renderSuggestions(
+            this.suggestions.values,
+            this.valueGroupTitle(),
+          )}
+          ${this.renderSuggestions(this.suggestions.tags, gettext("Tags"))}
           ${this.renderSuggestions(
             this.suggestions.recentSearches,
-            "Recent Searches",
+            gettext("Recent searches"),
           )}
-          ${this.renderSuggestions(this.suggestions.bookmarks, "Bookmarks")}
+          ${this.renderSuggestions(
+            this.suggestions.bookmarks,
+            gettext("Bookmarks"),
+          )}
         </ul>
       </div>
     `;

@@ -117,7 +117,11 @@ document.addEventListener("keydown", (event) => {
       ".search-token-editor, input[type='search']",
     );
     if (searchInput) {
-      searchInput.focus();
+      // 有 chip 编辑器时把光标放到末尾：裸 focus() 会落在最前面，
+      // 接着打字就把新词并进第一个条件了
+      const search = searchInput.closest("ld-search-autocomplete");
+      if (typeof search?.focusEnd === "function") search.focusEnd();
+      else searchInput.focus();
       event.preventDefault();
     }
     return;

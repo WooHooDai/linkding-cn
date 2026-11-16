@@ -2419,8 +2419,8 @@ msgid "Failed, please try again."
 msgstr "失败，请重试。"
 
 #: bookmarks/templates/bookmarks/search.html:7
-msgid "Search for words or #tags"
-msgstr "搜索关键词或 #标签"
+msgid "Search words, #tags, or type / for conditions"
+msgstr "搜索词、#标签，或输入 / 选择条件"
 
 #: bookmarks/templates/bookmarks/search.html:21
 msgid "Search preferences"
@@ -4514,3 +4514,15 @@ msgstr "错误"
 
 msgid "This version replaces the search engine with a new implementation that supports logical operators (and, or, not). If you run into any issues with the new search, you can switch back to the old one by enabling legacy search in the settings."
 msgstr "此版本用新实现替换了搜索引擎，支持逻辑运算符（and、or、not）。如果新搜索遇到问题，可以在设置中启用旧版搜索切回原来的实现。"
+
+#: bookmarks/services/search_syntax.py
+msgid "Highlight text"
+msgstr "高亮文本"
+
+#: bookmarks/services/search_syntax.py
+msgid "Annotation"
+msgstr "批注"
+
+#: bookmarks/services/search_syntax.py
+msgid "Without tags"
+msgstr "无标签"

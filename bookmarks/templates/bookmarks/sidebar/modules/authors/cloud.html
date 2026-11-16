@@ -7,7 +7,7 @@
       <ul class="bundle-menu">
         {% for item in author_cloud.authors %}
           <li class="bundle-menu-item{% if item.is_selected %} selected{% endif %}">
-            <a href="{{ item.query_string }}" class="author-item" data-is-author-item title="{% translate 'Author' %}">
+            <a href="{{ item.query_string }}" class="author-item" data-is-author-item data-author-name="{{ item.name }}" title="{% translate 'Author' %}">
               {% if item.is_selected %}<span class="author-selection-prefix" aria-hidden="true">-</span>{% endif %}
               <span class="bundle-content">{{ item.name }}</span>
               <span class="count">{{ item.count }}</span>
@@ -24,9 +24,9 @@
           {% endif %}
           {% for item in group.items %}
             {% if forloop.counter == 1 and not group.is_cjk %}
-              <a href="{{ item.query_string }}" class="mr-2{% if item.is_selected %} selected{% endif %}" data-is-author-item title="{% translate 'Author' %}">{% if item.is_selected %}<span class="author-selection-prefix" aria-hidden="true">-</span>{% endif %}<span class="highlight-char">{{ item.name|first_char }}</span><span>{{ item.name|remaining_chars:1 }}</span><span class="count">{{ item.count }}</span></a>
+              <a href="{{ item.query_string }}" class="mr-2{% if item.is_selected %} selected{% endif %}" data-is-author-item data-author-name="{{ item.name }}" title="{% translate 'Author' %}">{% if item.is_selected %}<span class="author-selection-prefix" aria-hidden="true">-</span>{% endif %}<span class="highlight-char">{{ item.name|first_char }}</span><span>{{ item.name|remaining_chars:1 }}</span><span class="count">{{ item.count }}</span></a>
             {% else %}
-              <a href="{{ item.query_string }}" class="mr-2{% if item.is_selected %} selected{% endif %}" data-is-author-item title="{% translate 'Author' %}">{% if item.is_selected %}<span class="author-selection-prefix" aria-hidden="true">-</span>{% endif %}{{ item.name }}<span class="count">{{ item.count }}</span></a>
+              <a href="{{ item.query_string }}" class="mr-2{% if item.is_selected %} selected{% endif %}" data-is-author-item data-author-name="{{ item.name }}" title="{% translate 'Author' %}">{% if item.is_selected %}<span class="author-selection-prefix" aria-hidden="true">-</span>{% endif %}{{ item.name }}<span class="count">{{ item.count }}</span></a>
             {% endif %}
           {% endfor %}
         </p>
@@ -35,7 +35,7 @@
       {# 禁用分组：标签云式平铺，不换行 #}
       <p class="group">
         {% for item in author_cloud.authors %}
-          <a href="{{ item.query_string }}" class="mr-2{% if item.is_selected %} selected{% endif %}" data-is-author-item title="{% translate 'Author' %}">{% if item.is_selected %}<span class="author-selection-prefix" aria-hidden="true">-</span>{% endif %}{{ item.name }}<span class="count">{{ item.count }}</span></a>
+          <a href="{{ item.query_string }}" class="mr-2{% if item.is_selected %} selected{% endif %}" data-is-author-item data-author-name="{{ item.name }}" title="{% translate 'Author' %}">{% if item.is_selected %}<span class="author-selection-prefix" aria-hidden="true">-</span>{% endif %}{{ item.name }}<span class="count">{{ item.count }}</span></a>
         {% endfor %}
       </p>
     {% endif %}

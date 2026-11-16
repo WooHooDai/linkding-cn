@@ -1,5 +1,6 @@
 from bookmarks import utils
 from bookmarks.models import Bookmark, Toast
+from bookmarks.services.search_syntax import search_syntax_payload
 
 
 def toasts(request):
@@ -19,6 +20,10 @@ def toasts(request):
 
 def app_version(request):
     return {"app_version": utils.app_version}
+
+
+def search_syntax(request):
+    return {"search_syntax": search_syntax_payload()}
 
 
 def user_has_shared_bookmarks(request):
