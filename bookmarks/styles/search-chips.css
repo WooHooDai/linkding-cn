@@ -58,26 +58,27 @@
   }
 }
 
-/* 查询字符串里的分隔空格仍留在 DOM 中（否则相邻条件会被后端读成一个词），
-   但完全不占可见宽度；词片段之间的间隔由下面两处 margin 决定。 */
+/* 查询字符串里的分隔空格仍留在 DOM 中（否则相邻条件会被后端读成一个词）。
+   它就是一个普通空格：盒子类型和行高都不改——一旦做成 inline-block 或定宽，
+   行末的光标就会按那个盒子来定位/取高，垂直位置跟着歪。
+   想更松一点，在皮肤里给 --search-chip-space 加值（额外字距） */
 .search-chip-gap {
-  display: none;
-}
-
-.search-chip-draft {
-  margin-right: var(--unit-1);
+  letter-spacing: var(--search-chip-space, 0);
 }
 
 .search-chip {
   display: inline-flex;
+  /* 按基线对齐：middle 会让 17.6px 的胶囊以「基线 + 半个 x-height」为中心，
+     底部掉到基线下方把行盒顶高（行盒又从顶部排起），光标整体就偏高 */
   align-items: center;
-  vertical-align: middle;
   max-width: 60%;
   min-width: 0;
-  margin: 0 var(--unit-1) 0 0;
-  padding: 0.1em 0.15em;
-  font-size: 0.6rem;
-  line-height: 1.15;
+  /* 间距全部交给 gap，这里不再留右外边距：胶囊后面无论是光标还是文字，
+     距离都该由同一个东西决定 */
+  margin: 0;
+  padding: 0.15em 0.3em;
+  font-size: 0.65rem;
+  line-height: 1.2;
   color: var(--chip-term);
   background: var(--body-color-contrast);
   border: var(--border-width) solid var(--border-color);
@@ -105,17 +106,53 @@
   opacity: 0.7;
 }
 
+/* 普通搜索词就是「打进去的字」本身，不该套实心容器：一排灰底灰框里，最没有语义的
+   那类反而最抢眼，也难怪看着不舒服。只留一圈主题色的淡描边，悬停时补浅底提示可点 */
+.search-chip.is-term,
+.search-chip.is-phrase {
+  color: var(--chip-term);
+  background: transparent;
+  border-color: color-mix(in srgb, var(--primary-color) 22%, transparent);
+}
+
+.search-chip.is-term:hover,
+.search-chip.is-phrase:hover {
+  background: color-mix(in srgb, var(--primary-color) 7%, transparent);
+}
+
 .search-chip.is-tag {
   color: var(--chip-tag);
   border-color: color-mix(in srgb, var(--chip-tag) 32%, transparent);
   background: color-mix(in srgb, var(--chip-tag) 10%, transparent);
 }
 
-.search-chip.is-field,
+/* 这两类的读法不同，不能长一样：
+   关键词是一个布尔开关（未读 / 无标签），整块用强调色，读作「开」；
+   条件是一条「键:值」，键让位给值——竖条与底色取皮肤主色，一眼看出是「一条筛选」 */
 .search-chip.is-keyword {
   color: var(--chip-keyword);
   border-color: color-mix(in srgb, var(--chip-keyword) 32%, transparent);
   background: color-mix(in srgb, var(--chip-keyword) 9%, transparent);
+}
+
+.search-chip.is-field {
+  /* 竖条跟皮肤走：--primary-color 是填充色，键的文字用 --primary-text-color
+     （各皮肤为对比度单独调过）。要单独指定，覆盖这两个变量即可 */
+  --chip-field-mark: var(--search-chip-field-color, var(--primary-color));
+  --chip-field-text: var(--search-chip-field-text-color, var(--primary-text-color));
+
+  color: var(--chip-term);
+  border-color: color-mix(in srgb, var(--chip-field-mark) 22%, transparent);
+  background: color-mix(in srgb, var(--chip-field-mark) 7%, transparent);
+  /* 竖条用 border-left 而不是 inset 阴影：4px 圆角下 inset 会沿弧线弯成一小片月牙 */
+  border-left: 2.5px solid var(--chip-field-mark);
+  padding-left: calc(0.3em + 1.5px);
+
+  & .search-chip-key {
+    color: var(--chip-field-text);
+    font-family: var(--mono-font-family);
+    opacity: 1;
+  }
 }
 
 /* 逻辑符号本身不携带查询内容，弱化成虚线框 */
@@ -126,6 +163,46 @@
   border-style: dashed;
   color: var(--secondary-text-color);
   font-family: var(--mono-font-family);
+}
+
+/* 未知关键词：后端对它是空条件（结果反而更多），不标出来用户发现不了 */
+.search-chip.is-invalid {
+  color: var(--error-color);
+  border-color: color-mix(in srgb, var(--error-color) 45%, transparent);
+  background: color-mix(in srgb, var(--error-color) 8%, transparent);
+  text-decoration: underline wavy
+    color-mix(in srgb, var(--error-color) 55%, transparent);
+  text-underline-offset: 2px;
+}
+
+/* 被 not 修饰：语义正好相反，不能和普通条件长得一样。
+   装饰全部退掉（竖条、底色、描边），只留弱色 + 删除线 */
+.search-chip.is-negated {
+  color: var(--secondary-text-color);
+  background: transparent;
+  border-color: transparent;
+  border-left-width: var(--border-width);
+  box-shadow: none;
+
+  & .search-chip-label {
+    text-decoration: line-through;
+  }
+}
+
+/* 结构不成立而被 discard 的 and/or/括号（比如结尾悬空的 and） */
+.search-chip.is-inactive {
+  opacity: 0.45;
+}
+
+/* 全选时给胶囊补一层「被选中」的样式：胶囊是 contenteditable=false 的整块，
+   原生高亮只画在里面的文字上，整块看起来像没被选中 */
+.search-token-editor.is-all-selected .search-chip {
+  background: color-mix(in srgb, var(--primary-color) 22%, transparent);
+  border-color: var(--primary-color);
+
+  & .search-chip-remove {
+    opacity: 0.4;
+  }
 }
 
 .search-chip-remove {
@@ -149,4 +226,30 @@
     background: color-mix(in srgb, var(--text-color) 10%, transparent);
     color: var(--text-color);
   }
+}
+
+/* 候选菜单：条件名照语法原样写成等宽，右侧一格说明它筛什么。
+   说明右对齐，条件名与值候选就共用同一条视觉基线 */
+.menu-item > a.search-suggestion.has-hint {
+  display: flex;
+  align-items: baseline;
+  gap: var(--unit-2);
+}
+
+.menu-item > a.search-suggestion.is-field .search-suggestion-label {
+  font-family: var(--mono-font-family);
+}
+
+.search-suggestion-hint {
+  margin-left: auto;
+  color: var(--tertiary-text-color);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+.menu-item > a.search-suggestion.has-hint .search-suggestion-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
