@@ -126,7 +126,7 @@ data/site_adapters/
   "_adapters": [
     {
       "name": "official-standard",
-      "update_interval": 86400,
+      "update_interval": 3600,
       "id": "woohoodai",
       "source": "https://example.com/standard/adapters.jsonc",
       "enabled": true
@@ -748,7 +748,7 @@ Docker 环境在容器内执行同样的命令（`docker exec <container> python
 
 更新机制：
 
-1. `update_interval`：默认 86400 秒，时间闸门。
+1. `update_interval`：时间闸门，字段默认 86400 秒；内置的官方标准订阅源为 3600 秒（1 小时）。调度侧每 10 分钟检查一次，检查粒度需小于该值。
 2. `_meta.updateUrl`：可选的完整下载地址，用于发布方迁移订阅文件位置。
 3. `_meta.checkUpdateUrl`：轻量版本接口，返回 `{"id": "...", "version": N}`；版本未变时跳过正文下载。
 4. ETag / Last-Modified：条件请求，服务端返回 304 时跳过下载。

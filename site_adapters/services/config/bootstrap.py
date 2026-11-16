@@ -54,7 +54,7 @@ def _default_official_subscription_entry() -> dict:
         'id': 'woohoodai',
         'name': 'official-standard',
         'source': 'https://raw.githubusercontent.com/WooHooDai/linkding-cn-adapters/refs/heads/main/src/standard/adapters.jsonc',
-        'update_interval': 86400,
+        'update_interval': 3600,
         'enabled': True,
     }
 

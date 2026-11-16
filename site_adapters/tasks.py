@@ -17,9 +17,12 @@ from bookmarks.services.tasks import (
 logger = logging.getLogger(__name__)
 
 
-@huey.periodic_task(crontab(minute="0"), priority=PRIORITY_SUBSCRIPTION)
+@huey.periodic_task(crontab(minute="*/10"), priority=PRIORITY_SUBSCRIPTION)
 def _scheduled_subscription_refresh():
-    """每小时检查并更新到达 interval 的远程订阅源。
+    """每 10 分钟检查并更新到达 interval 的远程订阅源。
+
+    检查粒度必须明显小于最小的 update_interval（1 小时），否则整点节拍
+    加上拉取耗时会让「1 小时」实际退化成两小时。
 
     以 config.jsonc 中的 update_interval 为准：
       - update_interval = 0 → 跳过（禁用自动更新）

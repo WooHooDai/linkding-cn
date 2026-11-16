@@ -397,7 +397,7 @@ class InitialConfigSeedingTestCase(TestCase):
             item for item in self._entries(data) if self._has_official([item])
         )
         self.assertTrue(official["source"].startswith("https://"))
-        self.assertEqual(official["update_interval"], 86400)
+        self.assertEqual(official["update_interval"], 3600)
         self.assertTrue(official["enabled"])
 
     def test_existing_config_is_not_modified(self):
