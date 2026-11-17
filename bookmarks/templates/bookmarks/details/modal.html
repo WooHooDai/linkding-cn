@@ -38,13 +38,13 @@
 
     <div class="modal-body scrollbar">
       <div class="detail-fields">
-        {# 第一行：原始网址（可编辑） #}
+{# 网址 #}
         {% if details.is_editable %}
           <div class="detail-url-wrapper">
             <div class="detail-url-view">
               <img class="favicon" src="{% url 'linkding:favicon_image' domain=details.favicon_domain %}" alt="">
               <a class="detail-url-link" href="{{ details.bookmark.url }}" rel="noopener"
-                 target="{{ details.profile.bookmark_link_target }}"{% if details.auto_read %} data-auto-read{% endif %}>{{ details.bookmark.url }}</a>
+                 target="{{ details.profile.bookmark_link_target }}">{{ details.bookmark.url }}</a>
               <button type="button" class="info-file-action-btn" id="edit-url-btn" title="{% translate 'Edit URL' %}">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><use xlink:href="#ld-icon-edit"></use></svg>
               </button>
@@ -61,37 +61,24 @@
           <div class="detail-url-view">
             <img class="favicon" src="{% url 'linkding:favicon_image' domain=details.favicon_domain %}" alt="">
             <a class="detail-url-link" href="{{ details.bookmark.url }}" rel="noopener"
-               target="{{ details.profile.bookmark_link_target }}"{% if details.auto_read %} data-auto-read{% endif %}>{{ details.bookmark.url }}</a>
+               target="{{ details.profile.bookmark_link_target }}">{{ details.bookmark.url }}</a>
           </div>
         {% endif %}
 
-        {# 第二行：最新快照、阅读模式、互联网存档 #}
-        <div class="weblinks">
-          {% if details.latest_snapshot %}
-            <a class="weblink" href="{% url 'linkding:assets.view' details.latest_snapshot.id %}"
-               target="{{ details.profile.bookmark_link_target }}" data-turbo="false"
-               {% if details.auto_read %}data-auto-read{% endif %}>
-              <svg class="favicon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-              <span>{% translate "Latest snapshot" %}</span>
-            </a>
+        {# 作者 + 日期 #}
+        <div class="detail-meta-line">
+          {% if details.is_editable %}
+            <span class="detail-author">
+              <svg class="detail-author-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+              <textarea class="detail-textarea detail-author-input" data-field="author" rows="1" cols="1"
+                        placeholder="{% translate 'Add author' %}">{{ details.bookmark.author|default_if_none:'' }}</textarea>
+            </span>
+          {% elif details.bookmark.author %}
+            <span class="detail-author">
+              <svg class="detail-author-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+              <span class="detail-author-text">{{ details.bookmark.author }}</span>
+            </span>
           {% endif %}
-          <a class="weblink" href="{% url 'linkding:bookmarks.read' details.bookmark.id %}"
-             target="{{ details.profile.bookmark_link_target }}" data-turbo="false"
-             {% if details.auto_read %}data-auto-read{% endif %}>
-            <svg class="favicon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6l0 13"/><path d="M12 6l0 13"/><path d="M21 6l0 13"/></svg>
-            <span>{% translate "Reader mode" %}</span>
-          </a>
-          {% if details.web_archive_snapshot_url %}
-            <a class="weblink" href="{{ details.web_archive_snapshot_url }}"
-               target="{{ details.profile.bookmark_link_target }}">
-              <svg class="favicon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 76 103" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><polygon points="10.33,20 38.67,6 67,20" fill="currentColor" stroke="none"/><line x1="10.33" y1="26" x2="67" y2="26"/><line x1="10.33" y1="32" x2="10.33" y2="89"/><line x1="25" y1="32" x2="25" y2="89"/><line x1="48" y1="32" x2="48" y2="89"/><line x1="67" y1="32" x2="67" y2="89"/><line x1="3" y1="95" x2="73" y2="95"/><line x1="0" y1="99" x2="76" y2="99"/></svg>
-              <span>{% translate "Internet Archive" %}</span>
-            </a>
-          {% endif %}
-        </div>
-
-        {# 日期 #}
-        <div class="detail-section detail-dates">
           {% if details.bookmark.date_added %}
             <span class="info-date" title="{% translate 'Added' %} {{ details.bookmark.date_added }}">
               <svg class="info-date-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
@@ -112,57 +99,58 @@
           {% endif %}
         </div>
 
-        {# 高亮和批注 #}
-        {% if details.annotation_count %}
-          <div class="detail-section detail-annotation-summary">
-            <a href="{% url 'linkding:bookmarks.highlights' %}?bookmark_id={{ details.bookmark.id }}&group_by=bookmark" class="annotation-link" title="{% translate 'View highlights' %}">
-              <svg class="annotation-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><use xlink:href="#ld-icon-highlight"></use></svg>
-              {% blocktranslate count counter=details.annotation_count trimmed %}
+        {# 页面：快照 / 阅读 / 存档，与高亮批注同一行，不带 label #}
+        <div class="weblinks">
+          {% if details.latest_snapshot %}
+            <a class="weblink" href="{% url 'linkding:assets.view' details.latest_snapshot.id %}"
+               target="{{ details.profile.bookmark_link_target }}" data-turbo="false">
+              <svg class="favicon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span>{% translate "Latest snapshot" %}</span>
+            </a>
+          {% endif %}
+          <a class="weblink" href="{% url 'linkding:bookmarks.read' details.bookmark.id %}"
+             target="{{ details.profile.bookmark_link_target }}" data-turbo="false">
+            <svg class="favicon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6l0 13"/><path d="M12 6l0 13"/><path d="M21 6l0 13"/></svg>
+            <span>{% translate "Reader mode" %}</span>
+          </a>
+          {% if details.web_archive_snapshot_url %}
+            <a class="weblink" href="{{ details.web_archive_snapshot_url }}"
+               target="{{ details.profile.bookmark_link_target }}">
+              <svg class="favicon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 76 103" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><polygon points="10.33,20 38.67,6 67,20" fill="currentColor" stroke="none"/><line x1="10.33" y1="26" x2="67" y2="26"/><line x1="10.33" y1="32" x2="10.33" y2="89"/><line x1="25" y1="32" x2="25" y2="89"/><line x1="48" y1="32" x2="48" y2="89"/><line x1="67" y1="32" x2="67" y2="89"/><line x1="3" y1="95" x2="73" y2="95"/><line x1="0" y1="99" x2="76" y2="99"/></svg>
+              <span>{% translate "Internet Archive" %}</span>
+            </a>
+          {% endif %}
+        
+          {% if details.annotation_count %}
+            <a class="weblink" href="{% url 'linkding:bookmarks.highlights' %}?bookmark_id={{ details.bookmark.id }}&group_by=bookmark" title="{% translate 'View highlights' %}">
+              <svg class="favicon" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><use xlink:href="#ld-icon-highlight"></use></svg>
+              <span>{% blocktranslate count counter=details.annotation_count trimmed %}
                 {{ counter }} highlight
               {% plural %}
                 {{ counter }} highlights
-              {% endblocktranslate %}
+              {% endblocktranslate %}</span>
             </a>
             {% if details.note_count %}
-              · <a href="{% url 'linkding:bookmarks.highlights' %}?bookmark_id={{ details.bookmark.id }}&note_filter=yes&group_by=bookmark" class="annotation-link" title="{% translate 'View annotations' %}">
-                {% blocktranslate count counter=details.note_count trimmed %}
+              <a class="weblink" href="{% url 'linkding:bookmarks.highlights' %}?bookmark_id={{ details.bookmark.id }}&note_filter=yes&group_by=bookmark" title="{% translate 'View annotations' %}">
+                <svg class="favicon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5-10.5a2.828 2.828 0 1 0-4-4L4 16v4"/></svg>
+                <span>{% blocktranslate count counter=details.note_count trimmed %}
                   {{ counter }} annotation
                 {% plural %}
                   {{ counter }} annotations
-                {% endblocktranslate %}
+                {% endblocktranslate %}</span>
               </a>
             {% endif %}
-          </div>
-        {% endif %}
-
-        {# 标签 #}
-        <div class="detail-section">
-          {% if details.is_editable %}
-            <div class="detail-tags-wrapper">
-              <div class="detail-tags-view">
-                {% if details.tags %}
-                  <span class="info-tags">
-                    {% for tag in details.tags %}
-                      <span class="info-tag">#{{ tag.name }}</span>
-                    {% endfor %}
-                  </span>
-                {% else %}
-                  <span class="info-placeholder">{% translate "Click to edit tags" %}</span>
-                {% endif %}
-              </div>
-            </div>
-          {% else %}
-            <div>
-              {% for tag in details.tags %}
-                <a href="{% url 'linkding:bookmarks.index' %}?{{ tag.query_string }}">#{{ tag.name }}</a>
-              {% endfor %}
-            </div>
           {% endif %}
         </div>
 
-        {# 状态 chips（通过 API 局部刷新，无页面跳转） #}
-        {% if details.is_editable %}
-          <div class="detail-status-chips">
+        {# 以下字段排成 label / 值 两列；列宽取最宽的 label，随语言变化 #}
+        <div class="detail-table">
+          {# 状态 #}
+          {% if details.is_editable %}
+            <div class="detail-row">
+              <div class="detail-label">{% translate "Status" %}</div>
+              <div class="detail-cell">
+                <div class="detail-status-chips">
             <button type="button"
                     class="detail-status-chip{% if details.bookmark.is_archived %} active{% endif %}"
                     data-chip-field="is_archived"
@@ -258,112 +246,140 @@
                 </span>
               </span>
             </span>
-          </div>
-        {% endif %}
-
-        {# 文件 #}
-        {% if details.assets or details.is_editable %}
-          <div class="detail-section">
-            <div class="detail-label-row">
-              <span class="detail-label">{% translate "Files" %}</span>
-              {% if details.is_editable %}
-                <span class="detail-files-actions">
-                  {% if details.snapshots_enabled %}
-                    <button type="button" class="btn btn-link btn-sm" data-action="create-snapshot"
-                            {% if details.has_pending_assets %}disabled{% endif %}>{% translate "Create snapshot" %}</button>
-                  {% endif %}
-                  {% if details.uploads_enabled %}
-                    <button type="button" class="btn btn-link btn-sm" data-action="upload-asset">{% translate "Upload file" %}</button>
-                  {% endif %}
-                </span>
-              {% endif %}
-            </div>
-            {% include 'bookmarks/details/assets_inline.html' %}
-          </div>
-        {% endif %}
-
-        {# 作者 #}
-        <div class="detail-section">
-          <div class="detail-label-row">
-            <span class="detail-label">{% translate "Author" %}</span>
-            {% if details.is_editable %}
-              <span class="detail-label-actions">
-                <button class="btn btn-link btn-sm detail-clear-btn" data-clear-field="author">{% translate "Clear" %}</button>
-                <button type="button" class="btn btn-link btn-sm" data-undo-field="author"
-                        title="{% translate 'Undo metadata refresh' %}" style="display: none">{% translate "Undo" %}</button>
-              </span>
-            {% endif %}
-          </div>
-          {% if details.is_editable %}
-            <textarea class="detail-textarea" data-field="author"
-                      placeholder="{% translate 'Click to edit author' %}"
-                      rows="1">{{ details.bookmark.author|default_if_none:'' }}</textarea>
-          {% else %}
-            {% if details.bookmark.author %}
-              <div class="info-value-readonly">{{ details.bookmark.author }}</div>
-            {% endif %}
-          {% endif %}
-        </div>
-
-        {# 描述 #}
-        <div class="detail-section">
-          <div class="detail-label-row">
-            <span class="detail-label">{% translate "Description" %}</span>
-            {% if details.is_editable %}
-              <span class="detail-label-actions">
-                <button class="btn btn-link btn-sm detail-clear-btn" data-clear-field="description">{% translate "Clear" %}</button>
-                <button type="button" class="btn btn-link btn-sm" data-undo-field="description"
-                        title="{% translate 'Undo metadata refresh' %}" style="display: none">{% translate "Undo" %}</button>
-              </span>
-            {% endif %}
-          </div>
-          {% if details.is_editable %}
-            <textarea class="detail-textarea" data-field="description"
-                      placeholder="{% translate 'Click to edit description' %}"
-                      rows="1">{{ details.bookmark.resolved_description|default_if_none:'' }}</textarea>
-          {% else %}
-            {% if details.bookmark.resolved_description %}
-              <div class="info-value-readonly">{{ details.bookmark.resolved_description }}</div>
-            {% endif %}
-          {% endif %}
-        </div>
-
-        {# 备注 #}
-        <div class="detail-section">
-          <div class="detail-label-row">
-            <span class="detail-label">{% translate "Notes" %}</span>
-            {% if details.is_editable %}
-              <button class="btn btn-link btn-sm detail-clear-btn" data-clear-field="notes">{% translate "Clear" %}</button>
-            {% endif %}
-          </div>
-          {% if details.is_editable %}
-            <textarea class="detail-textarea detail-textarea-notes" data-field="notes"
-                      placeholder="{% translate 'Click to edit notes' %}"
-                      rows="1">{{ details.bookmark.notes|default_if_none:'' }}</textarea>
-          {% else %}
-            {% if details.bookmark.notes %}
-              <div class="info-value-readonly">{{ details.bookmark.notes }}</div>
-            {% endif %}
-          {% endif %}
-        </div>
-
-        {# 预览图 #}
-        {% if details.preview_image_enabled %}
-          {% if details.bookmark.preview_image_file or details.bookmark.preview_image_remote_url %}
-            <div class="detail-section" data-preview-section>
-              <div class="detail-label-row">
-                <span class="detail-label">{% translate "Preview image" %}</span>
-                <button type="button" class="btn btn-link btn-sm" data-undo-field="preview_image_remote_url"
-                        title="{% translate 'Undo metadata refresh' %}" style="display: none">{% translate "Undo" %}</button>
+                </div>
               </div>
-              {% if details.bookmark.preview_image_file %}
-                <img class="info-preview-image" src="{% static details.bookmark.preview_image_file %}" alt=""/>
-              {% elif details.bookmark.preview_image_remote_url %}
-                <img class="info-preview-image" src="{{ details.bookmark.preview_image_remote_url }}" referrerpolicy="strict-origin-when-cross-origin" alt="" onerror="this.closest('.detail-section').style.display='none'"/>
-              {% endif %}
             </div>
           {% endif %}
-        {% endif %}
+
+          {# 标签：只读态没有标签时整行不出现；窄屏不显示 label #}
+          {% if details.is_editable or details.tags %}
+            <div class="detail-row detail-row--nolabel-sm">
+              <div class="detail-label">{% translate "Tags" %}</div>
+              <div class="detail-cell">
+                {% if details.is_editable %}
+                  <div class="detail-tags-wrapper">
+                    <div class="detail-tags-view">
+                      {% if details.tags %}
+                        <span class="info-tags">
+                          {% for tag in details.tags %}
+                            <span class="info-tag">#{{ tag.name }}</span>
+                          {% endfor %}
+                        </span>
+                      {% else %}
+                        <span class="info-placeholder">{% translate "Click to edit tags" %}</span>
+                      {% endif %}
+                    </div>
+                  </div>
+                {% else %}
+                  <div>
+                    {% for tag in details.tags %}
+                      <a href="{% url 'linkding:bookmarks.index' %}?{{ tag.query_string }}">#{{ tag.name }}</a>
+                    {% endfor %}
+                  </div>
+                {% endif %}
+              </div>
+            </div>
+          {% endif %}
+
+          {# 文件 #}
+          {% if details.assets or details.is_editable %}
+            <div class="detail-row detail-row-files">
+              <div class="detail-label">{% translate "Files" %}</div>
+              <div class="detail-cell">
+                {% if details.is_editable %}
+                  <div class="detail-files-actions">
+                    {% if details.snapshots_enabled %}
+                      <button type="button" class="btn btn-link btn-sm" data-action="create-snapshot"
+                              {% if details.has_pending_assets %}disabled{% endif %}>{% translate "Create snapshot" %}</button>
+                    {% endif %}
+                    {% if details.uploads_enabled %}
+                      <button type="button" class="btn btn-link btn-sm" data-action="upload-asset">{% translate "Upload file" %}</button>
+                    {% endif %}
+                  </div>
+                {% endif %}
+                {% include 'bookmarks/details/assets_inline.html' %}
+              </div>
+            </div>
+          {% endif %}
+
+          {# 描述：只读态没内容时整行不出现 #}
+          {% if details.is_editable or details.bookmark.resolved_description %}
+            <div class="detail-row">
+              <div class="detail-label">
+                {% translate "Description" %}
+                {% if details.is_editable %}
+                  <button type="button" class="detail-clear-btn" data-clear-field="description"
+                          title="{% translate 'Clear' %}" aria-label="{% translate 'Clear' %}">
+                    <svg class="detail-clear-icon" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 1024 1024" aria-hidden="true"><path d="M0 0h1024v1024H0z" fill="none"/><path fill="currentColor" d="m899.1 869.6l-53-305.6H864c14.4 0 26-11.6 26-26V346c0-14.4-11.6-26-26-26H618V138c0-14.4-11.6-26-26-26H432c-14.4 0-26 11.6-26 26v182H160c-14.4 0-26 11.6-26 26v192c0 14.4 11.6 26 26 26h17.9l-53 305.6c-.3 1.5-.4 3-.4 4.4c0 14.4 11.6 26 26 26h723c1.5 0 3-.1 4.4-.4c14.2-2.4 23.7-15.9 21.2-30M204 390h272V182h72v208h272v104H204zm468 440V674c0-4.4-3.6-8-8-8h-48c-4.4 0-8 3.6-8 8v156H416V674c0-4.4-3.6-8-8-8h-48c-4.4 0-8 3.6-8 8v156H202.8l45.1-260H776l45.1 260z"/></svg>
+                    <svg class="detail-clear-undo-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l-4-4l4-4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg>
+                    <span class="detail-clear-text">{% translate "Clear" %}</span>
+                  </button>
+                  <button type="button" class="detail-undo-btn" data-undo-field="description"
+                          title="{% translate 'Undo metadata refresh' %}" style="display: none" aria-label="{% translate 'Undo' %}">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l-4-4l4-4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg>
+                  </button>
+                {% endif %}
+              </div>
+              <div class="detail-cell">
+                {% if details.is_editable %}
+                  <textarea class="detail-textarea" data-field="description"
+                            placeholder="{% translate 'Click to edit description' %}"
+                            rows="1">{{ details.bookmark.resolved_description|default_if_none:'' }}</textarea>
+                {% else %}
+                  <div class="info-value-readonly">{{ details.bookmark.resolved_description }}</div>
+                {% endif %}
+              </div>
+            </div>
+          {% endif %}
+
+          {# 笔记：只读态没内容时整行不出现 #}
+          {% if details.is_editable or details.bookmark.notes %}
+            <div class="detail-row">
+              <div class="detail-label">
+                {% translate "Notes" %}
+                {% if details.is_editable %}
+                  <button type="button" class="detail-clear-btn" data-clear-field="notes"
+                          title="{% translate 'Clear' %}" aria-label="{% translate 'Clear' %}">
+                    <svg class="detail-clear-icon" xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 1024 1024" aria-hidden="true"><path d="M0 0h1024v1024H0z" fill="none"/><path fill="currentColor" d="m899.1 869.6l-53-305.6H864c14.4 0 26-11.6 26-26V346c0-14.4-11.6-26-26-26H618V138c0-14.4-11.6-26-26-26H432c-14.4 0-26 11.6-26 26v182H160c-14.4 0-26 11.6-26 26v192c0 14.4 11.6 26 26 26h17.9l-53 305.6c-.3 1.5-.4 3-.4 4.4c0 14.4 11.6 26 26 26h723c1.5 0 3-.1 4.4-.4c14.2-2.4 23.7-15.9 21.2-30M204 390h272V182h72v208h272v104H204zm468 440V674c0-4.4-3.6-8-8-8h-48c-4.4 0-8 3.6-8 8v156H416V674c0-4.4-3.6-8-8-8h-48c-4.4 0-8 3.6-8 8v156H202.8l45.1-260H776l45.1 260z"/></svg>
+                    <svg class="detail-clear-undo-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l-4-4l4-4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg>
+                    <span class="detail-clear-text">{% translate "Clear" %}</span>
+                  </button>
+                {% endif %}
+              </div>
+              <div class="detail-cell">
+                {% if details.is_editable %}
+                  <textarea class="detail-textarea detail-textarea-notes" data-field="notes"
+                            placeholder="{% translate 'Click to edit notes' %}"
+                            rows="1">{{ details.bookmark.notes|default_if_none:'' }}</textarea>
+                {% else %}
+                  <div class="info-value-readonly">{{ details.bookmark.notes }}</div>
+                {% endif %}
+              </div>
+            </div>
+          {% endif %}
+
+          {# 预览图 #}
+          {% if details.preview_image_enabled %}
+            {% if details.bookmark.preview_image_file or details.bookmark.preview_image_remote_url %}
+              <div class="detail-row detail-row--preview" data-preview-section>
+                <div class="detail-label">
+                  {% translate "Preview image" %}
+                  <button type="button" class="detail-undo-btn" data-undo-field="preview_image_remote_url"
+                          title="{% translate 'Undo metadata refresh' %}" style="display: none" aria-label="{% translate 'Undo' %}">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l-4-4l4-4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg>
+                  </button>
+                </div>
+                <div class="detail-cell">
+                  {% if details.bookmark.preview_image_file %}
+                    <img class="info-preview-image" src="{% static details.bookmark.preview_image_file %}" alt=""/>
+                  {% elif details.bookmark.preview_image_remote_url %}
+                    <img class="info-preview-image" src="{{ details.bookmark.preview_image_remote_url }}" referrerpolicy="strict-origin-when-cross-origin" alt="" onerror="this.closest('.detail-row').style.display='none'"/>
+                  {% endif %}
+                </div>
+              </div>
+            {% endif %}
+          {% endif %}
+        </div>
       </div>
     </div>
 

@@ -2,6 +2,7 @@
 .bookmark-details {
   .modal-container {
     width: 100%;
+    max-height: calc(var(--app-viewport-height) * 0.86);
   }
 
   & .weblinks {
@@ -104,6 +105,161 @@
   gap: var(--unit-3);
 }
 
+/* ---- 作者 + 日期：标题下的一行，都不带 label ---- */
+.detail-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--unit-1) var(--unit-3);
+  /* 和网址贴紧一档，与下面「页面」行保持同样的间距 */
+  margin-top: calc(-1 * var(--unit-1));
+  font-size: var(--font-size-sm);
+  color: var(--secondary-text-color);
+}
+
+.detail-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  color: var(--secondary-text-color);
+}
+
+.detail-author-icon {
+  flex: 0 0 auto;
+}
+
+/* 作者输入框：平时就是一行文本，点进去才编辑 */
+/* 特异性要高过 .detail-textarea 的 14px 深色，才能和日期完全一致 */
+.detail-author .detail-author-input {
+  width: auto;
+  min-width: 3em;
+  max-width: 16rem;
+  padding: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+  color: var(--secondary-text-color);
+  field-sizing: content;
+}
+
+/* ---- 字段表：label 与值同行，列宽取最宽的 label（随语言变化） ---- */
+.detail-table {
+  /* 内容第一行的行盒高度；label 与它等高，文字才会和右侧首行垂直居中 */
+  --detail-first-line: calc(14px * 1.5);
+  margin-top: var(--unit-2);
+  padding-top: var(--unit-3);
+  border-top: 1px solid var(--secondary-border-color);
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--unit-4);
+  row-gap: var(--unit-3);
+}
+
+/* 每行用 subgrid 继承上面那套列宽，所有值列起点才对得齐 */
+.detail-row {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+}
+
+/* 行内动作贴到整行右缘，不再挤在 label 旁边 */
+.detail-label > .detail-clear-btn,
+.detail-label > .detail-undo-btn {
+  position: absolute;
+  top: 0;
+  margin-left: 0;
+}
+
+/* 清空固定贴右缘；撤销（抓取覆盖后才出现）排在它左边 */
+.detail-label > .detail-clear-btn {
+  right: 0;
+}
+
+.detail-label > .detail-undo-btn {
+  right: calc(1.05rem + var(--unit-1));
+}
+
+/* 给动作留出位置，长文本不会顶到按钮下面 */
+.detail-row:has(> .detail-label > .detail-clear-btn) > .detail-cell,
+.detail-row:has(> .detail-label > .detail-undo-btn) > .detail-cell {
+  padding-right: calc(1.05rem + var(--unit-2));
+}
+
+/* 撤销按钮与清空同尺寸，并存时排在左侧 */
+.detail-label > .detail-undo-btn {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.detail-label {
+  display: flex;
+  align-items: center;
+  gap: var(--unit-1);
+  margin-bottom: 0;
+  padding-right: var(--unit-2);
+  font-size: var(--font-size-sm);
+  line-height: var(--detail-first-line);
+  font-weight: 400;
+  color: var(--tertiary-text-color);
+}
+
+.detail-cell {
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--detail-first-line);
+  color: var(--secondary-text-color);
+}
+
+.detail-cell .detail-textarea {
+  padding: 0;
+  color: var(--text-color);
+}
+
+/* 页面链接：与网址同属一块，字重和颜色统一到次要文字 */
+.detail-fields .weblinks {
+  gap: var(--unit-3);
+  margin-top: calc(-1 * var(--unit-1));
+  font-size: var(--font-size-sm);
+}
+
+/* chips 比一行文字高一点，用内边距补偿，不要用 align-items: center —— 那样换行时会整体居中而不是对齐首行 */
+.detail-row:has(> .detail-cell > .detail-status-chips) > .detail-label {
+  padding-top: 2px;
+}
+
+.detail-fields .weblinks a.weblink,
+.detail-fields .weblinks a.weblink svg {
+  color: var(--secondary-text-color);
+}
+
+.detail-fields .weblinks a.weblink:hover,
+.detail-fields .weblinks a.weblink:hover svg {
+  color: var(--primary-color);
+}
+
+.detail-cell .info-files {
+  margin-top: var(--unit-1);
+}
+
+.detail-cell .info-file-item {
+  padding: 2px 0;
+}
+
+.detail-cell .info-file-item:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.detail-cell .info-preview-image {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 260px;
+  height: auto;
+}
+
 .detail-annotation-summary {
   font-size: var(--font-size-sm);
   color: var(--secondary-text-color);
@@ -131,55 +287,73 @@
   height: 16px;
   display: inline-block;
   vertical-align: middle;
+  /* 这个图标是填充型，自带的粗描边会让它比其他图标重一圈 */
+  stroke-width: 0;
 }
 
-.detail-label {
-  font-size: var(--font-size-sm);
-  color: var(--secondary-text-color);
-  margin-bottom: var(--unit-1);
-  font-weight: 500;
-}
-
-.detail-label-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: var(--unit-1);
-}
-
-.detail-label-row .detail-label {
-  margin-bottom: 0;
-}
-
-.detail-clear-btn {
+/* ---- 字段行内动作：清空 / 撤销 ---- */
+.detail-clear-btn,
+.detail-undo-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
   padding: 0;
   border: none;
-  height: auto;
-  font-size: var(--font-size-sm);
-  color: var(--secondary-text-color);
+  border-radius: var(--border-radius);
+  background: transparent;
+  color: var(--primary-color);
+  cursor: pointer;
+}
+
+/* 常驻占位，聚焦才可见，避免出现时把 label 推走 */
+.detail-clear-btn {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-left: auto;
+  font-size: 15px;
   visibility: hidden;
 }
 
-/* 聚焦时显示清空按钮，纯 CSS 无布局抖动 */
-.detail-section:focus-within .detail-clear-btn {
+/* 文字版只在窄屏出现，宽屏用图标 */
+.detail-clear-text {
+  display: none;
+}
+
+.detail-clear-btn .detail-clear-undo-icon {
+  display: none;
+}
+
+.detail-clear-btn.is-cleared .detail-clear-icon {
+  display: none;
+}
+
+.detail-clear-btn.is-cleared .detail-clear-undo-icon {
+  display: block;
+}
+
+/* 清空后即使失焦，撤销入口也要留在原地 */
+.detail-clear-btn.is-cleared {
   visibility: visible;
 }
 
-/* 抓取撤销按钮靠右（预览图等无动作组的行） */
-.detail-label-row [data-undo-field] {
+.detail-row:focus-within .detail-clear-btn {
+  visibility: visible;
+}
+
+/* 撤销紧跟清空；没有清空的行（预览图）自己靠右 */
+.detail-label > .detail-undo-btn {
   margin-left: auto;
 }
 
-/* 行内动作组：清空常驻占位，撤销留在右缘，聚焦不产生布局位移 */
-.detail-label-actions {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--unit-2);
-  margin-left: auto;
+.detail-label > .detail-clear-btn + .detail-undo-btn {
+  margin-left: var(--unit-1);
 }
 
-.detail-label-actions [data-undo-field] {
-  margin-left: 0;
+.detail-clear-btn:hover,
+.detail-undo-btn:hover {
+  background: var(--body-color-contrast);
 }
 
 /* 抓取覆盖过的字段：轻微底色提示，可用底部「撤销」回滚 */
@@ -260,7 +434,6 @@
 
 .detail-tags-view {
   cursor: pointer;
-  padding: var(--unit-1) 0;
   border-radius: var(--border-radius);
   visibility: visible;
 }
@@ -298,6 +471,21 @@
   font-size: 14px;
   color: var(--text-color);
   outline: none !important;
+}
+
+/* 控件默认 32px 高，比展示态的一行高出一截，进编辑态文字会往下掉 */
+.detail-tags-wrapper .form-autocomplete .form-autocomplete-input,
+.detail-tags-wrapper .form-autocomplete .form-autocomplete-input.form-input {
+  height: auto !important;
+  min-height: 0 !important;
+  align-content: center;
+}
+
+.detail-tags-wrapper .form-autocomplete .form-autocomplete-input input,
+.detail-tags-wrapper .form-autocomplete .form-autocomplete-input input.form-input {
+  height: auto !important;
+  min-height: 0 !important;
+  line-height: var(--detail-first-line, 1.5);
 }
 
 .detail-tags-wrapper .form-autocomplete .form-autocomplete-input.is-focused {
@@ -342,6 +530,12 @@
   flex-shrink: 0;
   width: 16px;
   height: 16px;
+}
+
+/* 图标按钮默认 1.3rem，会把网址行撑得比别的行高一截 */
+.detail-url-view .info-file-action-btn {
+  width: 1.05rem;
+  height: 1.05rem;
 }
 
 .detail-url-link {
@@ -392,6 +586,7 @@
 }
 
 /* ---- Status chips ---- */
+/* 紧跟标题，不带 label */
 .detail-status-chips {
   display: flex;
   flex-wrap: wrap;
@@ -453,14 +648,6 @@
 
 .detail-status-chip svg {
   flex-shrink: 0;
-}
-
-/* ---- Dates ---- */
-.detail-dates {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: var(--unit-2);
 }
 
 .info-date {
@@ -576,8 +763,8 @@
   border-radius: var(--border-radius);
   color: var(--icon-color);
   cursor: pointer;
-  width: 1.3rem;
-  height: 1.3rem;
+  width: 1.05rem;
+  height: 1.05rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -611,8 +798,17 @@
 
 .detail-files-actions {
   display: flex;
-  gap: var(--unit-2);
+  gap: var(--unit-3);
   align-items: center;
+  justify-content: flex-end;
+  padding-bottom: var(--unit-1);
+  border-bottom: 1px solid var(--secondary-border-color);
+}
+
+/* 没有文件时按钮下方不留空线 */
+.detail-files-actions:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
 }
 
 .detail-files-actions .btn {
@@ -620,6 +816,11 @@
   border: none;
   height: auto;
   font-size: var(--font-size-sm);
+  color: var(--secondary-text-color);
+}
+
+.detail-files-actions .btn:hover {
+  color: var(--primary-color);
 }
 
 /* ---- Batch edit bar ---- */
@@ -630,6 +831,17 @@
 }
 
 /* ---- Footer actions ---- */
+/* 默认 24px 的底内边距让工具栏在弹窗里显得松，这里收紧 */
+.bookmark-details .modal-container .modal-footer {
+  padding-bottom: var(--unit-4);
+}
+
+/* flex 子项默认 min-height:auto，不加这条 body 撑不开就溢出，滚不到最后一行 */
+.bookmark-details .modal-container .modal-body {
+  min-height: 0;
+  padding-bottom: var(--unit-3);
+}
+
 .detail-actions {
   display: flex;
   align-items: center;
@@ -764,4 +976,90 @@
   color: var(--primary-color);
   font-size: var(--font-size-sm);
   text-decoration: underline;
+}
+
+/* ---- 窄屏：label 单独一行，动作仍贴在 label 行右侧 ---- */
+@media (max-width: 560px) {
+  .detail-table {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--unit-3);
+  }
+
+  .detail-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+    align-items: start;
+  }
+
+  .detail-row > .detail-cell {
+    padding-right: 0;
+  }
+
+  .detail-label {
+    justify-content: space-between;
+  }
+
+  /* 窄屏空间紧，标签的 label 去掉，与页面/标记保持一致的顶格 */
+  .detail-row--nolabel-sm .detail-label {
+    display: none;
+  }
+
+  .detail-row--nolabel-sm .detail-cell {
+    grid-column: 1 / -1;
+  }
+
+  .detail-author-input {
+    max-width: 10rem;
+  }
+
+  /* 清空回到文字形态 */
+  .detail-clear-btn {
+    width: auto;
+    height: auto;
+    margin-left: 0;
+    font-size: var(--font-size-sm);
+  }
+
+  .detail-clear-btn svg,
+  .detail-clear-btn.is-cleared .detail-clear-undo-icon {
+    display: none;
+  }
+
+  .detail-clear-text {
+    display: inline;
+  }
+
+  /* 文件行：动作与 label 同行，分隔线交给列表 */
+  .detail-row-files {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "label actions"
+      "files files";
+    row-gap: var(--unit-1);
+  }
+
+  .detail-row-files .detail-label {
+    grid-area: label;
+  }
+
+  .detail-row-files .detail-cell {
+    display: contents;
+  }
+
+  .detail-row-files .detail-files-actions {
+    grid-area: actions;
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+
+  .detail-row-files .info-files {
+    grid-area: files;
+    margin-top: 0;
+    padding-top: var(--unit-1);
+    border-top: 1px solid var(--secondary-border-color);
+  }
+
+  .detail-row-files .info-files .info-file-item:first-child {
+    border-top: none;
+  }
 }

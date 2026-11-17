@@ -2871,11 +2871,17 @@ class BookmarkDetailsContext:
         self.snapshots_enabled = settings.LD_ENABLE_SNAPSHOTS
         self.uploads_enabled = not settings.LD_DISABLE_ASSET_UPLOAD
 
-        self.web_archive_snapshot_url = bookmark.web_archive_snapshot_url
-        if not self.web_archive_snapshot_url:
-            self.web_archive_snapshot_url = generate_fallback_webarchive_url(
-                bookmark.url, bookmark.date_added
-            )
+        # 自动存档关闭时不再提供 Internet Archive 入口（含按时间戳猜的 fallback）
+        self.web_archive_snapshot_url = ""
+        if (
+            user_profile.web_archive_integration
+            == UserProfile.WEB_ARCHIVE_INTEGRATION_ENABLED
+        ):
+            self.web_archive_snapshot_url = bookmark.web_archive_snapshot_url
+            if not self.web_archive_snapshot_url:
+                self.web_archive_snapshot_url = generate_fallback_webarchive_url(
+                    bookmark.url, bookmark.date_added
+                )
 
         self.assets = [
             BookmarkAssetItem(asset) for asset in bookmark.bookmarkasset_set.all()

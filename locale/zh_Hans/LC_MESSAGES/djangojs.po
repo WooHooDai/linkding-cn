@@ -1275,3 +1275,7 @@ msgstr "检查于"
 
 msgid "Undo metadata refresh"
 msgstr "撤销元数据刷新"
+
+#: bookmarks/frontend/components/details-modal.js
+msgid "Clear"
+msgstr "清空"

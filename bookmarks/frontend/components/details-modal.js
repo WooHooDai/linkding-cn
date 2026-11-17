@@ -200,17 +200,39 @@ class DetailsModal extends Modal {
       });
     }
 
-    // ---- 清空按钮 ----
+    // ---- 清空按钮：清空后自身变成「撤销」，可回滚上一次清空 ----
     this.querySelectorAll(".detail-clear-btn").forEach((btn) => {
       btn.addEventListener("mousedown", (e) => {
         e.preventDefault();
         const field = btn.dataset.clearField;
         const textarea = this.querySelector(`.detail-textarea[data-field="${field}"]`);
-        if (textarea) {
-          textarea.value = "";
+        if (!textarea) return;
+
+        if (btn.dataset.cleared === "true") {
+          textarea.value = btn._clearedValue || "";
+          this._setClearState(btn, false);
           this._autoResize(textarea);
           textarea.focus();
-          this._patchBookmark(field, "");
+          this._patchBookmark(field, textarea.value);
+          return;
+        }
+
+        const current = textarea.value;
+        if (!current.trim()) return;
+        btn._clearedValue = current;
+        this._setClearState(btn, true);
+        textarea.value = "";
+        this._autoResize(textarea);
+        textarea.focus();
+        this._patchBookmark(field, "");
+      });
+
+      // 清空后重新输入内容，撤销就失去意义了，按钮复位
+      const field = btn.dataset.clearField;
+      const textarea = this.querySelector(`.detail-textarea[data-field="${field}"]`);
+      textarea?.addEventListener("input", () => {
+        if (btn.dataset.cleared === "true" && textarea.value.trim()) {
+          this._setClearState(btn, false);
         }
       });
     });
@@ -306,6 +328,16 @@ class DetailsModal extends Modal {
   }
 
   // ---- textarea 自动高度 ----
+
+  _setClearState(btn, cleared) {
+    btn.dataset.cleared = cleared ? "true" : "false";
+    btn.classList.toggle("is-cleared", cleared);
+    const label = cleared ? gettext("Undo") : gettext("Clear");
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    const text = btn.querySelector(".detail-clear-text");
+    if (text) text.textContent = label;
+  }
 
   _autoResize(el) {
     const maxHeight = parseFloat(getComputedStyle(el).maxHeight);
@@ -461,8 +493,8 @@ class DetailsModal extends Modal {
         const modalPreviewImg = this.querySelector(".info-preview-image");
         if (modalPreviewImg) {
           modalPreviewImg.src = value || "";
-          const section = modalPreviewImg.closest(".detail-section");
-          if (section) section.style.display = value ? "" : "none";
+          const row = modalPreviewImg.closest(".detail-row");
+          if (row) row.style.display = value ? "" : "none";
         }
         break;
       }
@@ -789,31 +821,38 @@ class DetailsModal extends Modal {
   _setModalPreviewImage(src) {
     let img = this.querySelector(".info-preview-image");
     if (!img) {
-      let section = this.querySelector("[data-preview-section]");
-      if (!section) {
-        section = document.createElement("div");
-        section.className = "detail-section";
-        section.dataset.previewSection = "";
-        const labelRow = document.createElement("div");
-        labelRow.className = "detail-label-row";
-        const label = document.createElement("span");
+      let row = this.querySelector("[data-preview-section]");
+      if (!row) {
+        row = document.createElement("div");
+        row.className = "detail-row";
+        row.dataset.previewSection = "";
+
+        const label = document.createElement("div");
         label.className = "detail-label";
         label.textContent = gettext("Preview image");
-        labelRow.appendChild(label);
+
         const undoBtn = document.createElement("button");
         undoBtn.type = "button";
-        undoBtn.className = "btn btn-link btn-sm";
+        undoBtn.className = "detail-undo-btn";
         undoBtn.dataset.undoField = "preview_image_remote_url";
         undoBtn.title = gettext("Undo metadata refresh");
+        undoBtn.setAttribute("aria-label", gettext("Undo"));
         undoBtn.style.display = "none";
-        undoBtn.textContent = gettext("Undo");
-        labelRow.appendChild(undoBtn);
-        section.appendChild(labelRow);
-        const ref = this.querySelector(".detail-dates");
-        if (ref) {
-          ref.after(section);
+        undoBtn.innerHTML =
+          '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l-4-4l4-4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg>';
+        label.appendChild(undoBtn);
+
+        const cell = document.createElement("div");
+        cell.className = "detail-cell";
+
+        row.appendChild(label);
+        row.appendChild(cell);
+
+        const table = this.querySelector(".detail-table");
+        if (table) {
+          table.appendChild(row);
         } else {
-          this.querySelector(".modal-body")?.appendChild(section);
+          this.querySelector(".modal-body")?.appendChild(row);
         }
       }
       img = document.createElement("img");
@@ -823,12 +862,12 @@ class DetailsModal extends Modal {
       img.onerror = () => {
         img.style.display = "none";
       };
-      section.appendChild(img);
+      (row.querySelector(".detail-cell") || row).appendChild(img);
     }
     img.src = src || "";
     img.style.display = src ? "" : "none";
-    const section = img.closest(".detail-section");
-    if (section) section.style.display = src ? "" : "none";
+    const row = img.closest(".detail-row");
+    if (row) row.style.display = src ? "" : "none";
   }
 
   async _runHealthCheck(btn) {

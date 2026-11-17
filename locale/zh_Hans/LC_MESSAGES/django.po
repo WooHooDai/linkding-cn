@@ -4536,3 +4536,11 @@ msgstr "批注"
 #: bookmarks/services/search_syntax.py
 msgid "Without tags"
 msgstr "无标签"
+
+#: bookmarks/templates/bookmarks/details/modal.html
+msgid "Mark"
+msgstr "标记"
+
+#: bookmarks/templates/bookmarks/details/modal.html
+msgid "Add author"
+msgstr "添加作者"

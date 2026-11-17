@@ -13,6 +13,11 @@ from bookmarks.tests.helpers import BookmarkFactoryMixin, HtmlTestMixin
 class BookmarkDetailsModalTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
     def setUp(self):
         user = self.get_or_create_test_user()
+        # Internet Archive 入口默认随自动存档开关，这里开启以便覆盖链接本身
+        user.profile.web_archive_integration = (
+            UserProfile.WEB_ARCHIVE_INTEGRATION_ENABLED
+        )
+        user.profile.save()
         self.client.force_login(user)
 
     def get_index_details_modal(self, bookmark):
@@ -32,10 +37,10 @@ class BookmarkDetailsModalTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin
         return soup.select_one("ld-details-modal") is not None
 
     def find_section(self, soup, label_text):
-        """Find a detail-section by its label text."""
-        for label in soup.find_all(["div", "span"], {"class": "detail-label"}):
-            if label.text.strip() == label_text:
-                return label.find_parent("div", {"class": "detail-section"})
+        """Find a detail-row by its label text."""
+        for label in soup.find_all("div", {"class": "detail-label"}):
+            if label.get_text(strip=True) == label_text:
+                return label.find_parent("div", {"class": "detail-row"})
         return None
 
     def find_weblink(self, soup, url):
@@ -170,6 +175,14 @@ class BookmarkDetailsModalTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin
         soup = self.get_index_details_modal(bookmark)
         link = self.find_weblink(soup, fallback_url)
         self.assertIsNotNone(link)
+
+    def test_internet_archive_hidden_when_integration_disabled(self):
+        bookmark = self.setup_bookmark(web_archive_snapshot_url="https://example.com/")
+        profile = self.get_or_create_test_user().profile
+        profile.web_archive_integration = UserProfile.WEB_ARCHIVE_INTEGRATION_DISABLED
+        profile.save()
+        soup = self.get_index_details_modal(bookmark)
+        self.assertIsNone(self.find_weblink(soup, bookmark.web_archive_snapshot_url))
 
     def test_weblinks_respect_target_setting(self):
         bookmark = self.setup_bookmark(web_archive_snapshot_url="https://example.com/")
