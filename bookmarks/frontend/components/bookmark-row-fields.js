@@ -1,5 +1,5 @@
 import { initAuthorScroll } from "../utils/author-scroll.js";
-import { deferFollow, followNow } from "../utils/deferred-link.js";
+import { followNow } from "../utils/deferred-link.js";
 import { hasSelectionWithin } from "../utils/text-selection.js";
 import {
   autoResizeTextarea,
@@ -261,19 +261,24 @@ export const bookmarkRowFields = {
     const link = this.titleElement.querySelector("a.title-link");
     if (!link || !link.href) return;
 
-    // 标题链接在这里被置为 pointer-events:none，点击跳转只剩这一个入口，
-    // 双击改编辑也只能靠它让路：文字上先挂起，末尾空白仍即时打开
+    // 标题链接在这里被置为 pointer-events:none，点击跳转只剩这一个入口：
+    // 文字上立刻跳，空白处什么都不做（留给双击进编辑）
     if (this._titleTextHit(event.clientX, event.clientY)) {
-      deferFollow(link);
-      return;
+      followNow(link);
     }
-    followNow(link);
   },
 
-  /** 点位是否落在标题文字上：链接盒比文字宽，按 Range 行盒逐行判定 */
+  /** 点位是否落在标题文字上：Range 行盒比可见区域大，两者取交集。
+   *  截断时 Range 返回的是未裁剪的整段文字，会一直延伸到作者身上，
+   *  所以先按链接盒（可见范围）卡一道，超出盒子的点一律算空白。
+   *  标题空白区的双击编辑（bookmark-row-dblclick.js）也用它排除文字。 */
   _titleTextHit(x, y) {
-    const text = this.titleElement?.querySelector("a.title-link span");
-    if (!text || !text.textContent.trim()) return false;
+    const link = this.titleElement?.querySelector("a.title-link");
+    const text = link?.querySelector("span");
+    if (!link || !text || !text.textContent.trim()) return false;
+
+    const box = link.getBoundingClientRect();
+    if (x < box.left || x > box.right) return false;
 
     const range = document.createRange();
     range.selectNodeContents(text);

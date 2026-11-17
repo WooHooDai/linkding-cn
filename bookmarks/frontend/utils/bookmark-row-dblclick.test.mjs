@@ -5,8 +5,8 @@
  * 折叠区重排），第二下的命中元素常常已经不是同一个了。所以这里也照真实浏览器那样
  * 发两下 click，而不是发一个 dblclick。
  *
- * 重点在三处易坏的地方：标题/标签的单击要挂起等双击、标题末尾空白区不能被接管，
- * 以及表格格子行不能被这套逻辑重复接管。
+ * 重点在几处易坏的地方：标题文字只负责跳转（只有空白可双击）、作者单击要挂起等
+ * 双击、标题空白不许顶替第二下落在文字上的点击，以及表格格子行不能被重复接管。
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -34,71 +34,132 @@ function tick(ms = 0) {
 // 略大于 NAV_DELAY（350）：挂起的跳转到点后才算数
 const AFTER_WINDOW = 400;
 
-test("双击标题文字进入标题编辑", async () => {
+test("双击标题文字不进入编辑（文字只负责跳转）", async () => {
   const mod = await setupDom(rowHtml({ title: "Hello" }));
   mountRow(mod);
   const li = document.querySelector("li[ld-bookmark-item]");
 
   doubleClick(li.querySelector(".title-link span"));
 
-  assert.ok(li.querySelector(".quick-edit-title-input"), "应打开标题编辑器");
+  assert.equal(li.querySelector(".quick-edit-title-input"), null);
 });
 
-test("标题文字的单击被挂起，等双击窗口过去才跳转", async () => {
+test("标题文字的单击不被接管，立刻按链接跳转", async () => {
   const mod = await setupDom(rowHtml());
-  const visited = [];
-  window.Turbo = { visit: (url) => visited.push(url) };
   mountRow(mod);
   const li = document.querySelector("li[ld-bookmark-item]");
 
   const event = fire(li.querySelector(".title-link span"), "click");
 
-  assert.equal(event.defaultPrevented, true, "单击要先接住");
-  assert.deepEqual(visited, [], "不能立刻跳转");
-
-  await tick(AFTER_WINDOW);
-  assert.equal(visited.length, 1, "窗口过后照常跳转");
-  assert.match(visited[0], /example\.com/);
+  assert.equal(event.defaultPrevented, false, "文字上没有双击窗口，不该拦截");
 });
 
-test("标题末尾的空白区保持原生即时跳转", async () => {
+test("标题行的空白处单击不动作、双击进入标题编辑", async () => {
   const mod = await setupDom(rowHtml());
   mountRow(mod);
   const li = document.querySelector("li[ld-bookmark-item]");
+  const title = li.querySelector(".title");
 
-  // 落点是链接本身而不是文字 span，等于点在链接末尾的空白上
-  const event = fire(li.querySelector(".title-link"), "click");
+  const single = fire(title, "click", { detail: 1 });
+  assert.equal(single.defaultPrevented, false, "空白处没有链接语义");
+  assert.equal(li.querySelector(".quick-edit-title-input"), null);
 
-  assert.equal(event.defaultPrevented, false);
+  doubleClick(title);
+  assert.ok(li.querySelector(".quick-edit-title-input"), "应打开标题编辑器");
 });
 
-test("第二下落点换了元素，仍按第一下记住的字段进编辑", async () => {
+test("第二下落回标题文字时，不翻出第一下记住的标题空白", async () => {
   const mod = await setupDom(rowHtml());
   mountRow(mod);
   const li = document.querySelector("li[ld-bookmark-item]");
   const title = li.querySelector(".title");
   const span = li.querySelector(".title-link span");
 
-  // 第一下在文字上，第二下落到标题空白处（现实里版面重排后常见）
-  fire(span, "click", { detail: 1 });
-  const second = fire(title, "click", { detail: 2 });
+  fire(title, "click", { detail: 1 });
+  const second = fire(span, "click", { detail: 2 });
 
-  assert.equal(second.defaultPrevented, true, "第二下不能再走原生跳转");
-  assert.ok(li.querySelector(".quick-edit-title-input"), "应打开标题编辑器");
+  assert.equal(second.defaultPrevented, false, "第二下在链接上，按链接语义走");
+  assert.equal(li.querySelector(".quick-edit-title-input"), null);
 });
 
-test("双击标题后不再有挂起的跳转", async () => {
-  const mod = await setupDom(rowHtml());
+test("双击作者进入作者编辑", async () => {
+  const mod = await setupDom(rowHtml({ author: "Ada" }));
+  mountRow(mod);
+  const li = document.querySelector("li[ld-bookmark-item]");
+
+  doubleClick(li.querySelector(".title .author"));
+
+  assert.ok(li.querySelector(".quick-edit-author-input"), "应打开作者编辑器");
+});
+
+test("作者单击挂起 180ms 后才跳筛选", async () => {
+  const mod = await setupDom(rowHtml({ author: "Ada" }));
   const visited = [];
   window.Turbo = { visit: (url) => visited.push(url) };
   mountRow(mod);
   const li = document.querySelector("li[ld-bookmark-item]");
 
-  doubleClick(li.querySelector(".title-link span"));
+  const event = fire(li.querySelector(".title .author"), "click");
+
+  assert.equal(event.defaultPrevented, true, "单击要先接住");
+  assert.deepEqual(visited, [], "不能立刻跳转");
+
+  await tick(120);
+  assert.deepEqual(visited, [], "180ms 窗口内不跳");
+
+  await tick(120);
+  assert.equal(visited.length, 1, "窗口过后跳筛选");
+  assert.match(visited[0], /author/);
+});
+
+test("双击作者后不再有挂起的跳转", async () => {
+  const mod = await setupDom(rowHtml({ author: "Ada" }));
+  const visited = [];
+  window.Turbo = { visit: (url) => visited.push(url) };
+  mountRow(mod);
+  const li = document.querySelector("li[ld-bookmark-item]");
+
+  doubleClick(li.querySelector(".title .author"));
   await tick(AFTER_WINDOW);
 
-  assert.ok(li.querySelector(".quick-edit-title-input"), "双击应进编辑");
-  assert.deepEqual(visited, [], "双击不应把书签打开");
+  assert.ok(li.querySelector(".quick-edit-author-input"), "双击应进编辑");
+  assert.deepEqual(visited, [], "双击不应跳到筛选页");
+});
+
+test("截断后 Range 行盒伸到作者身上时，链接盒外的点仍算空白", async () => {
+  const mod = await setupDom(
+    rowHtml({ title: "A very long title that gets truncated", author: "Ada" }),
+  );
+  mountRow(mod);
+  const li = document.querySelector("li[ld-bookmark-item]");
+  const link = li.querySelector(".title-link");
+  const title = li.querySelector(".title");
+
+  // 链接盒只到 200，Range 行盒却宽到 400：截断后 Range 不按盒子裁剪
+  link.getBoundingClientRect = () => ({
+    left: 0,
+    right: 200,
+    top: 0,
+    bottom: 20,
+    width: 200,
+    height: 20,
+  });
+  document.createRange = () => ({
+    selectNodeContents() {},
+    getClientRects: () => [{ left: 0, right: 400, top: 0, bottom: 20 }],
+  });
+
+  // 盒内：仍是文字，不进编辑
+  fire(title, "click", { detail: 1, clientX: 100, clientY: 10 });
+  const inside = fire(title, "click", { detail: 2, clientX: 100, clientY: 10 });
+  assert.equal(inside.defaultPrevented, false);
+  assert.equal(li.querySelector(".quick-edit-title-input"), null);
+
+  // 盒外（作者之前的空白）：算空白，双击进编辑
+  fire(title, "click", { detail: 1, clientX: 260, clientY: 10 });
+  const outside = fire(title, "click", { detail: 2, clientX: 260, clientY: 10 });
+  assert.equal(outside.defaultPrevented, true);
+  assert.ok(li.querySelector(".quick-edit-title-input"), "应打开标题编辑器");
 });
 
 test("双击同行描述进入描述编辑", async () => {
@@ -204,13 +265,13 @@ test("同行样式下双击标签芯片不进入编辑", async () => {
 });
 
 test("带修饰键的连击不接管（留给系统的打开方式）", async () => {
-  const mod = await setupDom(rowHtml());
+  const mod = await setupDom(rowHtml({ author: "Ada" }));
   mountRow(mod);
   const li = document.querySelector("li[ld-bookmark-item]");
 
-  doubleClick(li.querySelector(".title-link span"), { metaKey: true });
+  doubleClick(li.querySelector(".title .author"), { metaKey: true });
 
-  assert.equal(li.querySelector(".quick-edit-title-input"), null);
+  assert.equal(li.querySelector(".quick-edit-author-input"), null);
 });
 
 test("表格格子行不接管双击（交给表格行为）", async () => {
@@ -218,7 +279,7 @@ test("表格格子行不接管双击（交给表格行为）", async () => {
   mountRow(mod);
   const li = document.querySelector("li[ld-bookmark-item]");
 
-  doubleClick(li.querySelector(".title-link span"));
+  doubleClick(li.querySelector(".title"));
 
   assert.equal(
     li.querySelector(".quick-edit-title-input"),

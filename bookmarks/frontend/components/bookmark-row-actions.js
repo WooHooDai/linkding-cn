@@ -43,8 +43,8 @@ export const bookmarkRowActions = {
   },
 
   /* 打开即已读：原站 URL、最新快照、阅读视图都算（开关开启时模板才挂 data-auto-read）。
-     标题链接的单击已被双击判定在行上 capture 接管并 stopPropagation，
-     所以监听也得挂在行上——同一节点后注册的 capture 监听仍会执行。
+     挂在行的捕获阶段：行内部分点击（标签、作者、描述展开）会被就地编辑逻辑
+     stopPropagation，冒泡阶段会漏掉。
      属性是渲染期定死的，状态却会变（手动切回未读），所以每次点击现查行的 unread 类。 */
   _initAutoRead() {
     this.onAutoReadClick = (event) => {

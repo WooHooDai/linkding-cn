@@ -3,8 +3,9 @@
  * 判定用「第二次 click 的 detail」而不是 dblclick 事件：两次点击之间版面可能已经
  * 变了（描述第一下就展开、文字整体重排），此时 dblclick 的命中元素与第一下不同，
  * 甚至根本不触发。
- * 标题文字与标签芯片本身是链接，第一下先挂起跳转（见 utils/deferred-link.js），
- * 窗口内来了第二下就取消跳转改编辑；标题末尾的空白区点不到文字 span，仍是原生即时跳转。
+ * 标题文字是纯链接，单击立即跳转，不给双击留口子；标题行剩下的空白没有别的语义，
+ * 整个留给双击。作者相反——既要点进筛选又要能改，第一下先挂起跳转
+ * （见 utils/deferred-link.js），窗口内没来第二下才跳。标签芯片同样挂起。
  */
 
 import {
@@ -12,6 +13,13 @@ import {
   cancelDeferredFollow,
   deferFollow,
 } from "../utils/deferred-link.js";
+
+/** 作者的单击挂起窗口：作者比标签短、更容易被连点，取比 NAV_DELAY 短的窗口，
+ *  再短就会吃掉慢一点的连击（第一下已经跳去筛选页，第二下就白点了） */
+const AUTHOR_NAV_DELAY = 180;
+
+/** 明确「这块不可编辑」：与「没判定出字段」(null) 分开，前者不许回退到第一下的字段 */
+const NOT_EDITABLE = false;
 
 export const bookmarkRowDblClick = {
   _initDblClickEdit() {
@@ -39,8 +47,9 @@ export const bookmarkRowDblClick = {
     }
 
     if (event.detail >= 2) {
-      // 第二下按第一下记住的字段算：重排后当前落点可能已经换元素了
-      const field = this._firstClickField || this._dblClickField(event.target);
+      // 第二下按第一下记住的字段算：重排后当前落点可能已经换元素了。
+      // 但判出 NOT_EDITABLE 时不许回退——第二下落回标题文字就是纯跳转
+      const field = this._dblClickField(event) ?? this._firstClickField;
       if (field) {
         event.preventDefault();
         event.stopPropagation();
@@ -49,7 +58,7 @@ export const bookmarkRowDblClick = {
         return;
       }
     } else {
-      this._firstClickField = this._dblClickField(event.target);
+      this._firstClickField = this._dblClickField(event);
     }
 
     this._deferLinkNav(event);
@@ -64,20 +73,17 @@ export const bookmarkRowDblClick = {
     this.startQuickEdit(field);
   },
 
-  /** 标题文字 / 标签芯片的单击：先挂起，等双击窗口过去再跳转 */
+  /** 作者链接的单击：先挂起，等双击窗口过去再跳筛选 */
   _deferLinkNav(event) {
-    const titleLink = event.target.closest("a.title-link");
-    if (titleLink && this.element.contains(titleLink)) {
-      const text = titleLink.querySelector("span");
-      // 点在链接末尾的空白区：留给原生单击，立刻跳转
-      if (!text || !text.contains(event.target)) return;
+    const authorLink = event.target.closest?.("a.author");
+    if (authorLink && this.element.contains(authorLink)) {
       event.preventDefault();
       event.stopPropagation();
-      deferFollow(titleLink);
+      deferFollow(authorLink, AUTHOR_NAV_DELAY);
       return;
     }
 
-    const tagLink = event.target.closest(".tags a");
+    const tagLink = event.target.closest?.(".tags a");
     if (tagLink && this._tagsEditable()) {
       event.preventDefault();
       event.stopPropagation();
@@ -85,8 +91,10 @@ export const bookmarkRowDblClick = {
     }
   },
 
-  /** 点击/双击目标 → 可编辑字段；笔记里的链接、待办勾选框是独立交互目标，不做转换 */
-  _dblClickField(target) {
+  /** 点击/双击目标 → 可编辑字段；null = 没判定出字段，NOT_EDITABLE = 明确不可编辑。
+   *  笔记里的链接、待办勾选框是独立交互目标，不做转换 */
+  _dblClickField(event) {
+    const target = event?.target;
     if (!target?.closest) return null;
     // 编辑器自身（含标签补全）里的双击是选词，不是再进一次编辑
     if (target.closest("input, textarea, .quick-edit-tags-container")) {
@@ -94,9 +102,16 @@ export const bookmarkRowDblClick = {
     }
     if (target.closest(".task-checkbox")) return null;
 
-    // 标题：Safari 下标题链接被置为 pointer-events:none，落点是 .title 本身
-    if (target.closest(".title-link")) return "title";
-    if (this._isTitleArea(target)) return "title";
+    // 标题文字只负责跳转
+    if (target.closest(".title-link")) return NOT_EDITABLE;
+    if (target.closest(".title .author")) return "author";
+    // 标题行的剩余空白：没有链接语义，整个留给双击。
+    // Safari 下标题链接被置为 pointer-events:none，文字也落在 .title 上，按坐标排除
+    if (this._isTitleArea(target)) {
+      return this._titleTextHit(event.clientX, event.clientY)
+        ? NOT_EDITABLE
+        : "title";
+    }
 
     const link = target.closest("a");
     if (target.closest(".inline-edit-notes")) return link ? null : "notes";
@@ -108,11 +123,13 @@ export const bookmarkRowDblClick = {
     return null;
   },
 
-  /** 标题区里除图标、复选框、作者以外的部分都算标题文字 */
+  /** 标题区里除图标、复选框、作者、链接文字以外的部分都算「标题空白」 */
   _isTitleArea(target) {
     const title = target.closest(".title");
     if (!title || !this.element.contains(title)) return false;
-    return !target.closest(".favicon-link, .bulk-edit-checkbox, .author");
+    return !target.closest(
+      ".favicon-link, .bulk-edit-checkbox, .author, .title-link",
+    );
   },
 
   /** 标签只在「分行」描述样式下才占独立一行，同行样式里它是描述的一部分 */

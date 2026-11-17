@@ -108,7 +108,11 @@ li[ld-bookmark-item] {
     color: var(--bookmark-title-color);
     font-weight: var(--bookmark-title-weight);
     display: block;
-    width: 100%;
+    /* 热区只到文字：链接盒不再撑满整行，右侧空白归标题行（双击进编辑） */
+    flex: 0 1 auto;
+    min-width: 0;
+    /* overflow:hidden 会把斜体末字的右上角切掉，留一点右侧余量给它 */
+    padding-inline-end: 0.15em;
   }
 
   & .title .quick-edit-title-input {
@@ -237,6 +241,8 @@ li[ld-bookmark-item] {
   & .title .author {
     flex: none;
     display: inline-block;
+    /* 标题链接收窄到文字宽后，靠它把作者留在行尾 */
+    margin-left: auto;
     color: var(--secondary-text-color);
     font-size: var(--font-size-sm);
     font-weight: 400;
@@ -278,6 +284,8 @@ li[ld-bookmark-item] {
 
   & .title .quick-edit-author-input {
     flex: none;
+    /* 作者文本隐藏后，靠它把输入框留在原来的行尾位置，别跳到标题后面 */
+    margin-left: auto;
     width: auto;
     min-width: 160px;
     max-width: 100%;

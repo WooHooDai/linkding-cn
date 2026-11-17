@@ -139,6 +139,7 @@ export async function setupDom(html) {
 export function rowHtml({
   id = "1",
   title = "Hello",
+  author = "",
   description = "Desc",
   tags = ["a"],
   withCell = false,
@@ -148,8 +149,11 @@ export function rowHtml({
   const tagLinks = tags
     .map((t) => `<a href="?q=%23${t}">${t}</a>`)
     .join(" ");
+  const authorLink = author
+    ? ` <a href="?q=author%3A${author}" class="author"><span class="author-inner">${author}</span></a>`
+    : "";
   const inner = `
-    <div class="title"><a class="title-link" href="https://example.com"><span>${title}</span></a></div>
+    <div class="title"><a class="title-link" href="https://example.com"><span>${title}</span></a>${authorLink}</div>
     <div class="description">
       <div class="description-container truncate"><span class="description-text">${description}</span></div>
     </div>

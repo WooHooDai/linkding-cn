@@ -33,14 +33,14 @@ export function followNow(link) {
   }
 }
 
-export function deferFollow(link) {
+export function deferFollow(link, delay = NAV_DELAY) {
   cancelDeferredFollow();
   pending = {
     link,
     timer: setTimeout(() => {
       pending = null;
       followNow(link);
-    }, NAV_DELAY),
+    }, delay),
   };
 }
 
