@@ -387,6 +387,14 @@ body:has(.highlights-page) .layout-drawer-header {
   gap: var(--unit-2);
 }
 
+/* 行内按钮与同一列的 select、开关同高：.btn 是 content-box，
+   btn-sm 的 height 之外还叠了 padding 与 1px 边框，实际比同行控件高出 4px；
+   改成 border-box 后内容区正好等于行高，文字也回到垂直居中 */
+.ld-row-control > .btn {
+  box-sizing: border-box;
+  height: var(--control-size-sm);
+}
+
 .ld-row .field-errors {
   grid-column: 1 / -1;
 }

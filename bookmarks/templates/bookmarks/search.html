@@ -169,10 +169,10 @@
           </div>
         {% endif %}
         <div class="actions">
-          <button type="submit" class="btn btn-sm btn-primary" name="apply">{% translate "Apply" %}</button>
           {% if request.user.is_authenticated %}
             <button type="submit" class="btn btn-sm" name="save">{% translate "Save as default" %}</button>
           {% endif %}
+          <button type="submit" class="btn btn-sm btn-primary" name="apply">{% translate "Apply" %}</button>
         </div>
 
         {% for hidden_field in preferences_form.hidden_fields %}

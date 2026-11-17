@@ -156,7 +156,8 @@
   display: flex;
   align-items: center;
   gap: var(--unit-2);
-  margin-top: var(--unit-7);
+  /* 组标题本身是灰底横幅，够区分层级；组与组之间只留一段略大于条目间距的空白 */
+  margin-top: var(--unit-4);
   margin-bottom: var(--unit-3);
   padding: var(--unit-2) var(--unit-3);
   border-radius: var(--border-radius);
@@ -259,6 +260,12 @@
 
 .highlight-group-header.collapsed .highlight-group-toggle {
   transform: rotate(-90deg);
+}
+
+/* 列表最上面那个分组前面没有上一组，紧接的是批量条占位（常态高度 0，激活时自带 16px 下边距）。
+   上间距取书签列表的「边缘间距」0.5rem，两页工具栏到第一个分组标题的留白才一致 */
+.bulk-edit-bar + .highlight-group-header {
+  margin-top: 0.5rem;
 }
 
 /* ── Sticky pagination ── */

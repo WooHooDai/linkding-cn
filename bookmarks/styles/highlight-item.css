@@ -5,10 +5,21 @@
 .highlights-list {
   display: flex;
   flex-direction: column;
+  /* 条目间距 = gap + ul li 自带的 8px 上外边距 */
   gap: var(--unit-5);
   list-style: none;
   margin: 0;
-  padding: var(--unit-2) 0 var(--unit-4);
+  padding: var(--unit-3) 0 var(--unit-2);
+}
+
+/* 紧跟分组标题时列表不再留顶部空白：组标题自身的内边距已经把第一条隔开，
+   首条也不带 ul li 的 8px 上外边距，标题才贴着自己的内容 */
+.highlight-group-header + .highlights-list {
+  padding-top: var(--unit-1);
+
+  & > li:first-child {
+    margin-top: 0;
+  }
 }
 
 .highlights-list.collapsed {
