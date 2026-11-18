@@ -64,6 +64,7 @@ def site_adapters_page(request):
                     'b': d['domain_auth'].get('basic_help', ''),
                 },
                 'sections': d.get('sections', {}),
+                'covers': d.get('covers', []),
             }
             for d in domains_needing_auth
         ], ensure_ascii=False),

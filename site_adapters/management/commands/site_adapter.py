@@ -17,7 +17,7 @@ from site_adapters.services.auth.cookies import (
 )
 from site_adapters.services.auth.credentials import get_shared_cookie
 from site_adapters.services.config import parse_jsonc
-from site_adapters.services.config.loader import show_config
+from site_adapters.services.config.loader import load_domain_config, show_config
 from site_adapters.services.config.resolver import (
     get_metadata_config,
     get_reader_config,
@@ -100,6 +100,10 @@ class Command(BaseCommand):
 
         from_us = sub.add_parser("from-userscript")
         from_us.add_argument("source")
+
+        migrate = sub.add_parser("migrate-credentials")
+        migrate.add_argument("--apply", action="store_true",
+                             help="真正移动目录；默认只打印计划（dry-run）")
     def handle(self, *args, **opts):
         return getattr(self, f"handle_{opts['cmd'].replace('-', '_')}")(opts)
 
@@ -154,6 +158,7 @@ class Command(BaseCommand):
                 cookie_config=cookie_config,
                 url=opts["url"],
                 domain_key=domain_key,
+                credential_domain=config.get("_credential_domain", ""),
                 verify_context={"url": opts["url"], "status": 0, "title": "", "body_preview": ""},
                 scope=opts["section"],
             )
@@ -387,6 +392,90 @@ class Command(BaseCommand):
         # 下载，给出明确的升级提示，而不是按本地路径是否存在误导性报错。
         issues.append(_issue('warning', 'deprecated_scalar_script', f"{domain_key}.{section}.{field} legacy scalar script is deprecated and will NOT be mirrored; migrate to scripts: [{{\"path\": \"{value}\", \"hook\": \"after\"}}]", path=f"{domain_key}.{section}.{field}"))
 
+
+    def handle_migrate_credentials(self, opts):
+        """把按子域存放的凭据目录迁到 auth 归属域。
+
+        auth 沿父链继承后，凭据应只存一份在归属域目录下。历史上按子域存的
+        目录会被精确匹配优先命中，导致"更新归属域后子域仍用旧凭据"，需要
+        一次性归并。默认 dry-run。
+        """
+        from site_adapters.services.auth import credentials as creds
+
+        base_dir = settings.LD_SITE_ADAPTERS_DIR
+        cred_root = creds._get_credentials_dir()
+        if not os.path.isdir(cred_root):
+            self.stdout.write("no credentials directory")
+            return
+
+        def _target_for(domain: str) -> str:
+            config = load_domain_config(f"https://{domain}", base_dir)
+            if not config:
+                return ""
+            has_auth = bool(config.get("auth")) or any(
+                isinstance(config.get(section), dict) and config[section].get("auth")
+                for section in ("metadata", "snapshot", "reader", "health")
+            )
+            if not has_auth:
+                return ""
+            target = config.get("_credential_domain", "") or ""
+            # 通配目录名不是合法的迁移目标，宁可不动
+            return "" if target.startswith("*.") else target
+
+        owners = [("shared", os.path.join(cred_root, "shared"))]
+        users_root = os.path.join(cred_root, "users")
+        if os.path.isdir(users_root):
+            for user in sorted(os.listdir(users_root)):
+                owners.append((user, os.path.join(users_root, user)))
+
+        plans = []
+        for owner, owner_dir in owners:
+            if not os.path.isdir(owner_dir):
+                continue
+            for domain in sorted(os.listdir(owner_dir)):
+                if not os.path.isdir(os.path.join(owner_dir, domain)):
+                    continue
+                target = _target_for(domain)
+                if target and target != domain:
+                    plans.append((owner, domain, target))
+
+        if not plans:
+            self.stdout.write("no credential directory needs migration")
+            return
+
+        for owner, domain, target in plans:
+            self.stdout.write(f"{owner}/{domain}  ->  {target}")
+            if not opts["apply"]:
+                continue
+            owner_rel = "shared" if owner == "shared" else os.path.join("users", owner)
+            src_dir = os.path.join(cred_root, owner_rel, domain)
+            dst_dir = os.path.join(cred_root, owner_rel, target)
+            os.makedirs(dst_dir, exist_ok=True)
+            for name in os.listdir(src_dir):
+                src = os.path.join(src_dir, name)
+                if not os.path.isfile(src):
+                    continue
+                dst = os.path.join(dst_dir, name)
+                if os.path.exists(dst):
+                    # 冲突时保留较新的一份，另一份留 .bak 备查
+                    if os.path.getmtime(src) > os.path.getmtime(dst):
+                        shutil.move(dst, dst + ".bak")
+                        shutil.move(src, dst)
+                    else:
+                        shutil.move(src, dst + ".bak")
+                else:
+                    shutil.move(src, dst)
+            try:
+                os.rmdir(src_dir)
+            except OSError:
+                pass
+            creds._rekey_meta_domain(cred_source=owner, old=domain, new=target)
+
+        if opts["apply"]:
+            self.stdout.write(self.style.SUCCESS(
+                f"migrated {len(plans)} credential director{'y' if len(plans) == 1 else 'ies'}"))
+        else:
+            self.stdout.write("dry-run only; re-run with --apply to migrate")
 
     def handle_from_userscript(self, opts):
         """Generate a site adapter config from a Tampermonkey userscript."""

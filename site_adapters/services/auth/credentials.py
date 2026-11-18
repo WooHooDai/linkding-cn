@@ -19,6 +19,7 @@ Credential resolution model (simplified):
      gated by cookie type matching.
 """
 
+import copy
 import json
 import logging
 import os
@@ -136,6 +137,10 @@ def _resolve_domain_in_dir(base_dir: str, hostname: str) -> str | None:
         return None
 
     bare_hostname = hostname[2:] if hostname.startswith('*.') else hostname
+    # 通配键自身作为查询键时（如 hostname='*.zsxq.com'，来自 _domain_key），
+    # 直接命中同名目录；否则剥子域会落到 zsxq.com 而查不到 *.zsxq.com。
+    if hostname in stored:
+        return hostname
     parts = bare_hostname.split('.')
     candidates = []
     for i in range(len(parts) - 1):
@@ -260,6 +265,29 @@ def _meta_key(*, cred_type: str, username: str, domain: str, scope: str = '') ->
     """Build the encryption metadata key with scope."""
     scope = _validate_scope(scope)
     return f'{cred_type}:{username}:{domain}:{scope}'
+
+
+def _rekey_meta_domain(*, cred_source: str, old: str, new: str) -> int:
+    """凭据目录迁移后，把 meta 索引中 old 域的条目改挂到 new。
+
+    只改键（不触碰值），用于过期状态等元数据跟随凭据走。
+    """
+    if not old or not new or old == new:
+        return 0
+    with _meta_lock:
+        meta = _load_meta()
+        entries = meta.get('credentials', {})
+        moved = 0
+        for key in list(entries.keys()):
+            parts = key.split(':')
+            if len(parts) < 3 or parts[1] != cred_source or parts[2] != old:
+                continue
+            new_key = ':'.join([parts[0], parts[1], new] + parts[3:])
+            entries[new_key] = entries.pop(key)
+            moved += 1
+        if moved:
+            _save_meta(meta)
+    return moved
 
 
 def _lookup_meta_domain_variant(meta: dict, *, cred_type: str, username: str,
@@ -1324,28 +1352,39 @@ def get_auth_requirements_for_domain_key(domain_key: str, base_dir: str = '') ->
         return {'domain': dict(empty_block), 'sections': {}}
 
     from site_adapters.services.config import deep_merge
-    from site_adapters.services.config.loader import _cache, _resolve_alias
+    from site_adapters.services.config.loader import (
+        _cache, _resolve_alias,
+    )
 
     all_config = _cache.load(base_dir)
     defaults = all_config.get('defaults', {})
     raw_config = all_config.get(domain_key)
     if raw_config is None:
-        return {'domain': dict(empty_block), 'sections': {}}
+        return {'domain': dict(empty_block), 'sections': {}, 'credential_domain': domain_key}
 
     resolved = _resolve_alias(raw_config, all_config) if isinstance(raw_config, dict) else raw_config
     if not isinstance(resolved, dict):
-        return {'domain': dict(empty_block), 'sections': {}}
+        return {'domain': dict(empty_block), 'sections': {}, 'credential_domain': domain_key}
 
-    merged = deep_merge(resolved, defaults) if defaults else resolved
+    merged = deep_merge(resolved, defaults) if defaults else copy.deepcopy(resolved)
 
-    # Domain-level baseline auth = top.auth + defaults.auth merged
+    # Domain-level baseline auth = top.auth + defaults.auth merged。
+    # auth 父链继承走与运行时同一实现（含 section 级），避免面板显示与实际注入不一致。
     from site_adapters.services.config.resolver import _merge_auth
-    top_auth = merged.get('auth', {})
-    default_auth = defaults.get('auth', {})
-    domain_auth = _merge_auth(top_auth, default_auth)
+    from site_adapters.services.config.loader import _apply_auth_inheritance
+    _apply_auth_inheritance(merged, domain_key, all_config)
+    auth_source = merged.get('_auth_source', '')
+    if merged.get('_auth_disabled'):
+        domain_auth = {}
+    else:
+        domain_auth = _merge_auth(merged.get('auth'), defaults.get('auth', {}))
+    credential_domain = merged.get('_credential_domain') or domain_key
 
     domain_block = _extract_auth_block(domain_auth)
     domain_block['source'] = 'domain'
+    domain_block['auth_source'] = auth_source
+    domain_block['auth_inherited'] = bool(merged.get('_auth_inherited'))
+    domain_block['auth_disabled'] = bool(merged.get('_auth_disabled'))
 
     sections = {}
     for section in _AUTH_SECTIONS:
@@ -1353,7 +1392,8 @@ def get_auth_requirements_for_domain_key(domain_key: str, base_dir: str = '') ->
         sections[section] = _build_section_auth_requirements(
             section_data=section_data, domain_auth=domain_auth)
 
-    return {'domain': domain_block, 'sections': sections}
+    return {'domain': domain_block, 'sections': sections,
+            'credential_domain': credential_domain}
 
 
 # ---------------------------------------------------------------------------

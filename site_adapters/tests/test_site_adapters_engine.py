@@ -382,3 +382,208 @@ class ApplyTogglesTestCase(TestCase):
         )
         self.assertNotIn("span#content", remove)
         self.assertIn("span#content", keep)
+
+
+class AuthInheritanceTestCase(TestCase):
+    """auth 父链继承：子域未声明 auth 时向上继承，凭据归属跟随声明键。"""
+
+    def setUp(self):
+        self.base_dir = tempfile.mkdtemp()
+        self.addCleanup(self.cleanup)
+
+    def cleanup(self):
+        _cache.invalidate()
+        shutil.rmtree(self.base_dir)
+
+    def write(self, relpath, content):
+        path = os.path.join(self.base_dir, relpath)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(content)
+        return path
+
+    def setup_domains(self, domains):
+        import json
+        self.write("adapters/config.jsonc", json.dumps({
+            "_adapters": [{"id": "defaults", "name": "defaults", "source": "./defaults/adapters.jsonc"}]
+        }))
+        self.write("adapters/defaults/adapters.jsonc", json.dumps({"domains": domains}))
+
+    def test_subdomain_inherits_wildcard_auth(self):
+        self.setup_domains({
+            "*.example.com": {"auth": {"cookie": {"type": "login"}}},
+            "articles.example.com": {"metadata": {"select_title": ["h1"]}},
+        })
+        config = load_domain_config("https://articles.example.com/p", self.base_dir)
+        self.assertEqual(config["auth"]["cookie"]["type"], "login")
+        self.assertEqual(config["_auth_source"], "*.example.com")
+        self.assertTrue(config["_auth_inherited"])
+        self.assertEqual(config["_credential_domain"], "example.com")
+
+    def test_own_auth_wins_and_keeps_own_credential(self):
+        self.setup_domains({
+            "*.example.com": {"auth": {"cookie": {"type": "login"}}},
+            "sub.example.com": {"auth": {"cookie": {"type": "login"}}},
+        })
+        config = load_domain_config("https://sub.example.com/p", self.base_dir)
+        self.assertEqual(config["_domain_key"], "sub.example.com")
+        self.assertFalse(config.get("_auth_inherited"))
+        self.assertEqual(config["_credential_domain"], "sub.example.com")
+
+    def test_auth_null_disables_inheritance(self):
+        self.setup_domains({
+            "*.example.com": {"auth": {"cookie": {"type": "login"}}},
+            "public.example.com": {"auth": None, "metadata": {"select_title": ["h1"]}},
+        })
+        config = load_domain_config("https://public.example.com/p", self.base_dir)
+        self.assertTrue(config["_auth_disabled"])
+        self.assertIsNone(config["auth"])
+        self.assertEqual(config["_credential_domain"], "public.example.com")
+
+    def test_auth_inherits_through_alias_target_chain(self):
+        self.setup_domains({
+            "*.example.com": {"auth": {"cookie": {"type": "login"}}},
+            "wx.example.com": {"metadata": {"select_title": ["h1"]}},
+            "t.example.com": {"type": "alias", "target": "wx.example.com"},
+        })
+        config = load_domain_config("https://t.example.com/p", self.base_dir)
+        self.assertEqual(config["_domain_key"], "t.example.com")
+        self.assertEqual(config["_credential_domain"], "example.com")
+        self.assertEqual(config["auth"]["cookie"]["type"], "login")
+
+    def test_auth_walks_past_authless_intermediate_wildcard(self):
+        self.setup_domains({
+            "*.example.com": {"auth": {"cookie": {"type": "login"}}},
+            "*.son.example.com": {"metadata": {"select_title": ["h1"]}},
+        })
+        config = load_domain_config("https://grand.son.example.com/p", self.base_dir)
+        self.assertEqual(config["_domain_key"], "*.son.example.com")
+        self.assertEqual(config["_auth_source"], "*.example.com")
+        self.assertEqual(config["_credential_domain"], "example.com")
+
+    def test_no_auth_anywhere_keeps_domain_key(self):
+        self.setup_domains({"*.notion.site": {"metadata": {"select_title": ["h1"]}}})
+        config = load_domain_config("https://foo.notion.site/p", self.base_dir)
+        self.assertNotIn("auth", config)
+        self.assertEqual(config["_credential_domain"], "*.notion.site")
+
+    def test_section_auth_inherits_from_parent_key(self):
+        self.setup_domains({
+            "*.example.com": {"metadata": {"auth": {"cookie": {"type": "auto"}}}},
+            "www.example.com": {"metadata": {"select_title": ["h1"]}},
+        })
+        config = load_domain_config("https://www.example.com/p", self.base_dir)
+        self.assertEqual(config["metadata"]["auth"]["cookie"]["type"], "auto")
+        self.assertEqual(config["metadata"]["_credential_domain"], "example.com")
+
+    def test_section_auth_own_declaration_wins(self):
+        self.setup_domains({
+            "*.example.com": {"metadata": {"auth": {"cookie": {"type": "auto"}}}},
+            "www.example.com": {"metadata": {"auth": {"cookie": {"type": "login"}}}},
+        })
+        config = load_domain_config("https://www.example.com/p", self.base_dir)
+        self.assertEqual(config["metadata"]["auth"]["cookie"]["type"], "login")
+        self.assertNotIn("_credential_domain", config["metadata"])
+
+    def test_section_config_carries_credential_domain(self):
+        self.setup_domains({
+            "*.example.com": {"auth": {"cookie": {"type": "login"}}},
+            "articles.example.com": {"metadata": {"select_title": ["h1"]}},
+        })
+        with override_settings(LD_SITE_ADAPTERS_DIR=self.base_dir):
+            _cache.invalidate()
+            section = get_metadata_config("https://articles.example.com/p")
+        self.assertEqual(section["_credential_domain"], "example.com")
+
+
+class CredentialDomainLookupTestCase(TestCase):
+    """凭据目录查找：通配键自身与子域向上回退。"""
+
+    def setUp(self):
+        self.base_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.base_dir, True)
+
+    def _make_dir(self, domain):
+        path = os.path.join(self.base_dir, 'credentials', 'shared', domain)
+        os.makedirs(path, exist_ok=True)
+        with open(os.path.join(path, 'cookie.json'), 'w', encoding='utf-8') as f:
+            f.write('{}')
+
+    def test_wildcard_key_finds_itself(self):
+        from site_adapters.services.auth.credentials import _resolve_shared_credential_domain
+        self._make_dir('*.example.com')
+        with override_settings(LD_SITE_ADAPTERS_DIR=self.base_dir):
+            self.assertEqual(_resolve_shared_credential_domain('*.example.com'), '*.example.com')
+            self.assertEqual(_resolve_shared_credential_domain('a.example.com'), '*.example.com')
+
+    def test_parent_domain_found_by_deep_subdomain(self):
+        from site_adapters.services.auth.credentials import _resolve_shared_credential_domain
+        self._make_dir('example.com')
+        with override_settings(LD_SITE_ADAPTERS_DIR=self.base_dir):
+            self.assertEqual(
+                _resolve_shared_credential_domain('a.b.c.example.com'), 'example.com')
+
+
+class AuthDomainAggregationTestCase(TestCase):
+    """凭据面板按归属域聚合，子域不再各列一行。"""
+
+    def setUp(self):
+        self.base_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.base_dir, True)
+        import json
+        domains = {
+            "*.example.com": {"auth": {"cookie": {"type": "login"}}},
+            "wx.example.com": {"metadata": {"select_title": ["h1"]}},
+            "t.example.com": {"type": "alias", "target": "wx.example.com"},
+            "articles.example.com": {"metadata": {"select_title": ["h2"]}},
+        }
+        for rel, payload in (
+            ("adapters/config.jsonc", {"_adapters": [
+                {"id": "defaults", "name": "defaults", "source": "./defaults/adapters.jsonc"}]}),
+            ("adapters/defaults/adapters.jsonc", {"domains": domains}),
+        ):
+            path = os.path.join(self.base_dir, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(json.dumps(payload))
+
+    def test_subdomains_collapse_into_one_entry(self):
+        from site_adapters.views.credentials import _get_domains_needing_auth
+        _cache.invalidate()
+        entries = _get_domains_needing_auth(self.base_dir)
+        self.assertEqual([e['domain'] for e in entries], ['example.com'])
+        self.assertEqual(sorted(entries[0]['covers']),
+                         sorted(['*.example.com', 'wx.example.com',
+                                 't.example.com', 'articles.example.com']))
+
+
+class CredentialMetaRekeyTestCase(TestCase):
+    """凭据目录迁移后，meta 索引里的键要跟着改挂。"""
+
+    def setUp(self):
+        self.base_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.base_dir, True)
+
+    def test_rekey_moves_only_matching_owner_and_domain(self):
+        import json
+        from site_adapters.services.auth import credentials as creds
+        cred_dir = os.path.join(self.base_dir, 'credentials')
+        os.makedirs(cred_dir, exist_ok=True)
+        meta = {'key_fingerprint': 'x', 'credentials': {
+            'cookies:shared:*.example.com:': {'expired_at': '1'},
+            'cookies:shared:*.example.com:metadata': {'expired_at': '2'},
+            'cookies:shared:other.com:': {'expired_at': '3'},
+            'cookies:alice:*.example.com:': {'expired_at': '4'},
+        }}
+        with open(os.path.join(cred_dir, 'encryption.meta'), 'w', encoding='utf-8') as f:
+            f.write(json.dumps(meta))
+
+        with override_settings(LD_SITE_ADAPTERS_DIR=self.base_dir):
+            moved = creds._rekey_meta_domain(
+                cred_source='shared', old='*.example.com', new='example.com')
+            self.assertEqual(moved, 2)
+            after = creds._load_meta()['credentials']
+        self.assertIn('cookies:shared:example.com:', after)
+        self.assertIn('cookies:shared:example.com:metadata', after)
+        self.assertIn('cookies:shared:other.com:', after)
+        self.assertIn('cookies:alice:*.example.com:', after)

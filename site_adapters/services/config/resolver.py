@@ -255,6 +255,9 @@ def _build_section_config(full_config: dict, section: str, base_dir: str, userna
     section_auth_raw = section_data.get('auth') if isinstance(section_data, dict) else None
     auth_disabled = (section_auth_raw is None and
                      isinstance(section_data, dict) and 'auth' in section_data)
+    # 域级 auth: null（loader 已标记）等价于整块关闭，连 defaults.auth 也不合
+    if full_config.get('_auth_disabled'):
+        auth_disabled = True
 
     # Effective cookie scope: '' for domain-level, section name for section-level
     effective_cookie_scope = ''
@@ -262,6 +265,7 @@ def _build_section_config(full_config: dict, section: str, base_dir: str, userna
     # Domain-level auth baseline
     top_auth = full_config.get('auth', {})
     default_auth = default.get('auth', {})
+    credential_domain = full_config.get('_credential_domain', '') or ''
 
     if auth_disabled:
         # auth: null → skip all auth for this section
@@ -284,6 +288,48 @@ def _build_section_config(full_config: dict, section: str, base_dir: str, userna
         # Hostname from the original URL (used for credential lookups with DNS fallback)
         from urllib.parse import urlparse
         hostname = urlparse(full_config.get('_url', '')).hostname or domain_key
+        # 凭据归属域（auth 声明所在的键）。真实 hostname 优先，向上回退覆盖同站
+        # 子域；alias 跨域场景（如 *.larkoffice.com -> *.feishu.cn）只能靠它命中。
+        # section 级 auth 的归属可能来自不同键，优先取本 section 的来源。
+        credential_domain = (
+            (section_data.get('_credential_domain') if isinstance(section_data, dict) else '')
+            or credential_domain
+        )
+        # 优先按凭据归属域读（声明 auth 的键），再回退到真实 hostname：归属域是
+        # 唯一权威来源，避免历史遗留的子域目录遮蔽新写入的那份。
+        lookup_hosts = []
+        for host in (credential_domain, hostname):
+            if host and host not in lookup_hosts:
+                lookup_hosts.append(host)
+
+        def _best_cookie(scope_: str) -> str | None:
+            for host in lookup_hosts:
+                found, _ = get_best_cookie(username=username, hostname=host, scope=scope_)
+                if found:
+                    return found
+            return None
+
+        def _best_headers(scope_: str) -> dict:
+            for host in lookup_hosts:
+                found, _ = get_best_headers(username=username, hostname=host, scope=scope_)
+                if found:
+                    return found
+            return {}
+
+        def _best_basic(scope_: str):
+            for host in lookup_hosts:
+                found, _ = get_best_basic_auth(username=username, hostname=host, scope=scope_)
+                if found:
+                    return found
+            return None
+
+        def _best_token(scope_: str):
+            for host in lookup_hosts:
+                found, _ = get_best_token(username=username, hostname=host, scope=scope_)
+                if found:
+                    return found
+            return None
+
 
         # Cookie config from auth (deep-merge with defaults)
         cookie_config = {}
@@ -300,8 +346,7 @@ def _build_section_config(full_config: dict, section: str, base_dir: str, userna
         user_cookie_str = None
         if cookie_config:
             effective_cookie_scope = section if section_has_cookie else ''
-            user_cookie_str, _ = get_best_cookie(
-                username=username, hostname=hostname, scope=effective_cookie_scope)
+            user_cookie_str = _best_cookie(effective_cookie_scope)
 
             # Cross-scope fallback: if section-level and no cookie found,
             # fall back to domain-level saved cookies. Only block the fallback
@@ -313,8 +358,7 @@ def _build_section_config(full_config: dict, section: str, base_dir: str, userna
                     domain_cookie_type = domain_cookie_cfg.get('type', 'auto')
                 section_cookie_type = cookie_config.get('type', 'auto')
                 if not domain_cookie_type or domain_cookie_type == section_cookie_type:
-                    user_cookie_str, _ = get_best_cookie(
-                        username=username, hostname=hostname, scope='')
+                    user_cookie_str = _best_cookie('')
 
         # --- Headers: read all saved credentials + config defaults ---
         # Priority: existing http headers > saved user/shared credentials > config defaults
@@ -324,12 +368,10 @@ def _build_section_config(full_config: dict, section: str, base_dir: str, userna
                 effective_header_scope = section if section_has_headers else ''
 
                 # Step 1: read ALL saved header credentials (not limited to declared names)
-                all_saved, _ = get_best_headers(
-                    username=username, hostname=hostname, scope=effective_header_scope)
+                all_saved = _best_headers(effective_header_scope)
                 # Section-level: fall back to domain-level if nothing found
                 if not all_saved and section_has_headers:
-                    all_saved, _ = get_best_headers(
-                        username=username, hostname=hostname, scope='')
+                    all_saved = _best_headers('')
 
                 # Step 2: inject saved headers (don't overwrite existing http headers)
                 for name, val in all_saved.items():
@@ -349,14 +391,17 @@ def _build_section_config(full_config: dict, section: str, base_dir: str, userna
         if merged_oauth2.get('enabled', True) and merged_oauth2.get('endpoint'):
             effective_oauth2_scope = section if section_has_oauth2 else ''
             if username:
-                access_token = get_valid_token(merged_oauth2, username, hostname,
-                                                scope=effective_oauth2_scope)
+                access_token = None
+                for host in lookup_hosts:
+                    access_token = get_valid_token(merged_oauth2, username, host,
+                                                   scope=effective_oauth2_scope)
+                    if access_token:
+                        break
                 if access_token:
                     oauth2_headers = get_token_header(merged_oauth2, access_token)
                     headers.update(oauth2_headers)
             else:
-                best_rt, _ = get_best_token(username=username, hostname=hostname,
-                                            scope=effective_oauth2_scope)
+                best_rt = _best_token(effective_oauth2_scope)
                 if best_rt:
                     token_result = _refresh_token(merged_oauth2, best_rt)
                     if token_result:
@@ -367,8 +412,7 @@ def _build_section_config(full_config: dict, section: str, base_dir: str, userna
         merged_basic = merged_auth.get('basic_auth', {})
         if isinstance(merged_basic, dict) and merged_basic.get('enabled', True) and merged_basic:
             effective_basic_scope = section if section_has_basic else ''
-            best_ba, _ = get_best_basic_auth(username=username, hostname=hostname,
-                                             scope=effective_basic_scope)
+            best_ba = _best_basic(effective_basic_scope)
             if best_ba:
                 import base64
                 credentials = f"{best_ba['username']}:{best_ba['password']}"
@@ -386,6 +430,9 @@ def _build_section_config(full_config: dict, section: str, base_dir: str, userna
         '_user_cookie': user_cookie_str,
         '_scope': section,
         '_effective_cookie_scope': effective_cookie_scope,
+        '_credential_domain': (credential_domain
+                               or full_config.get('_domain_key', '')),
+        '_auth_disabled': bool(full_config.get('_auth_disabled')),
         'request_url': merged.get('request_url'),
     }
     if section == 'metadata':

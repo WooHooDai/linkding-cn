@@ -681,6 +681,12 @@ msgstr "检测到最新进度 %(progress)s%"
 msgid "Saved successfully"
 msgstr "保存成功"
 
+msgid "shared by %(count)s domains"
+msgstr "共用 %(count)s 个域名"
+
+msgid "This credential is shared by %(count)s domains. Delete it?"
+msgstr "该凭据由 %(count)s 个域名共用，确认删除？"
+
 #: site_adapters/frontend/adapters.js:160
 msgid "Add credentials"
 msgstr "添加凭据"

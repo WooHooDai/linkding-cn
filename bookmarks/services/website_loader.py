@@ -330,6 +330,7 @@ def _load_with_hooks(url: str, config: dict, scripts: list, username: str = '',
                 cookie_config=config.get("cookie"),
                 url=config.get("_request_url", url),
                 domain_key=config.get("_domain_key"),
+                credential_domain=config.get("_credential_domain", ""),
                 verify_context={"url": url, "status": 0, "title": "", "body_preview": "", "http_engine": config.get("http_engine")},
                 username=username,
                 scope=config.get("_effective_cookie_scope", ""),
@@ -392,6 +393,7 @@ def _load_with_hooks(url: str, config: dict, scripts: list, username: str = '',
                         cookie_config=cookie_config,
                         url=config.get("_request_url", url),
                         domain_key=config.get("_domain_key"),
+                        credential_domain=config.get("_credential_domain", ""),
                         verify_context={"url": url, "status": 0, "title": "", "body_preview": "", "http_engine": config.get("http_engine")},
                         username=username,
                         scope=config.get("_effective_cookie_scope", ""),
@@ -592,6 +594,7 @@ def _load_website_metadata(url: str, config: dict = None, username: str = '', in
                 logger.info("No cookie for auto site %s, acquiring via browser refresh", domain_key)
                 new_cookie = verify_and_refresh(
                     cookie_config=cookie_config, url=fetch_url, domain_key=domain_key,
+                    credential_domain=config.get("_credential_domain", ""),
                     verify_context={"url": fetch_url, "status": 0, "title": "", "body_preview": "", "http_engine": config.get("http_engine")},
                     username=username,
                     scope=config.get('_effective_cookie_scope', ''),
@@ -653,6 +656,7 @@ def _load_website_metadata(url: str, config: dict = None, username: str = '', in
                 )
                 new_cookie = verify_and_refresh(
                     cookie_config=cookie_config, url=fetch_url, domain_key=domain_key,
+                    credential_domain=config.get("_credential_domain", ""),
                     verify_context={
                         "url": fetch_url,
                         "status": exc.status_code or 0,
@@ -711,6 +715,7 @@ def _load_website_metadata(url: str, config: dict = None, username: str = '', in
             before = _cookie_string_from_config(config)
             after = verify_and_refresh(cookie_config=cookie_config, url=fetch_url,
                                        domain_key=domain_key, verify_context=verify_context,
+                                       credential_domain=config.get("_credential_domain", ""),
                                        username=username, scope=config.get('_effective_cookie_scope', ''))
             if after and after != before:
                 # 写回 config：钩子（及调用方）要看到引擎实际使用的最新凭据
@@ -775,6 +780,7 @@ def fetch_page_html(url: str, config: dict = None, username: str = '') -> str:
         domain_key = config.get("_domain_key")
         new_cookie = verify_and_refresh(
             cookie_config=cookie_config, url=fetch_url, domain_key=domain_key,
+            credential_domain=config.get("_credential_domain", ""),
             verify_context={"url": fetch_url, "status": 0, "title": "", "body_preview": "", "http_engine": config.get("http_engine")},
             username=username, scope=scope,
         )
@@ -796,6 +802,7 @@ def fetch_page_html(url: str, config: dict = None, username: str = '') -> str:
                 domain_key = config.get("_domain_key")
                 new_cookie = verify_and_refresh(
                     cookie_config=cookie_config, url=fetch_url, domain_key=domain_key,
+                    credential_domain=config.get("_credential_domain", ""),
                     verify_context={"url": fetch_url, "status": exc.status_code or 0,
                                     "title": "", "body_preview": "",
                                     "http_engine": config.get("http_engine")},
@@ -1825,21 +1832,31 @@ def _cookie_string_from_config(config: dict = None) -> str | None:
         if cookie:
             return cookie
     domain_key = config.get("_domain_key")
+    # 凭据按归属域查（通配键自身不可作为目录名）；声明 auth 的键决定落点
+    cred_domain = config.get("_credential_domain") or domain_key
     scope = config.get("_effective_cookie_scope", "")
-    if domain_key:
+    if cred_domain:
         if isinstance(cookie_config, dict) and cookie_config:
             # Auth config declares cookies: look up the configured scope
             # (both auto and manual credentials qualify).
-            shared, _ = get_shared_cookie(hostname=domain_key, scope=scope)
+            shared, _ = get_shared_cookie(hostname=cred_domain, scope=scope)
             if shared:
                 return shared
-        else:
+            if cred_domain != domain_key:
+                shared, _ = get_shared_cookie(hostname=domain_key, scope=scope)
+                if shared:
+                    return shared
+        elif not config.get("_auth_disabled"):
             # No auth config: implicitly carry only user-provided (manual)
             # cookies. Auto cookies are config-driven and must not bleed
-            # into unconfigured sections.
-            manual = get_implicit_manual_cookie(hostname=domain_key, section_scope=scope)
+            # into unconfigured sections. auth: null 明确关闭时不注入。
+            manual = get_implicit_manual_cookie(hostname=cred_domain, section_scope=scope)
             if manual:
                 return manual
+            if cred_domain != domain_key:
+                manual = get_implicit_manual_cookie(hostname=domain_key, section_scope=scope)
+                if manual:
+                    return manual
     cookies_str = config.get("headers", {}).get("Cookie")
     if cookies_str:
         return cookies_str

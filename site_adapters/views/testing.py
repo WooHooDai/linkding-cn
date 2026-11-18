@@ -685,6 +685,7 @@ def _test_credential(url, base_dir, username, entries):
         cookie_config = config.get('cookie', {}) if config else {}
         before = before_best
         after = verify_and_refresh(cookie_config=cookie_config, url=url, domain_key=domain_key,
+                                   credential_domain=config.get('_credential_domain', ''),
                                    verify_context={'url': url, 'status': 0, 'title': '', 'body_preview': ''},
                                    username=username, scope=test_scope,
                                    dry_run=True) if cookie_config else None

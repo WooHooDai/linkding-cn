@@ -493,6 +493,105 @@ def _resolve_alias(config, domain_map: dict, visited: set | None = None, _depth:
 
 
 # ---------------------------------------------------------------------------
+# Auth 父链继承
+# ---------------------------------------------------------------------------
+#
+# 一个域名键没有声明 auth 时，沿父链向上找第一个声明了 auth 的键，把它整块
+# 继承下来；凭据归属（_credential_domain）跟着声明 auth 的那个键走，于是
+# wx/t/m/articles.zsxq.com 这类同站子域共用一份凭据，而 `*.notion.site` 这种
+# 从未声明 auth 的通配键完全不参与，不会被误合并。
+#
+# 显式关闭：键里写 `"auth": null`。与 section 级 `auth: null` 语义一致。
+
+_MAX_AUTH_CHAIN_DEPTH = 10
+_AUTH_SECTIONS = ('metadata', 'snapshot', 'reader', 'health')
+
+
+
+def _auth_parent_chain(domain_key: str) -> list[str]:
+    """候选键序列：层级优先，同级精确优先。
+
+    a.b.example.com -> a.b.example.com, *.a.b.example.com, b.example.com,
+    *.b.example.com, example.com, *.example.com
+    """
+    host = domain_key[2:] if domain_key.startswith('*.') else domain_key
+    parts = host.split('.')
+    chain = []
+    for i in range(len(parts) - 1):
+        suffix = '.'.join(parts[i:])
+        chain.append(suffix)
+        chain.append('*.' + suffix)
+    return chain
+
+
+def resolve_auth_source(
+    domain_key: str,
+    domain_map: dict,
+    section: str = '',
+    _visited: set | None = None,
+    _depth: int = 0,
+) -> tuple[str, dict | None, str]:
+    """沿父链解析该域名键实际生效的 auth 声明。
+
+    section 为空时取域级 `auth`；指定 section 时取 `{section}.auth`。
+
+    Returns:
+        (source_key, auth_block, status)
+        status: 'own' | 'inherited' | 'disabled' | 'none'
+
+    alias 键先解析到目标键，再从目标键继续沿父链走（同站语义），因此
+    `t.zsxq.com -> wx.zsxq.com` 在 wx 未声明 auth 时会继续命中 `*.zsxq.com`。
+    """
+    if not domain_key or _depth > _MAX_AUTH_CHAIN_DEPTH:
+        return '', None, 'none'
+    visited = _visited if _visited is not None else set()
+    visited.add(domain_key)
+
+    def _auth_block_of(raw: dict):
+        """返回 (是否声明, auth 值)。"""
+        if section:
+            sec = raw.get(section)
+            if isinstance(sec, dict) and 'auth' in sec:
+                return True, sec['auth']
+            return False, None
+        if 'auth' in raw:
+            return True, raw['auth']
+        return False, None
+
+    for candidate in _auth_parent_chain(domain_key):
+        raw = domain_map.get(candidate)
+        if not isinstance(raw, dict):
+            continue
+
+        if raw.get('type') == 'alias':
+            target = raw.get('target')
+            if not target or target in visited:
+                continue
+            key, auth, status = resolve_auth_source(
+                target, domain_map, section, visited, _depth + 1)
+            if key:
+                return key, auth, 'inherited' if key != domain_key else 'own'
+            continue
+
+        declared, auth = _auth_block_of(raw)
+        if not declared:
+            continue
+        if auth is None:
+            return candidate, None, 'disabled'
+        if isinstance(auth, dict) and auth:
+            return candidate, auth, 'own' if candidate == domain_key else 'inherited'
+        # 空 auth 块视为未声明，继续向上找
+    return '', None, 'none'
+
+
+def credential_domain_for(source_key: str) -> str:
+    """凭据归属域：通配键取其后缀（`*.zsxq.com` -> `zsxq.com`）。"""
+    if not source_key:
+        return ''
+    return source_key[2:] if source_key.startswith('*.') else source_key
+
+
+# ---------------------------------------------------------------------------
 # Core: load domain config
 # ---------------------------------------------------------------------------
 
@@ -522,6 +621,67 @@ def _apply_route_matching(url: str, config: dict) -> tuple[dict, str | None]:
             logger.warning("Invalid route pattern: %s", pattern)
             continue
     return config, None
+
+
+def _apply_auth_inheritance(result: dict, domain_key: str, domain_map: dict) -> dict:
+    """把父链继承的 auth 写进结果，并记录凭据归属域。
+
+    自身（含 route 合并后）已声明 auth 时不做继承；`auth: null` 视为显式关闭。
+    域级与 section 级（metadata/snapshot/reader/health）分别沿父链找，因为
+    不少适配器只在 section 上声明 auth。
+    """
+    if 'auth' in result:
+        if result['auth'] is None:
+            result['_auth_disabled'] = True
+        result['_credential_domain'] = credential_domain_for(domain_key) or domain_key
+    else:
+        auth_source, auth_block, auth_status = resolve_auth_source(domain_key, domain_map)
+        if auth_status == 'disabled':
+            result['auth'] = None
+            result['_auth_disabled'] = True
+            result['_auth_source'] = auth_source
+        elif auth_block:
+            result['auth'] = copy.deepcopy(auth_block)
+            result['_auth_source'] = auth_source
+            result['_auth_inherited'] = auth_source != domain_key
+        result['_credential_domain'] = (
+            credential_domain_for(auth_source) if auth_block else domain_key
+        ) or domain_key
+
+    if result.get('_auth_disabled'):
+        return result  # 域级 auth: null 关闭整块，section 也不再继承
+
+    section_creds = []
+    for section in _AUTH_SECTIONS:
+        section_data = result.get(section)
+        if isinstance(section_data, dict) and 'auth' in section_data:
+            # 自己声明也算凭据归属来源（例如通配键在 section 上声明 auth）
+            declared = section_data.get('auth')
+            if isinstance(declared, dict) and declared:
+                section_creds.append(credential_domain_for(domain_key) or domain_key)
+            continue
+        src, block, status = resolve_auth_source(domain_key, domain_map, section=section)
+        if not src:
+            continue
+        target = dict(section_data) if isinstance(section_data, dict) else {}
+        if status == 'disabled':
+            target['auth'] = None
+        elif block:
+            target['auth'] = copy.deepcopy(block)
+        else:
+            continue
+        target['_credential_domain'] = credential_domain_for(src) or domain_key
+        target['_auth_source'] = src
+        section_creds.append(target['_credential_domain'])
+        result[section] = target
+
+    # 域级自身没有 auth、但 section 级声明了：凭据归属仍应按「声明 auth 的键」
+    # 归一（否则通配键会把凭据存成 "*.example.com" 这样的目录名）。
+    if 'auth' not in result and not result.get('_auth_disabled') and section_creds:
+        distinct = {c for c in section_creds if c}
+        if len(distinct) == 1:
+            result['_credential_domain'] = distinct.pop()
+    return result
 
 
 def load_domain_config(url: str, base_dir: str) -> dict | None:
@@ -559,6 +719,8 @@ def load_domain_config(url: str, base_dir: str) -> dict | None:
     result['_domain_key'] = domain_key
     result['_route_key'] = route_key
     result['_raw'] = copy.deepcopy(all_config.get('_raw_domain_configs', {}).get(domain_key, domain_config))
+    # auth 父链继承：仅当自身（含 route 合并后）没有 auth 声明时才向上找
+    _apply_auth_inheritance(result, domain_key, all_config)
     adapter_map = all_config.get('_adapter_map', {})
     adapter = adapter_map.get(domain_key)
     if adapter:
@@ -590,6 +752,7 @@ def show_config(url: str, base_dir: str) -> dict:
     # Apply route matching to merged config
     merged_config = copy.deepcopy(domain_config)
     merged_config, route_key = _apply_route_matching(url, merged_config)
+    _apply_auth_inheritance(merged_config, domain_key, all_config)
     # 展示前合并 builtin 系统基线，口径与 resolver.get_*_config 的
     # deep_merge(builtin, domain) 一致；否则 show-config 只显示用户/域配置，
     # 用户看不到从 builtin 继承的默认键。
@@ -604,6 +767,10 @@ def show_config(url: str, base_dir: str) -> dict:
         'adapter': adapter,
         'route_key': route_key,
         'raw_config': raw_config,
+        'auth_source': merged_config.get('_auth_source', ''),
+        'auth_inherited': bool(merged_config.get('_auth_inherited')),
+        'auth_disabled': bool(merged_config.get('_auth_disabled')),
+        'credential_domain': merged_config.get('_credential_domain', domain_key),
         'merged': merged_config,
     }
     return result

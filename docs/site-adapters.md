@@ -202,6 +202,28 @@ data/site_adapters/
 
 别名链最大深度 10 层，循环引用会被检测并中断。
 
+### auth 继承
+
+`auth` 是唯一会**沿父链继承**的配置块。域名键没有声明 `auth` 时，向上找第一个声明了它的键：
+
+```jsonc
+"domains": {
+  // 声明一次，wx / t / m / articles 四个子域共用
+  "*.example.com": { "auth": { "cookie": { "type": "login" } } },
+  "wx.example.com": { "metadata": { "select_title": ["h1"] } },
+  "t.example.com": { "type": "alias", "target": "wx.example.com" },
+  "articles.example.com": { "metadata": { "select_title": ["h1"] } }
+}
+```
+
+- 查找顺序：层级优先、同级精确优先（`a.b.example.com` → `*.a.b.example.com` → `b.example.com` → `*.b.example.com` → `example.com` → `*.example.com`）。
+- **凭据归属域 = 声明 auth 的那个键**（`*.example.com` → `example.com`）。读写、刷新回写、并发锁都按它归一，所以多个子域只存一份凭据，面板里也只出现一行。
+- `alias` 会先解析到目标键再继续向上找；跨注册域的 alias（`*.a.com` → `*.b.com`）因此也能共用一份凭据。
+- 想同时保留子域差异：子域自己写 `auth` 即可，凭据归属自动变为该子域。
+- **显式关闭**：`"auth": null`。该子域不继承父链 auth，也不注入隐式手动 cookie。
+
+其余配置块（`metadata` / `snapshot` / `reader` / `health`）不继承，仍按「精确匹配优先、否则取最具体的通配键」选一个整块生效。
+
 ### 路径路由（routes）
 
 同一域名、不同 URL 路径可以使用不同规则：
@@ -555,6 +577,7 @@ health 段用于按域名定制「书签健康检查」（书签列表批量 / �
 
 - 凭据使用 Fernet 加密保存在本地；首次加密时自动生成密钥。
 - 凭据分为**用户凭据**和**共享凭据**，用户凭据优先。
+- 凭据按 **auth 归属域** 存放（见「auth 继承」），同一份 auth 覆盖的子域共用一份；面板里这些子域折叠成一行，删除时会影响全部覆盖域名。
 - `auto` 类型的 Cookie 在用户/共享凭据都不存在时会自动获取并保存为共享凭据。
 - 凭据可在 Site Adapters 管理页面查看与维护。
 

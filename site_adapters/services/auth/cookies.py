@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from urllib.parse import urlparse
 
 from bookmarks.utils import atomic_write
 from site_adapters.services.execution_log import log_execution
@@ -127,18 +128,31 @@ _KNOWN_PUBLIC_SUFFIXES = frozenset({
 })
 
 
-def _filter_cookies_for_domain(cookies: list, domain_key: str) -> list:
+def _filter_cookies_for_domain(cookies: list, domain_key: str,
+                               also_host: str = '') -> list:
     """Keep only cookies that apply to the adapter's target domain.
 
     Browser contexts are shared across sites, so a full ``context.cookies()``
     dump can contain credentials for unrelated domains. Persist only cookies
     whose domain matches the target host or its wildcard parent.
+
+    ``also_host`` 用于凭据归属域与登录页不同域的情形（如登录在
+    wx.zsxq.com、凭据存在 zsxq.com）：只落在登录子域上的 host-only cookie
+    同样是这次登录的一部分，不能因为归属域更宽就被丢掉。
     """
     if not cookies or not domain_key:
         return cookies or []
 
-    host = domain_key.removeprefix('*.').lower()
-    wildcard = domain_key.startswith('*.')
+    def _applies(cookie_domain: str, key: str) -> bool:
+        host = key.removeprefix('*.').lower()
+        if key.startswith('*.'):
+            return cookie_domain == host or cookie_domain.endswith('.' + host)
+        return cookie_domain == host or host.endswith('.' + cookie_domain)
+
+    keys = [domain_key]
+    if also_host and also_host != domain_key:
+        keys.append(also_host)
+
     filtered = []
     for cookie in cookies:
         if not isinstance(cookie, dict):
@@ -150,10 +164,7 @@ def _filter_cookies_for_domain(cookies: list, domain_key: str) -> list:
         # 公共后缀 / 裸单 label（如 "com"、"localhost"）不匹配任何目标域
         if '.' not in cookie_domain or cookie_domain in _KNOWN_PUBLIC_SUFFIXES:
             continue
-        if wildcard:
-            if cookie_domain == host or cookie_domain.endswith('.' + host):
-                filtered.append(cookie)
-        elif cookie_domain == host or host.endswith('.' + cookie_domain):
+        if any(_applies(cookie_domain, k) for k in keys):
             filtered.append(cookie)
     return filtered
 
@@ -804,7 +815,8 @@ def refresh_cookie_declarative(refresh_config: dict, url: str,
             data = _load_cookie_data(tmp_path)
             if data and isinstance(data, list):
                 data = _filter_expired(data)
-                data = _filter_cookies_for_domain(data, domain_key)
+                login_host = (urlparse(url).hostname or '') if url else ''
+                data = _filter_cookies_for_domain(data, domain_key, also_host=login_host)
             logger.info("Cookie refresh succeeded: %s (%d cookies)", domain_key, len(data) if data else 0)
             return data if data else []
         else:
@@ -869,7 +881,8 @@ def _mark_login_cookie_expired(source: str | None, username: str,
 def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
                        verify_context: dict, username: str = '',
                        scope: str = '', force_refresh: bool = False,
-                       dry_run: bool = False) -> str | None:
+                       dry_run: bool = False,
+                       credential_domain: str = '') -> str | None:
     """
     完整的 cookie 验证 + 刷新流程。
 
@@ -877,6 +890,8 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
     刷新后写回对应的凭据存储（用户或共享），使用正确的 scope 文件。
     cookie_config: 完整的 cookie 配置块（已合并）
     scope: effective scope ('' for domain-level, section name for section-level)
+    credential_domain: 凭据归属域（声明 auth 的键）。读取仍先按真实 hostname
+        向上回退，写入一律落该域；为空时退化为 domain_key。
     返回 cookie 字符串（可能为 None）。
 
     force_refresh: 即使已有 cookie，也先执行一次浏览器刷新（用于 replace
@@ -896,22 +911,41 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
     # directories), so lookup with the request hostname instead of the
     # wildcard domain key which would otherwise never match.
     lookup_hostname = (urlparse(url).hostname or domain_key).lower()
+    # 写入落点：凭据归属域（同站子域共用一份），而不是当前子域
+    save_domain = (credential_domain or domain_key or lookup_hostname).lower()
+    # 读取顺序：凭据归属域优先（唯一权威来源），再回退请求 hostname，
+    # 这样历史遗留的子域目录不会遮蔽归属域里新写入的那份。
+    lookup_hosts = []
+    for _host in (save_domain, lookup_hostname):
+        if _host and _host not in lookup_hosts:
+            lookup_hosts.append(_host)
+    # 继承来的 auth 若无显式 refresh.url，登录入口用归属站点的根，避免把
+    # 公开文章页当登录入口导致空刷新。
+    entry_url = url
+    if (credential_domain and not cookie_config.get('refresh', {}).get('url')
+            and save_domain != lookup_hostname):
+        entry_url = f'https://{save_domain}/'
 
     # 判断凭据来源
     cookie_str = None
     source = None  # 'user' | 'shared' | None
 
     if username:
-        cookie_str, status = get_user_cookie(
-            username=username, hostname=lookup_hostname, scope=scope)
-        if cookie_str and status == 'ok':
-            source = 'user'
+        for _host in lookup_hosts:
+            cookie_str, status = get_user_cookie(
+                username=username, hostname=_host, scope=scope)
+            if cookie_str and status == 'ok':
+                source = 'user'
+                break
+            cookie_str = None
 
     if not cookie_str:
-        cookie_str, status = get_shared_cookie(
-            hostname=lookup_hostname, scope=scope)
-        if cookie_str and status == 'ok':
-            source = 'shared'
+        for _host in lookup_hosts:
+            cookie_str, status = get_shared_cookie(hostname=_host, scope=scope)
+            if cookie_str and status == 'ok':
+                source = 'shared'
+                break
+            cookie_str = None
 
     def _save_cookies(cookie_list: list):
         """将 cookie 列表保存到对应的凭据存储（使用正确的 scope）。"""
@@ -921,20 +955,24 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
         if not cookie_str_save:
             return
         if source == 'user' and username:
-            save_user_cookie(username=username, domain=domain_key,
+            save_user_cookie(username=username, domain=save_domain,
                              cookie_str=cookie_str_save, scope=scope, source='auto')
         else:
-            save_shared_cookie(domain=domain_key, cookie_str=cookie_str_save,
+            save_shared_cookie(domain=save_domain, cookie_str=cookie_str_save,
                                scope=scope, source='auto')
 
     def _peek_cookie() -> str | None:
         """锁内复查当前 scope 凭据（等待锁期间其他线程可能已刷新）。"""
         if source == 'user' and username:
-            c, _ = get_user_cookie(username=username, hostname=lookup_hostname, scope=scope)
+            for _host in lookup_hosts:
+                c, _ = get_user_cookie(username=username, hostname=_host, scope=scope)
+                if c:
+                    return c
+        for _host in lookup_hosts:
+            c, _ = get_shared_cookie(hostname=_host, scope=scope)
             if c:
                 return c
-        c, _ = get_shared_cookie(hostname=lookup_hostname, scope=scope)
-        return c
+        return None
 
     def _refresh_locked() -> str | None:
         """域名+profile 锁内刷新：并发只启动一次浏览器，其余线程复用刷新结果。
@@ -947,24 +985,24 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
         避免下一轮立即再开浏览器（death loop）。
         """
         profile_key = _profile_key_for_refresh(cookie_config.get('refresh', {}))
-        key = f"{profile_key}:{domain_key or lookup_hostname}"
+        key = f"{profile_key}:{save_domain or lookup_hostname}"
         with _domain_refresh_lock(key):
             now = time.monotonic()
             existing = _peek_cookie()
             if existing and (now - _last_refresh_time.get(key, 0)) < REFRESH_REUSE_WINDOW_SEC:
                 return existing
-            data = refresh_cookie_declarative(cookie_config['refresh'], url, domain_key)
+            data = refresh_cookie_declarative(cookie_config['refresh'], entry_url, save_domain)
             if not data:
                 # 空结果 / 失败：打复用窗口让等待线程复用旧 cookie，同时
                 # set_cooldown 让 refresh_cookie_declarative 内的 60s 冷却生效，
                 # 避免下一轮立即再开浏览器。
                 _last_refresh_time[key] = time.monotonic()
-                _set_cooldown(domain_key)
+                _set_cooldown(save_domain)
                 return None
             try:
                 _save_cookies(data)
             except Exception as e:
-                logger.error("Failed to save cookies to credentials for %s: %s", domain_key, e)
+                logger.error("Failed to save cookies to credentials for %s: %s", save_domain, e)
                 return None
             _last_refresh_time[key] = time.monotonic()
             return _cookie_data_to_string(data)
@@ -980,7 +1018,7 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
     def _mark_expired_if_needed():
         """dry_run 模式下不把现有 cookie 标记过期（测试面板只读诊断）。"""
         if not dry_run:
-            _mark_login_cookie_expired(source, username, domain_key, scope)
+            _mark_login_cookie_expired(source, username, save_domain, scope)
 
     # Force refresh: replace hooks may return empty metadata even though a
     # cookie exists (e.g. the server rejected a just-acquired token).

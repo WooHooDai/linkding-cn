@@ -179,6 +179,16 @@ function initAdapters() {
     e.preventDefault();
     e.stopPropagation();
 
+    // 凭据按归属域共享：删除会同时影响该域下所有子域，先讲清楚范围
+    var sharedInfo = allDomains.find(function(a) {
+      return (a.d || a.domain) === btn.dataset.domain;
+    });
+    if (sharedInfo && sharedInfo.covers && sharedInfo.covers.length > 1) {
+      btn.setAttribute('ld-confirm-question',
+        gettext('This credential is shared by %(count)s domains. Delete it?')
+          .replace('%(count)s', String(sharedInfo.covers.length)));
+    }
+
     var popup = document.createElement('ld-confirm-popup');
     popup._button = btn;
     popup._onConfirm = function() {
@@ -592,7 +602,12 @@ function initAdapters() {
           if (d.ha || (d.needs_headers && d.needs_headers.length)) labels.push(gettext('Header'));
           if (d.t || d.needs_oauth2) labels.push(gettext('Token'));
           if (d.b || d.needs_basic_auth) labels.push(gettext('Basic Auth'));
-          item.innerHTML = '<span>' + escapeHtml(d.d || d.domain) + (labels.length ? ' <span class="text-gray" style="font-size:12px">(' + escapeHtml(labels.join(' + ')) + ')</span>' : '') + '</span>';
+          var coversHint = (d.covers && d.covers.length > 1)
+            ? ' <span class="text-gray" style="font-size:12px">· '
+              + escapeHtml(gettext('shared by %(count)s domains').replace('%(count)s', String(d.covers.length)))
+              + '</span>'
+            : '';
+          item.innerHTML = '<span>' + escapeHtml(d.d || d.domain) + (labels.length ? ' <span class="text-gray" style="font-size:12px">(' + escapeHtml(labels.join(' + ')) + ')</span>' : '') + coversHint + '</span>';
           item.addEventListener('mousedown', function(ev) {
             ev.preventDefault();
             dInput.value = d.d || d.domain;
@@ -631,8 +646,9 @@ function initAdapters() {
           if (urls.matchDomain) {
             apiGet(urls.matchDomain + '?domain=' + encodeURIComponent(val)).then(function(data) {
               if (data.matched) {
-                // Switch to configured mode
-                var matchedDomain = data.domain_key;
+                // Switch to configured mode。凭据按归属域保存（同站子域共用
+                // 一份），所以这里回填 credential_domain 而不是配置键。
+                var matchedDomain = data.credential_domain || data.domain_key;
                 dInput2.value = matchedDomain;
                 if (domainHidden) { domainHidden.hidden = false; domainHidden.value = matchedDomain; }
                 // Update auth requirements display from new section-aware structure

@@ -36,12 +36,17 @@ def _validate_scope(scope: str) -> str:
 
 
 def _get_domains_needing_auth(base_dir):
-    """Return list of domains with their auth requirements (section-aware)."""
+    """Return list of domains with their auth requirements (section-aware).
+
+    按凭据归属域聚合：同一份 auth 声明覆盖的多个子域只呈现一条，避免面板里
+    出现 wx/t/m 三行各自输入、实际却写进同一份凭据的错觉。
+    """
     domains = []
     if not base_dir or not os.path.isdir(base_dir):
         return domains
     from site_adapters.services.config.loader import _cache
     all_config = _cache.load(base_dir)
+    grouped = {}
     for key in sorted(k for k in all_config if k != 'defaults' and not k.startswith('_')):
         req = get_auth_requirements_for_domain_key(key, base_dir=base_dir)
         domain_auth = req.get('domain', {})
@@ -56,13 +61,22 @@ def _get_domains_needing_auth(base_dir):
                sec_auth.get('oauth2') or sec_auth.get('basic_auth'):
                 has_any = True
 
-        if has_any:
-            domains.append({
-                'domain': key,
+        if not has_any:
+            continue
+        cred_domain = req.get('credential_domain') or key
+        entry = grouped.get(cred_domain)
+        if entry is None:
+            grouped[cred_domain] = {
+                'domain': cred_domain,
                 'domain_auth': domain_auth,
                 'sections': sections,
-            })
-    return domains
+                'covers': [key],
+                'auth_source': domain_auth.get('auth_source', ''),
+                'auth_inherited': bool(domain_auth.get('auth_inherited')),
+            }
+        else:
+            entry['covers'].append(key)
+    return sorted(grouped.values(), key=lambda item: item['domain'])
 
 
 @login_required
@@ -208,6 +222,7 @@ def match_domain_config(request):
         return JsonResponse({
             'matched': True,
             'domain_key': domain_key,
+            'credential_domain': config.get('_credential_domain') or domain_key,
             'auth_requirements': auth_req,
         })
     return JsonResponse({'matched': False})

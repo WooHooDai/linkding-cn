@@ -285,7 +285,8 @@ def _build_site_adapter_options(url: str, config: dict) -> tuple[list[str], list
     snapshot_scope = config.get("_effective_cookie_scope", "")
     if user_cookie:
         cookie_file = generate_temp_cookies_file(
-            domain_key=config.get("_domain_key") or config.get("domain_key", ""),
+            domain_key=(config.get("_credential_domain")
+                        or config.get("_domain_key") or config.get("domain_key", "")),
             cookie_str=user_cookie, scope=snapshot_scope)
         if cookie_file:
             temp_files.append(cookie_file)
@@ -295,11 +296,17 @@ def _build_site_adapter_options(url: str, config: dict) -> tuple[list[str], list
     # refresh leftovers would be forced onto every snapshot.
     if not cookie_file and (config.get("_domain_key") or config.get("domain_key")):
         domain_key = config.get("_domain_key") or config.get("domain_key")
-        manual_cookie = get_implicit_manual_cookie(
-            hostname=domain_key, section_scope=snapshot_scope)
+        cred_domain = config.get("_credential_domain") or domain_key
+        manual_cookie = None
+        if not config.get("_auth_disabled"):
+            manual_cookie = get_implicit_manual_cookie(
+                hostname=cred_domain, section_scope=snapshot_scope)
+            if not manual_cookie and cred_domain != domain_key:
+                manual_cookie = get_implicit_manual_cookie(
+                    hostname=domain_key, section_scope=snapshot_scope)
         if manual_cookie:
             cookie_file = generate_temp_cookies_file(
-                domain_key=domain_key, cookie_str=manual_cookie, scope=snapshot_scope)
+                domain_key=cred_domain, cookie_str=manual_cookie, scope=snapshot_scope)
             if cookie_file:
                 temp_files.append(cookie_file)
     if cookie_file:

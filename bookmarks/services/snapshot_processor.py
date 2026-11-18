@@ -276,6 +276,7 @@ def _verify_snapshot_cookie(url: str, filepath: str, config: dict) -> bool:
         cookie_config=cookie_config,
         url=config.get("_request_url", url),
         domain_key=domain_key,
+        credential_domain=config.get("_credential_domain", ""),
         verify_context={"url": config.get("_request_url", url), "html_path": filepath},
         scope=config.get('_effective_cookie_scope', ''),
     )
@@ -343,6 +344,7 @@ def create_snapshot(
                     cookie_config=cookie_config,
                     url=config.get("_request_url", url),
                     domain_key=domain_key,
+                    credential_domain=config.get("_credential_domain", ""),
                     verify_context={"url": config.get("_request_url", url), "title": "", "body_preview": ""},
                     scope=config.get('_effective_cookie_scope', ''),
                 )
