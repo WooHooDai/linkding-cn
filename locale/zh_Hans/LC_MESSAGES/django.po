@@ -277,7 +277,9 @@ msgstr "只改变配色，布局保持不变。"
 msgid "More skins"
 msgstr "更多皮肤"
 
-msgid "Import a CSS file whose header contains an @skin block. Imported skins are stored in your data directory."
+msgid ""
+"Import a CSS file whose header contains an @skin block. Imported skins are "
+"stored in your data directory."
 msgstr "导入带 @skin 头注释的 CSS 文件；导入的皮肤保存在数据目录中。"
 
 msgid "Import"
@@ -295,7 +297,9 @@ msgstr "皮肤已删除。"
 msgid "Only imported skins can be deleted."
 msgstr "只能删除导入的皮肤。"
 
-msgid "Each skin ships with a light and a dark variant; the theme setting decides which one is used."
+msgid ""
+"Each skin ships with a light and a dark variant; the theme setting decides "
+"which one is used."
 msgstr "每套皮肤包含浅色、深色两种配色，实际生效配色由主题控制。"
 
 msgid "Skin import expects a file upload."
@@ -477,7 +481,8 @@ msgstr "隐藏"
 msgid "Disabled"
 msgstr "禁用"
 
-#: bookmarks/models.py:1012 bookmarks/templates/bookmarks/details/modal.html:74
+#: bookmarks/models.py:1012
+#: bookmarks/templates/bookmarks/details/modal.html:74
 #: bookmarks/templates/bookmarks/reader/read_unavailable.html:71
 msgid "Latest snapshot"
 msgstr "最新快照"
@@ -683,7 +688,8 @@ msgstr "高亮"
 msgid "Edit"
 msgstr "编辑"
 
-#: bookmarks/models.py:1189 bookmarks/templates/bookmarks/bulk_edit/bar.html:60
+#: bookmarks/models.py:1189
+#: bookmarks/templates/bookmarks/bulk_edit/bar.html:60
 #: bookmarks/templates/bookmarks/list/parts/actions.html:58
 #: bookmarks/templates/bookmarks/list/parts/actions.html:61
 msgid "Archive"
@@ -723,7 +729,8 @@ msgstr "健康状态"
 #: bookmarks/models.py:1241 bookmarks/models.py:1669
 #: bookmarks/templates/bookmarks/bulk_edit/metadata_panel.html:14
 #: bookmarks/templates/bookmarks/bulk_edit/metadata_panel.html:17
-#: bookmarks/templates/bookmarks/form.html:11 bookmarks/views/bookmarks.py:1152
+#: bookmarks/templates/bookmarks/form.html:11
+#: bookmarks/views/bookmarks.py:1152
 msgid "Title"
 msgstr "标题"
 
@@ -732,7 +739,8 @@ msgstr "标题"
 #: bookmarks/templates/bookmarks/bulk_edit/metadata_panel.html:38
 #: bookmarks/templates/bookmarks/details/form.html:97
 #: bookmarks/templates/bookmarks/details/modal.html:274
-#: bookmarks/templates/bookmarks/form.html:81 bookmarks/views/bookmarks.py:1153
+#: bookmarks/templates/bookmarks/form.html:81
+#: bookmarks/views/bookmarks.py:1153
 #: site_adapters/templates/site_adapters/site_adapters.html:160
 msgid "Description"
 msgstr "描述"
@@ -1263,7 +1271,8 @@ msgstr "已归档"
 #: bookmarks/templates/bookmarks/details/form.html:50
 #: bookmarks/templates/bookmarks/details/modal.html:182
 #: bookmarks/templates/bookmarks/details/modal.html:184
-#: bookmarks/templates/bookmarks/search.html:61 bookmarks/views/contexts.py:555
+#: bookmarks/templates/bookmarks/search.html:61
+#: bookmarks/views/contexts.py:555
 msgid "Unread"
 msgstr "未读"
 
@@ -1624,7 +1633,8 @@ msgid "Display Favicons"
 msgstr "显示 Favicons"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:13
-msgid "Enabling this feature downloads all missing favicons in the background."
+msgid ""
+"Enabling this feature downloads all missing favicons in the background."
 msgstr "启用此功能将在后台下载所有缺失的 favicon。"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:30
@@ -1822,12 +1832,10 @@ msgstr "搜索词胶囊"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_page.html
 msgid ""
-"Experimental feature: it may change a lot, or be removed, in the future.§"
-"Split search terms into chips in the search bar, so you can tell different "
-"term types apart and remove individual terms quickly."
-msgstr ""
-"实验性功能：未来可能有较大变化，或被移除。§将搜索框中的搜索词拆分成多个胶囊，方便区分搜索词类型、"
-"快速移除部分搜索词。"
+"Experimental feature: it may change a lot, or be removed, in the "
+"future.§Split search terms into chips in the search bar, so you can tell "
+"different term types apart and remove individual terms quickly."
+msgstr "实验性功能：未来可能有较大变化，或被移除。§将搜索框中的搜索词拆分成多个胶囊，方便区分搜索词类型、快速移除部分搜索词。"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_page.html:124
 msgid "In strict mode, tags must be prefixed with a hash character (#)."
@@ -2081,7 +2089,8 @@ msgid "Highlights per page"
 msgstr "每页高亮数"
 
 #: bookmarks/templates/bookmarks/highlights/layout_drawer.html:89
-msgid "Group highlights by bookmark, by website domain, or by highlight color."
+msgid ""
+"Group highlights by bookmark, by website domain, or by highlight color."
 msgstr "按书签、网站域名或高亮颜色分组。"
 
 #: bookmarks/templates/bookmarks/highlights/layout_drawer.html:123
@@ -2922,7 +2931,8 @@ msgid "Automatically add tags to bookmarks based on custom rules."
 msgstr "根据自定义规则自动为书签添加标签。"
 
 #: bookmarks/templates/settings/general.html:240
-msgid "Each line is one rule that maps a URL to one or more tags. For example:"
+msgid ""
+"Each line is one rule that maps a URL to one or more tags. For example:"
 msgstr "每行一条规则，将 URL 映射到一个或多个标签。例如："
 
 #: bookmarks/templates/settings/general.html:288
@@ -3007,7 +3017,8 @@ msgid "Search bar follows"
 msgstr "搜索栏跟随"
 
 #: bookmarks/templates/settings/general.html:576
-msgid "Keep the search and action controls pinned to the top while you scroll."
+msgid ""
+"Keep the search and action controls pinned to the top while you scroll."
 msgstr "滚动时将搜索和操作控件固定在顶部。"
 
 #: bookmarks/templates/settings/general.html:586
@@ -4000,7 +4011,9 @@ msgid "Sharing scope"
 msgstr "分享范围"
 
 #: bookmarks/templates/settings/general.html
-msgid "Set the sharing scope of your <a href=\"%(shared_bookmarks_url)s\">shared bookmarks</a>:"
+msgid ""
+"Set the sharing scope of your <a href=\"%(shared_bookmarks_url)s\">shared "
+"bookmarks</a>:"
 msgstr "设置你<a href=\"%(shared_bookmarks_url)s\">已分享书签</a>的分享范围："
 
 #: bookmarks/templates/settings/general.html
@@ -4050,10 +4063,9 @@ msgstr "未知颜色。"
 msgid "No highlights were changed."
 msgstr "没有高亮被修改。"
 
-#, fuzzy
-
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:140
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:149
+#, fuzzy
 msgid "Description style"
 msgstr "描述样式"
 
@@ -4225,10 +4237,13 @@ msgstr "快照引擎失败"
 msgid "Snapshot engine timed out"
 msgstr "快照引擎超时"
 
-msgid "The adapter configuration for this site is invalid. Fix it in the settings."
+msgid ""
+"The adapter configuration for this site is invalid. Fix it in the settings."
 msgstr "该站点的适配器配置无效，请在设置中修正。"
 
-msgid "The adapter rejected this URL on purpose. Adjust the adapter rules if this is unexpected."
+msgid ""
+"The adapter rejected this URL on purpose. Adjust the adapter rules if this "
+"is unexpected."
 msgstr "该 URL 被适配器主动拒绝。若非预期，请调整适配器规则。"
 
 msgid "The engine produced an empty snapshot. Try again."
@@ -4312,7 +4327,8 @@ msgstr "该站点的适配器配置禁用了快照。"
 msgid "Test finished without blocking problems"
 msgstr "测试完成，没有阻断性问题"
 
-msgid "Check whether the link still exists. If it was removed, delete the bookmark."
+msgid ""
+"Check whether the link still exists. If it was removed, delete the bookmark."
 msgstr "确认链接是否仍然有效；若确认已删除，可以删除这条书签。"
 
 msgid "Page not found or removed"
@@ -4360,7 +4376,9 @@ msgstr "路由"
 msgid "Run test"
 msgstr "运行测试"
 
-msgid "Runs health, metadata, snapshot and reader synchronously. Temporary files are removed after 30 minutes or when you run a new test."
+msgid ""
+"Runs health, metadata, snapshot and reader synchronously. Temporary files "
+"are removed after 30 minutes or when you run a new test."
 msgstr "同步依次执行健康检查、元数据、快照与阅读。临时文件在 30 分钟后或下次运行测试时删除。"
 
 msgid "Snapshot came back empty."
@@ -4477,7 +4495,9 @@ msgstr "成功于"
 msgid "Authentication credentials"
 msgstr "认证凭据"
 
-msgid "Declared credentials come from the matched adapter; current credentials are what this account actually has."
+msgid ""
+"Declared credentials come from the matched adapter; current credentials are "
+"what this account actually has."
 msgstr "声明凭据来自命中的适配器配置；当前凭据是当前账号实际拥有的凭据。"
 
 msgid "Bookmark #%(id)s"
@@ -4522,7 +4542,11 @@ msgstr "警告"
 msgid "Error"
 msgstr "错误"
 
-msgid "This version replaces the search engine with a new implementation that supports logical operators (and, or, not). If you run into any issues with the new search, you can switch back to the old one by enabling legacy search in the settings."
+msgid ""
+"This version replaces the search engine with a new implementation that "
+"supports logical operators (and, or, not). If you run into any issues with "
+"the new search, you can switch back to the old one by enabling legacy search"
+" in the settings."
 msgstr "此版本用新实现替换了搜索引擎，支持逻辑运算符（and、or、not）。如果新搜索遇到问题，可以在设置中启用旧版搜索切回原来的实现。"
 
 #: bookmarks/services/search_syntax.py
@@ -4544,3 +4568,569 @@ msgstr "标记"
 #: bookmarks/templates/bookmarks/details/modal.html
 msgid "Add author"
 msgstr "添加作者"
+
+msgid "New"
+msgstr "新增"
+
+msgid "New filter"
+msgstr "新增过滤器"
+
+msgid "New filter - Linkding"
+msgstr "新增过滤器 - Linkding"
+
+msgid "Parent bundle"
+msgstr "父级过滤器"
+
+msgid ""
+"The icon is optional: one character (usually an emoji) shown in front of the"
+" name."
+msgstr "图标可选：一个字符（通常是 emoji），显示在名称前面。"
+
+msgid ""
+"Once filter conditions are set, this bundle can no longer act as a parent "
+"bundle."
+msgstr "设置筛选条件后，此过滤器将无法作为父过滤器。"
+
+msgid "Filter conditions"
+msgstr "筛选条件"
+
+msgid "Please enter a single character."
+msgstr "请输入单个字符。"
+
+msgid ""
+"Pick an existing bundle or type a path; levels are separated by “/”. Missing"
+" levels are created automatically. Leave empty to place this bundle at the "
+"top level. Bundles that already have filter conditions cannot hold sub-"
+"items, so they are not offered here."
+msgstr ""
+"可直接输入或从下拉选择已有过滤器；层级用“/”分隔，缺失的层级会自动创建；留空则位于顶层。已有筛选条件的过滤器不能容纳子项，因此不会出现在下拉列表里。"
+
+msgid "e.g. Life/Music (empty for top level)"
+msgstr "例如 生活/乐趣（留空表示顶层）"
+
+msgid "Please enter a name."
+msgstr "请输入名称。"
+
+msgid "Invalid level name in the path."
+msgstr "层级名称无效。"
+
+msgid "A bundle cannot be moved into its own subtree."
+msgstr "不能把过滤器移动到它自己的子树里。"
+
+msgid "The parent bundle has filter conditions."
+msgstr "父级过滤器带有筛选条件。"
+
+msgid ""
+"A bundle with child bundles cannot have filter conditions. Convert it into a"
+" group first."
+msgstr "有子项的过滤器不能设置筛选条件，请先把它转换为分组。"
+
+msgid ""
+"Bundle '%(bundle_name)s' has sub-items and cannot be deleted directly. "
+"Delete its sub-items first."
+msgstr "过滤器“%(bundle_name)s”下还有子项，不能直接删除，请先删除它的子项。"
+
+msgid ""
+"Bundle '%(bundle_name)s' was converted into a group and moved under "
+"'%(group_name)s'."
+msgstr "过滤器“%(bundle_name)s”已转换为分组，并移动到“%(group_name)s”下。"
+
+msgid "Convert it into a group and continue"
+msgstr "转换为分组并继续"
+
+msgid ""
+"Please confirm converting \"%(name)s\" into a group before adding a sub-"
+"item."
+msgstr "请先确认把“%(name)s”转换为分组，再添加子项。"
+
+msgid ""
+"“{{ name }}” currently has filter conditions. Creating a sub-item will "
+"convert it into a group: the original filter is kept as a child item."
+msgstr "“{{ name }}”当前带有筛选条件。添加子项会把它转换为分组：原有筛选会保留为一个子项。"
+
+msgid ""
+"The name cannot contain \"%(separator)s\", which is used as the level "
+"separator."
+msgstr "名称不能包含“%(separator)s”，它是层级分隔符。"
+
+msgid ""
+"This bundle has %(counter)s sub-item, so it acts as a group: it shows the "
+"union of its sub-items and does not filter bookmarks itself. Its filter "
+"conditions are hidden below."
+msgid_plural ""
+"This bundle has %(counter)s sub-items, so it acts as a group: it shows the "
+"union of its sub-items and does not filter bookmarks itself. Its filter "
+"conditions are hidden below."
+msgstr[0] "该过滤器有 %(counter)s 个子项，因此作为分组：显示子项筛选结果的并集，自身不筛选书签，下方筛选条件已隐藏。"
+msgstr[1] "该过滤器有 %(counter)s 个子项，因此作为分组：显示子项筛选结果的并集，自身不筛选书签，下方筛选条件已隐藏。"
+
+msgid ""
+"Show the number of bookmarks in the sidebar. Bundles that act as a group do "
+"not show any count."
+msgstr "在侧边栏显示书签数量。作为分组的过滤器不显示任何计数。"
+
+msgid ""
+"This bundle has sub-items, so it acts as a group: it shows the union of its "
+"sub-items and does not filter bookmarks itself. Its filter conditions are "
+"hidden below."
+msgstr "该过滤器有子项，因此作为分组：显示子项筛选结果的并集，自身不筛选书签，下方筛选条件已隐藏。"
+
+msgid ""
+"Pick an existing bundle or type a path. Levels are separated by “/”, missing"
+" levels are created automatically, and leaving it empty puts this bundle at "
+"the top level. Bundles that already have filter conditions cannot be a "
+"parent, so they are not offered here."
+msgstr ""
+"可直接输入或从下拉选择已有过滤器。层级用“/”分隔，缺失的层级会自动创建；留空则位于顶层。已有筛选条件的过滤器不能作为父级，因此不会出现在下拉列表里。"
+
+msgid "Or type a single character"
+msgstr "或输入 1 个字符"
+
+msgid "Click to change the icon"
+msgstr "点击更换图标"
+
+msgid "Click to rename"
+msgstr "点击重命名"
+
+msgid "Invalid icon."
+msgstr "图标无效。"
+
+msgid "Only show shared bookmarks, or only unshared ones."
+msgstr "只显示已分享的书签，或只显示未分享的。"
+
+msgid "Only show unread bookmarks, or only read ones."
+msgstr "只显示未读的书签，或只显示已读的。"
+
+msgid "Only show bookmarks that have tags, or only ones without tags."
+msgstr "只显示带标签的书签，或只显示没有标签的。"
+
+msgid "Only show bookmarks with highlights, or only ones without."
+msgstr "只显示带有高亮的书签，或只显示没有高亮的。"
+
+msgid "Only show bookmarks with annotations, or only ones without."
+msgstr "只显示带有批注的书签，或只显示没有批注的。"
+
+msgid "Filter by when the bookmark was added, modified, or deleted."
+msgstr "按书签的添加、修改或删除时间筛选。"
+
+msgid ""
+"Choose between a fixed date range and a moving window such as “last 7 days”."
+msgstr "可以选固定日期区间，也可以选“最近 7 天”这类相对区间。"
+
+msgid "Only show bookmarks that have an HTML snapshot, or only ones without."
+msgstr "只显示有网页快照的书签，或只显示没有的。"
+
+msgid "Only show bookmarks that have a preview image, or only ones without."
+msgstr "只显示有预览图的书签，或只显示没有的。"
+
+msgid "A bundle with this name already exists in this level."
+msgstr "同一层级下已经有同名过滤器。"
+
+msgid "Search for more icons"
+msgstr "搜索更多图标"
+
+msgid "Loading..."
+msgstr "加载中…"
+
+msgid "No icons found"
+msgstr "没有找到图标"
+
+msgid "Search failed"
+msgstr "搜索失败"
+
+msgid "Choose an existing bundle"
+msgstr "选择已有过滤器"
+
+msgid "Top level"
+msgstr "顶层"
+
+msgid ""
+"This bundle has sub-items. Delete or move its sub-items first, otherwise the"
+" whole tree would be removed."
+msgstr "该过滤器下还有子过滤器，请先删除或移走子过滤器，否则会连带删掉整棵子树。"
+
+msgid "Custom character/emoji"
+msgstr "自定义字符/emoji"
+
+msgid "This cannot be undone after deletion."
+msgstr "删除后不可撤销"
+
+msgid ""
+"A bundle with this name already exists at this level. Change the name or the"
+" parent level before saving."
+msgstr "同一层级下已有同名过滤器，请修改名称或父级过滤器后再保存。"
+
+msgid ""
+"This parent bundle has filter conditions and cannot hold child bundles. "
+"Convert it into a group first."
+msgstr "该父级过滤器带有筛选条件，不能再容纳子过滤器，请先把它转换为分组。"
+
+msgid ""
+"This bundle has child bundles, so filter conditions cannot be turned on. "
+"Move its children out first."
+msgstr "该过滤器下有子过滤器，不能启用筛选条件，请先把子过滤器移走。"
+
+msgid "Clear selection"
+msgstr "清空选择"
+
+msgid "Health/Exercise/Running"
+msgstr "健康/运动/跑步"
+
+msgid "Leave it empty to keep this filter at the top level."
+msgstr "可留空，将当前过滤器作为顶层过滤器。"
+
+msgid ""
+"Pick an existing filter. Filters that already have filter conditions cannot "
+"be a parent, so they are not listed here."
+msgstr "可选择已有过滤器，已有筛选条件的过滤器不能作为父级，因此不会出现在列表里。"
+
+msgid ""
+"You can also type a path with “/” for multiple levels, e.g. “Level 1/Level "
+"2/Level 3”. Missing levels are created automatically."
+msgstr "可手动输入，支持使用“/”表示多层级，如“第一级/第二级/第三级”，缺失的层级过滤器会被自动创建。"
+
+msgid "%(children)s child filters, containing %(count)s unique bookmarks"
+msgstr "共 %(children)s 个子过滤器，包含 %(count)s 个去重书签"
+
+msgid "Containing %(count)s matching bookmark"
+msgid_plural "Containing %(count)s matching bookmarks"
+msgstr[0] "包含 %(count)s 个匹配的书签"
+msgstr[1] "包含 %(count)s 个匹配的书签"
+
+msgid ""
+"Invalid token header. Token string should not contain invalid characters."
+msgstr "无效的令牌请求头。令牌字符串不应包含无效字符。"
+
+msgid ""
+"How many days a health check result stays valid before it is considered "
+"expired. Leave empty to use the global default (LINK_HEALTH_MAX_AGE_DAYS, "
+"default 15)."
+msgstr "健康检查结果的有效期（天）。留空则使用全局默认值（LINK_HEALTH_MAX_AGE_DAYS，默认 15）。"
+
+msgid ""
+"Number of parallel health check workers. Leave empty to use the global "
+"default (LD_HEALTH_CHECK_WORKERS, default 8)."
+msgstr "并行健康检查 worker 数。留空则使用全局默认值（LD_HEALTH_CHECK_WORKERS，默认 8）。"
+
+msgid ""
+"Minimum interval between requests to the same domain. Leave empty to use the"
+" global default (LD_METADATA_DOMAIN_COOLDOWN_SEC)."
+msgstr "同一域名请求的最小间隔（秒）。留空则使用全局默认值（LD_METADATA_DOMAIN_COOLDOWN_SEC）。"
+
+msgid ""
+"The form has been pre-filled with the existing bookmark, and saving it will "
+"update the existing bookmark."
+msgstr "本页面将使用现有书签的信息填充，保存本页面将更新现有书签信息。"
+
+msgid ""
+"This URL is already bookmarked, but the bookmark is currently in the trash."
+msgstr "该 URL 书签已存在，但当前位于回收站。"
+
+msgid ""
+"The form has been pre-filled with the existing bookmark, and saving it will "
+"update and restore that bookmark."
+msgstr "本页面将使用现有书签的信息填充，保存本页面将更新并恢复该书签。"
+
+msgid ""
+"Unread bookmarks can be filtered and marked as read after you have reviewed "
+"them."
+msgstr "未读书签可以被筛选，并可在查看后标记为已读。"
+
+msgid ""
+"Quick tags allow adding one or more specified tags to a bookmark with a "
+"single click."
+msgstr "快捷标签允许一键为书签添加一个或多个指定标签。"
+
+msgid ""
+"Quick tags can be displayed directly on the bookmark action bar, or "
+"collected in a quick tags submenu."
+msgstr "快捷标签可以直接显示在书签操作栏中，或收纳到快捷标签子菜单中。"
+
+msgid ""
+"Automatically load favicons for bookmarked websites and display them next to"
+" each bookmark."
+msgstr "自动为收藏的网站加载 favicon 并显示在每个书签旁边。"
+
+msgid ""
+"Automatically load preview images for bookmarked websites and display them "
+"next to each bookmark."
+msgstr "自动为收藏的网站加载预览图并显示在每个书签旁边。"
+
+msgid ""
+"Enabling this feature downloads missing preview images in the background."
+msgstr "启用此功能将在后台下载缺失的预览图。"
+
+msgid ""
+"Show a placeholder image when a bookmark has no preview image or the preview"
+" image cannot be loaded."
+msgstr "当书签没有预览图或预览图加载失败时显示占位图。"
+
+msgid ""
+"Prefetch internal links when users hover over them. This improves perceived "
+"speed, but increases server load."
+msgstr "当用户悬停时预取内部链接。这能提升感知速度，但会增加服务器负载。"
+
+msgid ""
+"Toolbar items stay hidden until you hover a bookmark, and the bookmark date "
+"is always shown."
+msgstr "工具栏项默认隐藏，悬停书签才显示；书签日期始终显示。"
+
+msgid ""
+"Group bookmarks by when they were added: today, yesterday, this week, this "
+"month, by month."
+msgstr "书签按添加日期分组显示：今天、昨天、本周、本月、按月"
+
+msgid ""
+"Split search terms into chips in the search bar, so you can tell different "
+"term types apart and remove individual terms quickly."
+msgstr "将搜索框中的搜索词拆分成多个胶囊，方便区分搜索词类型、快速移除部分搜索词。"
+
+msgid ""
+"Without the hash character, tags are harder to distinguish from ordinary "
+"search terms, so unrelated results may also match."
+msgstr "不加井号时，标签更难与普通搜索词区分，可能匹配到无关结果。"
+
+msgid ""
+"Whether to show a random button in the toolbar. It shuffles the bookmark "
+"list, or opens a random bookmark."
+msgstr "是否在工具栏显示一个随机按钮。该按钮可将书签列表随机排序，也可随机打开某个书签"
+
+msgid ""
+"Configure bookmark automation, sharing scope, health check and other "
+"miscellaneous settings."
+msgstr "配置书签自动化、分享范围、健康检查及其他杂项。"
+
+msgid ""
+"This is the default for the list; the filter panel can still override it for"
+" the current view."
+msgstr "这是列表的默认分组方式；筛选面板仍可为当前视图临时覆盖。"
+
+msgid ""
+"<code>${highlight}</code> as highlight placeholder, "
+"<code>${annotation}</code> as annotation placeholder."
+msgstr "<code>${highlight}</code> 作为高亮占位符，<code>${annotation}</code> 作为批注占位符。"
+
+msgid "Search for words or #tags"
+msgstr "搜索关键词或 #标签"
+
+msgid ""
+"Some websites require login to access their content. Provide your "
+"credentials below so linkding can fetch metadata, snapshots, and reader-mode"
+" articles from those sites."
+msgstr "某些网站需要登录才能访问内容。在下方提供您的凭据，linkding 即可从这些站点获取元数据、快照和阅读模式文章。"
+
+msgid ""
+"Your credentials are encrypted at rest but remain accessible to all admin "
+"users of this instance. Do not provide credentials if you don't trust the "
+"administrators."
+msgstr "您的凭据已加密存储，但本实例的所有管理员仍可访问。如果您不信任管理员，请勿提供凭据。"
+
+msgid ""
+"Control which page elements to keep or remove when generating snapshots for "
+"each site."
+msgstr "控制为每个站点生成快照时保留或移除哪些页面元素。"
+
+msgid ""
+"If disabled, snapshots can still be created manually from the bookmark "
+"details view."
+msgstr "如果禁用，仍可从书签详情页手动创建快照。"
+
+msgid ""
+"When enabled, snapshots of bookmarked websites are automatically created on "
+"the Internet Archive Wayback Machine."
+msgstr "在 Internet Archive Wayback Machine 上查看快照"
+
+msgid ""
+"Please consider supporting the Internet Archive if you rely on this feature."
+msgstr "如果你依赖此功能，请考虑支持 Internet Archive。"
+
+msgid ""
+"Customize the keyboard shortcuts for the bookmark list. Choose a single key,"
+" or select “Disabled” to turn a shortcut off."
+msgstr "自定义书签列表的键盘快捷键。选择一个单键，或选择“禁用”关闭某个快捷键。"
+
+msgid ""
+"Put the title, author, tags, description or notes under the mouse cursor "
+"into edit mode."
+msgstr "当前鼠标光标下的标题、作者、标签、描述、笔记进入编辑模式"
+
+msgid ""
+"Choose which page unauthenticated users are redirected to when they open the"
+" root URL."
+msgstr "选择未认证用户打开根 URL 时重定向到的页面。"
+
+msgid ""
+"Choose which profile is used for anonymous visitors viewing publicly shared "
+"bookmarks."
+msgstr "选择用于查看公开分享书签的匿名访客的配置文件。"
+
+msgid ""
+"If the imported file marks bookmarks as public or private using the PRIVATE "
+"attribute, non-private bookmarks are imported as shared bookmarks and "
+"private bookmarks remain private."
+msgstr "如果导入文件使用 PRIVATE 属性标记书签为公开或私有，非公开书签将作为分享书签导入，私有书签保持私有。"
+
+msgid ""
+"Import bookmarks and tags from a Netscape HTML file. Existing bookmarks are "
+"updated when the imported URL already exists."
+msgstr "从 Netscape HTML 文件导入书签和标签。如果导入的 URL 已存在，则更新现有书签。"
+
+msgid ""
+"The browser extension lets you quickly add the current page as a bookmark."
+msgstr "浏览器扩展可以让你快速将当前页面添加为书签。"
+
+msgid ""
+"The extension is open source and can also be built and loaded manually into "
+"Chromium-based browsers."
+msgstr "此扩展是开源的，也可以手动构建并加载到基于 Chromium 的浏览器中。"
+
+msgid ""
+"The bookmarklet is another fast way to add the current page as a bookmark, "
+"and it works across browsers. Here is how to use it:"
+msgstr "小书签是另一种快速将当前页面添加为书签的方式，且跨浏览器兼容。使用方法如下："
+
+msgid ""
+"Choose your preferred method for detecting website titles and descriptions "
+"below"
+msgstr "在下方选择你偏好的网站标题和描述检测方法"
+
+msgid ""
+"After saving, Linkding automatically closes the helper window and returns "
+"you to the page"
+msgstr "保存后，Linkding 会自动关闭辅助窗口并返回原页面"
+
+msgid ""
+"specifies the maximum number of bookmarks in the feed. The default is 100."
+msgstr "指定订阅中的最大书签数量。默认为 100。"
+
+msgid ""
+"specifies the search query. You can copy an example from the bookmark list "
+"URL after running a search."
+msgstr "指定搜索查询。你可以在运行搜索后从书签列表 URL 中复制示例。"
+
+msgid ""
+"filters shared or unshared bookmarks. Use yes for shared and no for "
+"unshared."
+msgstr "筛选已分享或未分享书签。使用 yes 表示已分享，no 表示未分享。"
+
+msgid ""
+"filters bookmarks by user name. Only applies to the shared bookmark feeds."
+msgstr "按用户名过滤书签。仅适用于分享书签订阅。"
+
+msgid ""
+"This public feed does not include an authentication token and only shows "
+"bookmarks from users who explicitly enabled public sharing."
+msgstr "此公开订阅不包含认证令牌，仅显示明确启用公开分享的用户书签。"
+
+msgid ""
+"Feed links include a Feed Token and can be used to read all of your "
+"bookmarks, so keep them safe."
+msgstr "订阅链接包含订阅令牌，可用于读取你的所有书签，请妥善保管。"
+
+msgid ""
+"API tokens can be used to authenticate third-party applications against the "
+"REST API."
+msgstr "API 令牌可用于对第三方应用进行 REST API 认证。"
+
+msgid ""
+"API tokens can access and manage all of your bookmarks, so keep them safe."
+msgstr "API 令牌可以访问和管理你的所有书签，请妥善保管。"
+
+msgid ""
+"Tag names are case-sensitive and cannot contain spaces. Spaces are replaced "
+"with hyphens (`-`)."
+msgstr "标签名称区分大小写且不能包含空格。空格将被替换为连字符（`-`）。"
+
+msgid ""
+"The target tag is added to all bookmarks that have any of the merge tags"
+msgstr "目标标签将添加到所有包含任一待合并标签的书签中"
+
+msgid ""
+"Enter the name of the tag you want to keep. The tags entered below will be "
+"merged into this one."
+msgstr "输入你想保留的标签名称。下方输入的标签将被合并到此标签中。"
+
+msgid ""
+"Enter the names of tags to merge into the target tag, separated by spaces. "
+"These tags will be deleted after merging."
+msgstr "输入要合并到目标标签的标签名称，以空格分隔。这些标签将在合并后被删除。"
+
+msgid ""
+"Selected %(count)s bookmarks exceed the limit of %(limit)s. Narrow the "
+"selection and try again."
+msgstr "已选中 %(count)s 个书签，超过单次上限 %(limit)s。请缩小筛选范围后重试。"
+
+msgid ""
+"Download missing favicons in the background. Whether favicons are shown is "
+"set in the layout sidebar on the bookmarks page."
+msgstr "在后台下载缺失的图标。是否显示图标在书签页面的「布局」侧边栏里设置。"
+
+msgid ""
+"Show bookmark descriptions and tags in one line, or render them in separate "
+"blocks."
+msgstr "在一行中显示书签描述和标签，或分别渲染为独立区块。"
+
+msgid "Only show bookmarks that have a favicon, or only ones without."
+msgstr "只显示有网站图标的书签，或只显示没有的。"
+
+msgid "A bundle with this name already exists at this level."
+msgstr "此层级下已存在同名过滤器。"
+
+msgid "More actions"
+msgstr "更多操作"
+
+msgid ""
+"Number of parallel health check workers. Leave empty to use the global "
+"default (%(default)s)."
+msgstr "并行健康检查的并发数。留空则使用全局默认值（%(default)s）。"
+
+msgid ""
+"Minimum interval between requests to the same domain. Leave empty to use the"
+" global default (%(default)ss; 0 means no rate limiting)."
+msgstr "同一域名两次请求之间的最小间隔（秒）。留空则使用全局默认值（%(default)s 秒；0 表示不做限流）。"
+
+msgid ""
+"How long a health check result stays valid before it is considered expired. "
+"Set to 0 to never expire. Leave empty to use the global default (%(default)s"
+" days)."
+msgstr "健康检查结果的有效期（天），超过即视为过期。设为 0 表示永不过期。留空则使用全局默认值（%(default)s 天）。"
+
+msgid ""
+"1. Rules affect domain filtering logic, reflected in the sidebar \"Domains\""
+" module and favicon-based domain filtering.<br> 2. Each line configures one "
+"rule. There are two types of rules:<br> (1) Subdomain normalization: e.g., "
+"<code>a.com</code> normalizes <code>1.a.com</code> and <code>2.a.com</code> "
+"under <code>a.com</code><br> (2) Cross-domain mapping: e.g., <code>b.com -> "
+"a.com</code> normalizes <code>1.b.com</code> and <code>2.b.com</code> under "
+"<code>a.com</code><br> 3. After configuring a subdomain normalization rule "
+"like <code>a.com</code>, adding a subdomain like <code>3.a.com</code> keeps "
+"<code>3.a.com</code> unnormalized:<br> (1) In the sidebar \"Domains\" "
+"module, <code>a.com</code> expands to show <code>3.a.com</code> "
+"separately<br> (2) Clicking the favicon of <code>3.a.com</code> bookmarks "
+"will not force filtering by <code>a.com</code><br> 4. After configuring a "
+"cross-domain mapping rule like <code>b.com -> a.com</code>, adding a rule "
+"like <code>b.com</code> keeps <code>b.com</code> unnormalized:<br> (1) In "
+"the sidebar \"Domains\" module, <code>a.com</code> expands to show "
+"<code>b.com</code> separately<br> (2) Clicking the favicon of "
+"<code>b.com</code> bookmarks will not force filtering by <code>a.com</code>"
+msgstr ""
+"1. 规则影响域名归并逻辑，体现在侧边栏“域名”模块以及按 favicon 进行的域名筛选。<br> 2. 每一行配置一条规则，共两类规则：<br> "
+"（1）子域归并：如 <code>a.com</code> 会把 <code>1.a.com</code>、<code>2.a.com</code> "
+"归并到 <code>a.com</code> 下<br> （2）跨域映射：如 <code>b.com -> a.com</code> 会把 "
+"<code>1.b.com</code>、<code>2.b.com</code> 归并到 <code>a.com</code> 下<br> 3. "
+"配置了 <code>a.com</code> 这类子域归并规则后，再出现 <code>3.a.com</code> "
+"这样的子域时，<code>3.a.com</code> 不被归并：<br> （1）在侧边栏“域名”模块中，<code>a.com</code> "
+"展开后会单独显示 <code>3.a.com</code><br> （2）点击 <code>3.a.com</code> 书签的 favicon "
+"时，不会强制按 <code>a.com</code> 筛选<br> 4. 配置了 <code>b.com -> a.com</code> "
+"这类跨域映射规则后，再新增一条 <code>b.com</code> 规则时，<code>b.com</code> 不被归并：<br> "
+"（1）在侧边栏“域名”模块中，<code>a.com</code> 展开后会单独显示 <code>b.com</code><br> （2）点击 "
+"<code>b.com</code> 书签的 favicon 时，不会强制按 <code>a.com</code> 筛选"
+
+msgid "Default Token"
+msgstr "默认令牌"
+
+msgid "Follow global"
+msgstr "跟随全局"
+
+msgid "Clear filter"
+msgstr "清空筛选"

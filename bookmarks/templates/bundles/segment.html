@@ -1,0 +1,21 @@
+{% load i18n %}
+{% comment %}
+label 与控件左右排布的一行（复用搜索筛选面板的分段控件样式）。
+label 右侧的信息图标用 title 承载帮助文案，文案来自 form field 的 help_text。
+{% endcomment %}
+<div class="form-group bundle-field-row{% if field.errors %} has-error{% endif %}">
+  <div class="bundle-label-row">
+    <label id="{{ field.auto_id }}-label" class="form-label">{{ field.label }}</label>
+    {% if field.help_text and not hide_help %}
+      {% include "bundles/help.html" with text=field.help_text %}
+    {% endif %}
+  </div>
+  <div class="pref-segment" role="radiogroup" aria-labelledby="{{ field.auto_id }}-label">
+    {% for radio in field %}
+      <label class="pref-segment-option">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
+    {% endfor %}
+  </div>
+  {% if field.errors %}
+    <div class="form-input-hint">{{ field.errors }}</div>
+  {% endif %}
+</div>

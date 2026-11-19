@@ -1,19 +1,9 @@
 {% load i18n %}
 <turbo-frame id="preview">
-  {% if bookmark_list.is_empty %}
-    <div>
-      {% translate "No bookmarks match the current filter." %}
-    </div>
-  {% else %}
-    <div class="mb-4">
-      {% blocktranslate trimmed count count=bookmark_list.bookmarks_total %}
-        Found {{ count }} matching bookmark.
-      {% plural %}
-        Found {{ count }} matching bookmarks.
-      {% endblocktranslate %}
-    </div>
+  <div class="bundle-preview-summary">{{ bookmark_list.preview_label }}</div>
+  <div class="bundle-preview-list">
     {% with pagination_frame="preview" %}
       {% include 'bookmarks/bookmark_list.html' %}
     {% endwith %}
-  {% endif %}
+  </div>
 </turbo-frame>

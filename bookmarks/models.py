@@ -535,6 +535,10 @@ class BookmarkBundle(models.Model):
         verbose_name=_("Parent bundle"),
     )
     search = models.CharField(max_length=256, blank=True)
+    # 自定义图标：单个字符（通常是 emoji），可空
+    icon = models.CharField(max_length=8, blank=True, verbose_name=_("Icon"))
+    # 自定义图标：iconify 名称（如 "mdi:music"），与 icon 二选一，优先显示
+    icon_name = models.CharField(max_length=128, blank=True, verbose_name=_("Icon"))
     any_tags = models.CharField(max_length=1024, blank=True)
     all_tags = models.CharField(max_length=1024, blank=True)
     excluded_tags = models.CharField(max_length=1024, blank=True)
@@ -554,7 +558,6 @@ class BookmarkBundle(models.Model):
     search_params = models.JSONField(
         default=dict, blank=True, verbose_name=_("Search parameters")
     )
-
     class Meta:
         ordering = ["order", "id"]
         constraints = [

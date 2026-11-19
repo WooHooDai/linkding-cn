@@ -2,17 +2,17 @@
 {% load i18n %}
 
 {% block head %}
-  {% translate "Add filter - Linkding" as page_title %}
+  {% translate "New filter - Linkding" as page_title %}
   {% with page_title=page_title %}
     {{ block.super }}
   {% endwith %}
 {% endblock %}
 
 {% block content %}
-  <div class="bundles-editor-page grid columns-md-1">
+  <div class="bundles-editor-page grid columns-md-1" ld-bundles-page>
     <main aria-labelledby="main-heading">
       <div class="section-header">
-        <h1 id="main-heading">{% translate "Add filter" %}</h1>
+        <h1 id="main-heading">{% translate "New filter" %}</h1>
       </div>
 
       <form id="bundle-form" class="scrollbar" action="{% url 'linkding:bundles.new' %}" method="post" novalidate>
@@ -26,12 +26,16 @@
       </div>
     </main>
 
-    <aside class="col-2" aria-labelledby="preview-heading">
+    <aside class="col-2 bundle-preview-pane" aria-labelledby="preview-heading">
       <div class="section-header mb-0">
         <h2 id="preview-heading">{% translate "Preview" %}</h2>
       </div>
 
       {% include 'bundles/preview.html' %}
     </aside>
+
+    <script>
+      window.__ldPresetIconNames = {{ preset_icon_names_json|default:"[]"|safe }};
+    </script>
   </div>
 {% endblock %}

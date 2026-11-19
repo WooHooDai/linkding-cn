@@ -774,6 +774,59 @@ button.btn-link.quick-tag-btn.active:focus {
   .bundle-menu-item.selected > .bundle-row a .count {
     color: rgba(255, 255, 255, 0.55);
   }
+
+  /* 图标位在侧栏里更紧凑一点；名称与图标之间留固定间距。
+     容器 15px、字形 13px：文字图标与 iconify 图标大小一致，不会被裁掉 */
+  .bundle-menu-item > .bundle-row a {
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+  }
+
+  .bundle-menu-item > .bundle-row a .bundle-icon-slot {
+    width: 15px;
+    height: 15px;
+    font-size: 13px;
+  }
+
+  /* 选中行是深色底：线条图标 / iconify / 文字图标都吃 color，
+     直接用「高亮底上的前景色」反白，各皮肤（含深色皮肤）都有对比度。
+     占位漏斗同理，只稍收透明度 */
+  .bundle-menu-item.selected > .bundle-row a .bundle-icon-slot {
+    background: transparent;
+    color: var(--contrast-text-color);
+    opacity: 1;
+  }
+
+  .bundle-menu-item.selected > .bundle-row a .bundle-icon-slot.is-placeholder {
+    color: var(--contrast-text-color);
+    opacity: 0.8;
+  }
+
+  /* emoji 自带颜色、改不动 color：完全不做处理，保持它原本的样子 */
+  .bundle-menu-item.selected > .bundle-row a .bundle-icon-slot.is-emoji {
+    color: var(--text-color);
+  }
+}
+
+/* 侧栏模块标题行的「清空筛选」：正方形小按钮，仅在有过滤器选中时出现 */
+.section-clear-bundle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--secondary-text-color);
+  border-radius: var(--border-radius-sm, 4px);
+
+  &:hover,
+  &:focus-visible {
+    color: var(--primary-color);
+    background: var(--secondary-bg-color);
+  }
 }
 
 .bundle-content {

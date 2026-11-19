@@ -24,6 +24,44 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         }
         return {**form_data, **overrides}
 
+    def test_parent_picker_lists_existing_levels(self):
+        parent = self.setup_bundle(name="生活")
+        self.setup_bundle(name="唱歌", parent=parent)
+        filtered = self.setup_bundle(name="已筛选", search="music")
+
+        response = self.client.get(reverse("linkding:bundles.new"))
+        soup = self.make_soup(response.content.decode())
+
+        menu = soup.select_one(".bundle-parent-menu")
+        values = [
+            item.get("data-parent-path") for item in menu.select("[data-parent-path]")
+        ]
+        self.assertIn("生活", values)
+        self.assertIn("生活/唱歌", values)
+        # 已有筛选条件的过滤器不能当父级，不出现在下拉里
+        self.assertNotIn("已筛选", values)
+        self.assertNotIn(filtered.name, values)
+        # 顶层（清空）始终可选
+        self.assertIn("", values)
+
+    def test_should_store_icon_name_instead_of_char_icon(self):
+        form_data = self.create_form_data({"icon": "🎵", "icon_name": "tabler:music"})
+
+        self.client.post(reverse("linkding:bundles.new"), form_data)
+
+        bundle = BookmarkBundle.objects.first()
+        self.assertEqual(bundle.icon_name, "tabler:music")
+        self.assertEqual(bundle.icon, "")
+
+    def test_should_store_char_icon_when_no_icon_name(self):
+        form_data = self.create_form_data({"icon": "🎵", "icon_name": ""})
+
+        self.client.post(reverse("linkding:bundles.new"), form_data)
+
+        bundle = BookmarkBundle.objects.first()
+        self.assertEqual(bundle.icon, "🎵")
+        self.assertEqual(bundle.icon_name, "")
+
     def test_should_create_new_bundle(self):
         form_data = self.create_form_data()
 
@@ -76,6 +114,22 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         form_data = self.create_form_data({"name": ""})
         response = self.client.post(reverse("linkding:bundles.new"), form_data)
         self.assertEqual(response.status_code, 422)
+
+    def test_should_show_field_error_instead_of_crashing_on_filtered_parent(self):
+        parent = self.setup_bundle(name="Parent")
+        leaf = self.setup_bundle(name="Leaf", parent=parent)
+        leaf.search = "foo"
+        leaf.save()
+
+        form_data = self.create_form_data(
+            {"name": "Child", "parent_path": f"{parent.name}/{leaf.name}"}
+        )
+        response = self.client.post(reverse("linkding:bundles.new"), form_data)
+
+        self.assertEqual(response.status_code, 422)
+        html = response.content.decode()
+        self.assertIn("filter conditions and cannot hold child", html)
+        self.assertNotIn("could not be", html)
 
     def test_should_prefill_form_from_search_query_parameters(self):
         query = "machine learning #python #ai"
@@ -141,7 +195,7 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         url = reverse("linkding:bundles.new") + "?" + urlencode({"q": query})
         response = self.client.get(url)
 
-        self.assertContains(response, "Found 1 matching bookmark.")
+        self.assertContains(response, "Containing 1 matching bookmark")
         self.assertContains(response, bookmark1.title)
         self.assertNotContains(response, bookmark2.title)
         self.assertNotContains(response, bookmark3.title)
@@ -153,12 +207,12 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         # 标签文案随 i18n 变化，改用 label id 检查渲染顺序
         html = response.content.decode()
         self.assertLess(
-            html.index('bundle-html-snapshot-label'),
-            html.index('bundle-preview-image-label'),
+            html.index("id_html_snapshot-label"),
+            html.index("id_preview_image-label"),
         )
         self.assertLess(
-            html.index('bundle-preview-image-label'),
-            html.index('bundle-favicon-label'),
+            html.index("id_preview_image-label"),
+            html.index("id_favicon-label"),
         )
 
         self.assertTrue(

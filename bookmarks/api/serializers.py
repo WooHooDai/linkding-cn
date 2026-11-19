@@ -1,5 +1,5 @@
 import json
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 from django.conf import settings
@@ -50,6 +50,8 @@ class BookmarkBundleSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "name",
+            "icon",
+            "icon_name",
             "parent",
             "search",
             "any_tags",
@@ -85,6 +87,21 @@ class BookmarkBundleSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "The parent bundle has filter conditions."
             )
+
+        # 同级重名：原地改名走的是 PATCH，不经过 ModelForm，这里补上校验，
+        # 否则会直接撞数据库唯一约束报 500。
+        name = attrs.get("name")
+        if name is not None and instance is not None:
+            from bookmarks.utils import normalize_bundle_name
+
+            siblings = BookmarkBundle.objects.filter(
+                owner=instance.owner,
+                parent=attrs.get("parent", instance.parent),
+            ).exclude(pk=instance.pk)
+            if siblings.filter(name_key=normalize_bundle_name(name)).exists():
+                raise serializers.ValidationError(
+                    "A bundle with this name already exists in this level."
+                )
         return attrs
 
     def create(self, validated_data):
@@ -289,13 +306,13 @@ class BookmarkAssetSerializer(serializers.ModelSerializer):
         ]
 
 
-@lru_cache(maxsize=None)
+@cache
 def _pinyin_full(name):
     """全拼，无声调，小写。如 '最爱' → 'zuiai'"""
     return "".join(p[0] for p in pinyin(name, style=Style.NORMAL)).lower()
 
 
-@lru_cache(maxsize=None)
+@cache
 def _pinyin_first(name):
     """首字母，小写。如 '最爱' → 'za'"""
     return "".join(p[0] for p in pinyin(name, style=Style.FIRST_LETTER)).lower()

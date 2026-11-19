@@ -1,3 +1,26 @@
+.bundle-preview-pane {
+  position: relative;
+}
+
+/* 预览计数：和「预览」标题同一行，靠右对齐；由 turbo-frame 里的内容渲染，随预览一起刷新 */
+.bundle-preview-summary {
+  position: absolute;
+  top: 0.55rem;
+  right: 0;
+  max-width: calc(100% - 6rem);
+  overflow: hidden;
+  color: var(--secondary-text-color);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bundle-preview-list {
+  margin-top: var(--unit-2);
+}
+
 .bundles-page {
   .crud-table {
     .list-item-content .d-flex {
@@ -53,7 +76,16 @@
     list-style-type: none;
     margin: 0 0 0 var(--unit-3);
     padding: 0 0 0 var(--unit-2);
-    border-left: 1px solid var(--secondary-border-color);
+
+    /* 空分组也要留出可投放的高度，否则拖拽无处落脚；
+       只有真的有子项时才画那根竖线 */
+    &:empty {
+      min-height: var(--unit-5);
+    }
+
+    &:not(:empty) {
+      border-left: 1px solid var(--secondary-border-color);
+    }
   }
 
   /* 行高只由内容决定：和侧栏的行保持同一档紧凑间距 */
@@ -72,8 +104,8 @@
 
   .bundle-tree-text {
     display: flex;
-    align-items: baseline;
-    gap: var(--unit-2);
+    align-items: center;
+    gap: 6px;
     min-width: 0;
     flex: 1 1 auto;
   }
@@ -83,17 +115,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
-  .bundle-tree-meta {
-    flex: 0 0 auto;
-    font-size: var(--font-size-sm);
-    color: var(--secondary-text-color);
-  }
-
   .bundle-tree-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
+    /* 窄屏触摸下三枚图标按钮容易误触，间距比常规行内按钮更松 */
+    gap: var(--unit-2);
 
     /* 文字按钮按内容高度走，别用 .btn 的 32px 把整行撑高 */
     .btn-link {
@@ -101,6 +128,29 @@
       min-height: 0;
       line-height: 1.4;
       padding: 0 var(--unit-1);
+    }
+
+    /* 行内操作统一成图标按钮：正方形、不参与撑行高，悬停才上色 */
+    .bundle-icon-action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border-radius: var(--border-radius-sm, 4px);
+      color: var(--secondary-text-color);
+
+      svg {
+        display: block;
+      }
+
+      &:not(:disabled):hover,
+      &:not(:disabled):focus-visible {
+        color: var(--primary-color);
+        background: var(--secondary-bg-color);
+        text-decoration: none;
+      }
     }
   }
 
@@ -199,4 +249,548 @@ body:has(.bundles-editor-page) > .content.container {
       position: relative;
     }
   }
+}
+
+/* 图标位：固定像素尺寸，字号决定字形的实际大小。
+   字形（emoji / iconify / 内置 svg）统一按 1em 渲染，
+   这样自定义字符和挑选出来的图标在同一容器里大小一致，也不会被容器裁掉 */
+.bundle-icon-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  /* 图标框随所在语境的字号缩放，字形固定 1em。
+     图标位字号 = 名称字号 × 0.93，使字形略小于文字，和侧边栏的比例一致 */
+  width: 1.2em;
+  height: 1.2em;
+  font-size: 0.93em;
+  line-height: 1;
+  border-radius: var(--border-radius-sm, 4px);
+  background: var(--secondary-bg-color);
+  color: var(--text-color);
+  overflow: hidden;
+
+  &.is-placeholder {
+    background: transparent;
+    color: var(--secondary-text-color);
+    opacity: 0.55;
+  }
+}
+
+/* 字形统一 1em：尺寸完全由所在图标位的 font-size 决定 */
+.bundle-icon-slot > .bundle-icon-glyph,
+.bundle-icon-slot > svg.bundle-icon-glyph,
+.bundle-icon-slot > iconify-icon {
+  display: block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  font-size: 1em;
+  line-height: 1;
+}
+
+/* 自定义字符 / emoji 的墨水只占字身的一部分，放大一档才和线条图标视觉等大；
+   允许溢出一点点，避免被图标位裁掉 */
+.bundle-icon-slot {
+  & > span.bundle-icon-glyph {
+    font-size: 1.14em;
+    overflow: visible;
+  }
+
+  & {
+    overflow: visible;
+  }
+}
+
+/* 管理页：图标和名称可点击进入原地编辑 */
+.bundle-tree-icon {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover {
+    outline: 1px solid var(--secondary-border-color);
+    outline-offset: 1px;
+  }
+}
+
+.bundle-tree-name {
+  padding: 1px 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: text;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--secondary-bg-color);
+  }
+}
+
+.bundle-tree-name-input {
+  flex: 0 1 280px;
+  min-width: 120px;
+  padding: 1px 4px;
+  font: inherit;
+}
+
+/* 图标选择器（复用快捷标签那套搜索图标 + 允许输入单个字符） */
+.bundle-icon-popup {
+  position: fixed;
+  z-index: 120;
+  width: 300px;
+  padding: var(--unit-2);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: 6px;
+  background: var(--body-color);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+.bundle-icon-popup-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  max-height: 168px;
+  margin-top: var(--unit-2);
+  overflow-y: auto;
+}
+
+.bundle-icon-popup-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  /* 面板里的图标和树里同尺寸：字形 14px，图标位 1.2em */
+  font-size: 14px;
+
+  & iconify-icon {
+    width: 1em;
+    height: 1em;
+  }
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-color);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--secondary-bg-color);
+  }
+
+  &.is-selected {
+    background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+  }
+}
+
+.bundle-icon-popup-hint {
+  grid-column: 1 / -1;
+  padding: var(--unit-2) 0;
+  color: var(--secondary-text-color);
+  white-space: nowrap;
+  font-size: var(--font-size-sm);
+}
+
+.bundle-icon-char-row {
+  display: flex;
+  align-items: center;
+  gap: var(--unit-2);
+  margin-top: var(--unit-2);
+  padding-top: var(--unit-2);
+  border-top: 1px solid var(--secondary-border-color);
+
+  & input {
+    flex: 0 0 64px;
+    text-align: center;
+  }
+
+  & span {
+    color: var(--secondary-text-color);
+    font-size: var(--font-size-sm);
+  }
+}
+
+/* 编辑页表单：所有输入控件统一 28px（1.4rem）。
+   项目里 .form-input/.form-select 默认是 content-box + 32px 高，
+   被 padding 撑到 44px 且会溢出到栏外，这里统一成 border-box 的 28px */
+.bundles-editor-page #bundle-form {
+  --control-size: var(--unit-7);
+  --control-size-sm: var(--unit-7);
+  --control-size-lg: var(--unit-7);
+  --control-padding-y: calc(
+    (var(--unit-7) - var(--line-height)) / 2 - var(--border-width)
+  );
+  --control-padding-y-sm: var(--control-padding-y);
+  --control-padding-y-lg: var(--control-padding-y);
+
+  .form-input,
+  .form-select {
+    box-sizing: border-box;
+  }
+
+  /* 分段控件也吃到同一档高度：内边距和描边算进 28px 里 */
+  .pref-segment {
+    height: var(--unit-7);
+    box-sizing: border-box;
+    align-items: stretch;
+
+    .pref-segment-option span {
+      min-height: 0;
+    }
+  }
+}
+
+/* 编辑页：图标位与名称并排 */
+.bundle-name-row {
+  display: flex;
+  align-items: center;
+  gap: var(--unit-2);
+}
+
+.bundle-icon-field {
+  position: relative;
+  flex: 0 0 auto;
+
+  /* 图标按钮和名称输入框同高，整行高度不会因为图标被抬高 */
+  & .bundle-icon-slot {
+    width: var(--unit-7);
+    height: var(--unit-7);
+    font-size: 0.93em;
+    border: var(--border-width) solid var(--border-color);
+    background: var(--body-color);
+    cursor: pointer;
+    opacity: 1;
+
+    &:hover {
+      border-color: var(--primary-color);
+    }
+  }
+}
+
+/* 编辑页：label 右侧的信息图标，帮助文案收进 title */
+.bundle-label-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  & .form-label {
+    margin-bottom: 0;
+  }
+}
+
+/* 上下结构的字段要和「过滤器名称」保持同一档 label 到控件的间距 */
+.form-group:not(.bundle-field-row) > .bundle-label-row {
+  margin-bottom: var(--unit-2);
+}
+
+/* 信息图标：交互和「通用设置」页一致 —— hover/focus 浮出说明，
+   点按钮固定展开，再点一次或点空白处收起。 */
+.bundle-help {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  color: var(--secondary-text-color);
+}
+
+.bundle-help-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: color-mix(in srgb, var(--secondary-text-color) 88%, var(--text-color));
+  cursor: pointer;
+  transition: color 0.2s ease;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--text-color);
+    outline: none;
+  }
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.bundle-help-popover {
+  position: absolute;
+  top: calc(100% + var(--unit-2));
+  left: 0;
+  /* 宽度夹在 200–300 之间，并且不超过视口；换行长词直接断开，避免溢出被容器裁掉 */
+  width: min(300px, calc(100vw - var(--unit-6)));
+  min-width: 200px;
+  max-width: min(320px, calc(100vw - var(--unit-6)));
+  overflow-wrap: anywhere;
+  padding: var(--unit-3);
+  border: var(--border-width) solid var(--secondary-border-color);
+  border-radius: calc(var(--border-radius) * 2);
+  background: var(--body-color);
+  box-shadow: var(--box-shadow-lg);
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px);
+  /* 不对 visibility 做过渡：否则隐藏期间 computed 仍是 hidden，点击后要等过渡跑完 */
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+  z-index: calc(var(--zindex-2) + 1);
+
+  .form-input-hint {
+    margin: 0;
+    color: var(--text-color);
+    white-space: normal;
+  }
+}
+
+.bundle-help:hover .bundle-help-popover,
+.bundle-help:focus-within .bundle-help-popover,
+.bundle-help.is-open .bundle-help-popover {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+/* 编辑页：筛选行沿用搜索筛选面板的分段控件（.pref-segment），label 左、控件右 */
+.bundle-field-row {
+  display: flex;
+  align-items: center;
+  gap: var(--unit-2);
+  flex-wrap: nowrap;
+
+  /* 标题不折行，控件让出空间；左栏宽度固定，别把控件挤爆 */
+  & > .bundle-label-row {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  /* 与筛选面板同一列宽；这里有富余空间，控件靠右对齐 */
+  & > .pref-segment {
+    flex: 0 1 160px;
+    min-width: 0;
+    margin-left: auto;
+  }
+
+  /* 下拉按最长选项定宽，同时给上下限，避免过长或挤成一条 */
+  & > .form-select {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 108px;
+    max-width: 200px;
+    margin-left: auto;
+  }
+
+  & > .ld-switch {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+}
+
+/* 编辑页：筛选条件区。标题和「过滤器名称」同级，右侧一个开关控制是否启用 */
+.bundle-filters-section {
+  border-top: 1px solid var(--secondary-border-color);
+  padding-top: var(--unit-3);
+}
+
+/* 标题行：文字 + 说明图标在左，开关贴右 */
+.bundle-filters-header {
+  gap: 6px;
+
+  & .bundle-filters-switch {
+    margin-left: auto;
+  }
+}
+
+.bundle-filters-panel {
+  margin-top: var(--unit-3);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.bundle-filters-hint {
+  color: var(--error-color, #c22);
+}
+
+.bundle-filters-switch.is-error,
+.bundle-filters-switch.is-error .form-icon {
+  outline: 1px solid var(--error-color, #c22);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+/* 父级过滤器：输入框 + 从已有层级里挑一个的下拉面板（与搜索筛选面板同款 menu-panel） */
+.bundle-parent-input {
+  display: flex;
+  align-items: center;
+  gap: var(--unit-1);
+
+  & > .form-input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  & > .bundle-parent-toggle {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    /* 正方形：宽高都等于控件高度 */
+    width: var(--control-size);
+    height: var(--control-size);
+    padding: 0;
+    color: var(--secondary-text-color);
+
+    &:hover {
+      color: var(--text-color);
+    }
+  }
+}
+
+.bundle-parent-menu {
+  box-sizing: border-box;
+  min-width: 240px;
+  max-width: 320px;
+  max-height: 260px;
+  padding: 0;
+  overflow-y: auto;
+
+  & .menu-item {
+    margin-top: 0;
+  }
+
+  /* 菜单里的图标位更小，和文字同一行 */
+  & .menu-link {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    line-height: 1.4;
+  }
+
+  /* 文字的行盒压到和图标位一样高，两者的中心才会真正对齐 */
+  & .menu-link > span:last-child {
+    align-self: center;
+    line-height: 15px;
+  }
+
+  & .bundle-icon-slot {
+    flex: none;
+    align-self: center;
+    /* 行盒里文字的中心比 flex 中心低 2px，图标跟着下移才真正对齐 */
+    position: relative;
+    top: 1px;
+    width: 15px;
+    height: 15px;
+    font-size: 13px;
+    background: transparent;
+    overflow: visible;
+  }
+
+  & .menu-link {
+    box-sizing: border-box;
+    max-width: 100%;
+    /* 左侧留白按真实层级缩进，具体值由模板按 depth 写进内联样式 */
+    padding-block: 3px;
+    padding-right: var(--unit-2);
+    overflow: hidden;
+    text-align: left;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+/* 开关行：label 左，胶囊开关贴到右边缘，和其它控件对齐 */
+.bundle-field-row-toggle {
+  & > .ld-switch {
+    margin-left: auto;
+  }
+}
+
+/* 有子项时的删除按钮：保留位置但禁用，hover 由外层 span 给出解释 */
+.bundle-disabled-action {
+  display: inline-flex;
+  cursor: not-allowed;
+
+  & > .btn:disabled {
+    color: var(--secondary-text-color);
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+.bundle-dup-hint {
+  color: var(--error-color, #c22);
+}
+
+.bundle-inline-error-hint {
+  margin-left: var(--unit-1);
+  color: var(--error-color, #c22);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+.bundle-inline-error {
+  outline: 1px solid var(--error-color, #c22);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* 窄屏：单列堆叠时不再做「撑满视口 + 表单内部滚动」，
+   否则 main 的高度被压成 0，只剩底部那行保存/取消。让页面自己滚动 */
+@media (max-width: 840px) {
+  body:has(.bundles-editor-page) {
+    display: block;
+    height: auto;
+  }
+
+  body:has(.bundles-editor-page) > .content.container {
+    display: block;
+  }
+
+  .bundles-editor-page {
+    height: auto;
+  }
+
+  .bundles-editor-page > main {
+    display: block;
+  }
+
+  .bundles-editor-page form.scrollbar {
+    flex: none;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+/* 过滤器表单里的 placeholder 用斜体，和正文区分开 */
+.bundles-editor-page #bundle-form input::placeholder,
+.bundles-editor-page #bundle-form textarea::placeholder {
+  font-style: italic;
+}
+
+/* 父级菜单里的「清空选择」和真实过滤器之间加一条分隔线 */
+.bundle-parent-menu li.menu-item:first-of-type {
+  border-bottom: var(--border-width) solid var(--secondary-border-color);
+  padding-bottom: var(--unit-1);
+  margin-bottom: var(--unit-1);
+}
+
+.bundle-parent-menu .bundle-parent-clear {
+  color: var(--secondary-text-color);
 }

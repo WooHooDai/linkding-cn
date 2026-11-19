@@ -1285,3 +1285,20 @@ msgstr "撤销元数据刷新"
 #: bookmarks/frontend/components/details-modal.js
 msgid "Clear"
 msgstr "清空"
+
+#: bookmarks/frontend/components/bundle-page.js
+msgid "Or type a single character"
+msgstr "或输入 1 个字符"
+
+#: bookmarks/frontend/components/bundle-page.js
+msgid "Custom character/emoji"
+msgstr "自定义字符/emoji"
+
+msgid "A bundle with this name already exists at this level. Change the name or the parent level before saving."
+msgstr "同一层级下已有同名过滤器，请修改名称或父级过滤器后再保存。"
+
+msgid "This parent bundle has filter conditions and cannot hold child bundles. Convert it into a group first."
+msgstr "该父级过滤器带有筛选条件，不能再容纳子过滤器，请先把它转换为分组。"
+
+msgid "This bundle has child bundles, so filter conditions cannot be turned on. Move its children out first."
+msgstr "该过滤器下有子过滤器，不能启用筛选条件，请先把子过滤器移走。"

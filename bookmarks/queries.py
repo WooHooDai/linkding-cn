@@ -2,7 +2,6 @@ import contextlib
 import datetime
 import random
 import time
-from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -19,7 +18,6 @@ from django.db.models import (
     When,
 )
 from django.db.models.functions import Collate, Lower
-from django.utils import timezone
 
 from bookmarks.models import (
     Annotation,
@@ -45,7 +43,6 @@ from bookmarks.services.search_query_parser import (
 )
 from bookmarks.services.search_syntax import KEYWORD_NAMES
 from bookmarks.utils import unique
-
 
 # 关键词的生效条件按名字索引，名字本身来自 search_syntax（唯一来源）。
 # 少写一个不会报错、只会静默变成「匹配全部」，所以用断言把两处钉死。
@@ -698,13 +695,19 @@ def _base_bookmarks_query(
 ) -> QuerySet:
     # 分组节点：显示内容是子树里所有叶子筛选的并集。
     # 分组的自身筛选恒为空（不变量），所以这里不存在"本级 + 子树"的叠加。
-    if (
+    # 预览里的分组可能还没落库，它的叶子由视图显式塞进 group_leaves；
+    # 空列表表示"这个分组下没有任何叶子"，即预览为空。
+    group_leaves = getattr(search, "group_leaves", None)
+    if group_leaves is None and (
         search.bundle is not None
         and search.bundle.pk
         and search.bundle.children.exists()
     ):
+        group_leaves = search.bundle.leaf_bundles()
+
+    if group_leaves is not None:
         leaf_ids = set()
-        for leaf in search.bundle.leaf_bundles():
+        for leaf in group_leaves:
             leaf_search = search.for_bundle(leaf)
             leaf_ids.update(
                 _base_bookmarks_query(user, profile, leaf_search).values_list(
@@ -952,7 +955,6 @@ def query_annotation_color_stats(user: User) -> dict:
 
 def query_annotation_summary(user: User) -> dict:
     """返回高亮 & 批注的摘要统计。"""
-    from django.db.models import Count
 
     total_annotations = Annotation.objects.filter(bookmark__owner=user).count()
     total_notes = Annotation.objects.filter(

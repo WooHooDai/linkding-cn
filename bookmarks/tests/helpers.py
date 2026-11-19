@@ -182,6 +182,7 @@ class BookmarkFactoryMixin:
         any_tags: str = "",
         all_tags: str = "",
         excluded_tags: str = "",
+        icon: str = "",
         order: int = 0,
         parent: BookmarkBundle = None,
         filters_enabled: bool = None,
@@ -198,6 +199,7 @@ class BookmarkFactoryMixin:
             any_tags=any_tags,
             all_tags=all_tags,
             excluded_tags=excluded_tags,
+            icon=icon,
             order=order,
             parent=parent,
             **(

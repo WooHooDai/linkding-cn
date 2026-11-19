@@ -78,7 +78,7 @@
                           <option value="{{ code }}"{% if language_other_current_code == code %} selected{% endif %}>{{ label }}</option>
                         {% endfor %}
                       {% else %}
-                        <option value="{{ language_none_sentinel }}" selected>No other languages</option>
+                        <option value="{{ language_none_sentinel }}" selected>{% translate "No other languages" %}</option>
                       {% endif %}
                     </select>
                   </div>

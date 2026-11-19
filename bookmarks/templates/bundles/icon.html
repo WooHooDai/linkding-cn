@@ -1,0 +1,16 @@
+{% load i18n shared %}
+{% comment %}
+过滤器的图标位：固定宽度，保证没有图标的过滤器也和有图标的对齐。
+优先级：iconify 图标 > 单字符（emoji）> 占位图标（分组用文件夹、叶子用漏斗）。
+{% endcomment %}
+<span class="bundle-icon-slot{% if not bundle.icon and not bundle.icon_name %} is-placeholder{% elif bundle.icon|is_emoji %} is-emoji{% endif %}">
+  {% if bundle.icon_name %}
+    <iconify-icon icon="{{ bundle.icon_name }}"></iconify-icon>
+  {% elif bundle.icon %}
+    <span class="bundle-icon-glyph">{{ bundle.icon }}</span>
+  {% elif bundle.child_nodes or bundle.has_children %}
+    <svg class="bundle-icon-glyph" width="16" height="16" aria-hidden="true"><use href="#ld-icon-folder"></use></svg>
+  {% else %}
+    <svg class="bundle-icon-glyph" width="16" height="16" aria-hidden="true"><use href="#{{ placeholder_icon|default:"ld-icon-filter" }}"></use></svg>
+  {% endif %}
+</span>

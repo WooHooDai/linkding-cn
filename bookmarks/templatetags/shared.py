@@ -400,3 +400,22 @@ def extract_domain(value, user_profile=None):
         return utils.get_sidebar_domain_filter_value(value, custom_domain_root)
     except Exception:
         return ""
+
+
+@register.filter(name="is_emoji")
+def is_emoji(value):
+    """自定义图标字符是否是 emoji（emoji 自带颜色，不能靠 color 反白）。"""
+    if not value:
+        return False
+    for char in str(value):
+        code = ord(char)
+        # emoji 主体区、符号区、国旗区、以及常见零宽连接符/变体选择符
+        if (
+            0x1F000 <= code <= 0x1FAFF
+            or 0x2600 <= code <= 0x27BF
+            or 0x1F1E6 <= code <= 0x1F1FF
+            or 0x2B00 <= code <= 0x2BFF
+            or code in (0x3030, 0x303D, 0x3297, 0x3299)
+        ):
+            return True
+    return False

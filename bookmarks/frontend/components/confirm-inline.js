@@ -102,9 +102,9 @@ class ConfirmPopup extends HTMLElement {
 
     const button = this._button;
     const question =
-      button.getAttribute("ld-confirm-question") ||
-      gettext("Are you sure?");
+      button.getAttribute("ld-confirm-question") || gettext("Are you sure?");
     const isDanger = button.hasAttribute("ld-confirm-danger");
+    if (isDanger) this.classList.add("is-danger");
     const confirmClass = isDanger ? "btn-error" : "btn-primary";
     // 危险操作默认折叠：多点一次展开，才露出不可恢复的那一项
     const altLabel = button.getAttribute("ld-confirm-alt-label");
@@ -174,21 +174,23 @@ class ConfirmPopup extends HTMLElement {
     const altPanel = this.querySelector("[data-confirm-alt-panel]");
     const altBtn = this.querySelector("[data-confirm-alt]");
 
-    if (cancelBtn) cancelBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      dismissActive();
-    });
+    if (cancelBtn)
+      cancelBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        dismissActive();
+      });
 
-    if (confirmBtn) confirmBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      // 支持回调模式（用于非 form 场景，如阅读页面侧边栏）
-      if (this._onConfirm) {
-        this._onConfirm();
-      } else {
-        submitTarget(resolveForm(button), button);
-      }
-      dismissActive();
-    });
+    if (confirmBtn)
+      confirmBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        // 支持回调模式（用于非 form 场景，如阅读页面侧边栏）
+        if (this._onConfirm) {
+          this._onConfirm();
+        } else {
+          submitTarget(resolveForm(button), button);
+        }
+        dismissActive();
+      });
 
     if (toggleBtn && altPanel) {
       toggleBtn.addEventListener("click", (e) => {
@@ -201,19 +203,20 @@ class ConfirmPopup extends HTMLElement {
       });
     }
 
-    if (altBtn) altBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (this._onAltConfirm) {
-        this._onAltConfirm();
-      } else {
-        const form = resolveForm(button);
-        const submitter = altAction
-          ? form?.querySelector(`[name="${altAction}"]`)
-          : null;
-        submitTarget(form, submitter);
-      }
-      dismissActive();
-    });
+    if (altBtn)
+      altBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (this._onAltConfirm) {
+          this._onAltConfirm();
+        } else {
+          const form = resolveForm(button);
+          const submitter = altAction
+            ? form?.querySelector(`[name="${altAction}"]`)
+            : null;
+          submitTarget(form, submitter);
+        }
+        dismissActive();
+      });
 
     activePopup = this;
     window.addEventListener("scroll", onScroll, true);

@@ -1,3 +1,6 @@
+import json
+import re
+
 from django import forms
 from django.forms.utils import ErrorList
 from django.utils import timezone
@@ -9,6 +12,7 @@ from bookmarks.models import (
     BookmarkSearch,
     BookmarkSearchForm,
     Tag,
+    UserProfile,
     build_tag_string,
     parse_tag_string,
     sanitize_tag_name,
@@ -175,6 +179,28 @@ def convert_tag_string(tag_string: str):
     return tag_string.replace(" ", ",")
 
 
+BUNDLE_TRISTATE_CHOICES = [
+    (BookmarkSearch.FILTER_TAGGED_OFF, _("Any")),
+    (BookmarkSearch.FILTER_TAGGED_TAGGED, _("Has")),
+    (BookmarkSearch.FILTER_TAGGED_UNTAGGED, _("None")),
+]
+BUNDLE_HIGHLIGHT_CHOICES = [
+    (BookmarkSearch.FILTER_HIGHLIGHT_OFF, _("Any")),
+    (BookmarkSearch.FILTER_HIGHLIGHT_YES, _("Has")),
+    (BookmarkSearch.FILTER_HIGHLIGHT_NO, _("None")),
+]
+BUNDLE_ANNOTATION_CHOICES = [
+    (BookmarkSearch.FILTER_ANNOTATION_OFF, _("Any")),
+    (BookmarkSearch.FILTER_ANNOTATION_YES, _("Has")),
+    (BookmarkSearch.FILTER_ANNOTATION_NO, _("None")),
+]
+BUNDLE_ASSET_CHOICES = [
+    (BookmarkSearch.FILTER_ASSET_OFF, _("Any")),
+    (BookmarkSearch.FILTER_ASSET_YES, _("Has")),
+    (BookmarkSearch.FILTER_ASSET_NO, _("None")),
+]
+
+
 class BookmarkBundleForm(forms.ModelForm):
     sort = forms.ChoiceField(
         choices=BookmarkSearchForm.SORT_CHOICES, label=_("Sort"), required=False
@@ -182,31 +208,38 @@ class BookmarkBundleForm(forms.ModelForm):
     shared = forms.ChoiceField(
         choices=BookmarkSearchForm.FILTER_SHARED_CHOICES,
         widget=forms.RadioSelect,
-        label=_("Shared filter"),
+        label=_("Shared"),
+        help_text=_("Only show shared bookmarks, or only unshared ones."),
         required=False,
     )
     unread = forms.ChoiceField(
         choices=BookmarkSearchForm.FILTER_UNREAD_CHOICES,
         widget=forms.RadioSelect,
-        label=_("Unread filter"),
+        label=_("Unread"),
+        help_text=_("Only show unread bookmarks, or only read ones."),
         required=False,
     )
     tagged = forms.ChoiceField(
-        choices=BookmarkSearchForm.FILTER_TAGGED_CHOICES,
+        choices=BUNDLE_TRISTATE_CHOICES,
         widget=forms.RadioSelect,
-        label=_("Tagged filter"),
+        label=_("Has tags"),
+        help_text=_("Only show bookmarks that have tags, or only ones without tags."),
         required=False,
     )
     date_filter_by = forms.ChoiceField(
         choices=BookmarkSearchForm.FILTER_DATE_BY_CHOICES,
-        widget=forms.RadioSelect,
+        widget=forms.Select,
         label=_("Date filter"),
+        help_text=_("Filter by when the bookmark was added, modified, or deleted."),
         required=False,
     )
     date_filter_type = forms.ChoiceField(
         choices=BookmarkSearchForm.FILTER_DATE_TYPE_CHOICES,
         widget=forms.RadioSelect,
-        label=_("Date filter type"),
+        label=_("Filter type"),
+        help_text=_(
+            "Choose between a fixed date range and a moving window such as “last 7 days”."
+        ),
         required=False,
     )
     date_filter_start = forms.DateField(
@@ -223,47 +256,66 @@ class BookmarkBundleForm(forms.ModelForm):
         required=False, label=_("Relative date string")
     )
     html_snapshot = forms.ChoiceField(
-        choices=BookmarkSearchForm.FILTER_ASSET_CHOICES,
+        choices=BUNDLE_ASSET_CHOICES,
         widget=forms.RadioSelect,
         label=_("Snapshot"),
+        help_text=_(
+            "Only show bookmarks that have an HTML snapshot, or only ones without."
+        ),
         required=False,
     )
     preview_image = forms.ChoiceField(
-        choices=BookmarkSearchForm.FILTER_ASSET_CHOICES,
+        choices=BUNDLE_ASSET_CHOICES,
         widget=forms.RadioSelect,
         label=_("Preview image"),
+        help_text=_(
+            "Only show bookmarks that have a preview image, or only ones without."
+        ),
         required=False,
     )
     favicon = forms.ChoiceField(
-        choices=BookmarkSearchForm.FILTER_ASSET_CHOICES,
+        choices=BUNDLE_ASSET_CHOICES,
         widget=forms.RadioSelect,
         label=_("Favicon"),
+        help_text=_("Only show bookmarks that have a favicon, or only ones without."),
         required=False,
     )
     highlight = forms.ChoiceField(
-        choices=BookmarkSearchForm.FILTER_HIGHLIGHT_CHOICES,
+        choices=BUNDLE_HIGHLIGHT_CHOICES,
         widget=forms.RadioSelect,
-        label=_("Highlight filter"),
+        label=_("Has highlights"),
+        help_text=_("Only show bookmarks with highlights, or only ones without."),
         required=False,
     )
     annotation = forms.ChoiceField(
-        choices=BookmarkSearchForm.FILTER_ANNOTATION_CHOICES,
+        choices=BUNDLE_ANNOTATION_CHOICES,
         widget=forms.RadioSelect,
-        label=_("Annotation filter"),
+        label=_("Has annotations"),
+        help_text=_("Only show bookmarks with annotations, or only ones without."),
         required=False,
     )
 
     parent_path = forms.CharField(
         required=False,
-        label=_("Parent level"),
+        label=_("Parent bundle"),
         widget=forms.TextInput(
             attrs={
                 "class": "form-input",
                 "autocomplete": "off",
-                "list": "bundle-path-options",
                 "placeholder": _("e.g. Life/Music (empty for top level)"),
             }
         ),
+    )
+    icon = forms.CharField(
+        required=False,
+        max_length=8,
+        label=_("Icon"),
+        widget=forms.HiddenInput,
+    )
+    icon_name = forms.CharField(
+        required=False,
+        max_length=128,
+        widget=forms.HiddenInput,
     )
 
     demote_id = forms.IntegerField(required=False, widget=forms.HiddenInput)
@@ -273,6 +325,8 @@ class BookmarkBundleForm(forms.ModelForm):
         model = BookmarkBundle
         fields = [
             "name",
+            "icon",
+            "icon_name",
             "search",
             "any_tags",
             "all_tags",
@@ -316,6 +370,29 @@ class BookmarkBundleForm(forms.ModelForm):
         else:
             self.available_paths = []
 
+        # 给前端做保存前预检：全部已有路径 + 是否带筛选条件
+        self.existing_paths_json = json.dumps(
+            [
+                {"path": item["path"], "has_filter": item["has_filter"]}
+                for item in self.available_paths
+            ],
+            ensure_ascii=False,
+        )
+
+        self.own_path = self._own_path() if self.instance.pk else ""
+
+        # 编辑时把"自己 + 自己的子树"从父级候选里去掉：这些路径必然成环
+        if self.instance.pk:
+            own_path = self.own_path
+            self.available_paths = [
+                item
+                for item in self.available_paths
+                if not (
+                    item["path"] == own_path
+                    or item["path"].startswith(own_path + bundles.PATH_SEPARATOR)
+                )
+            ]
+
         # 优先使用非空search_params
         params = getattr(self.instance, "search_params", None)
         if params:
@@ -341,6 +418,30 @@ class BookmarkBundleForm(forms.ModelForm):
         ]:
             if field_name in self.fields:
                 self.fields[field_name].initial = defaults.get(field_name)
+
+    def _own_path(self):
+        """当前实例的完整路径，用于排除"自己"这一支的父级候选。"""
+        segments = [self.instance.name]
+        parent = self.instance.parent
+        guard = 0
+        while parent is not None and guard < 64:
+            segments.insert(0, parent.name)
+            parent = parent.parent
+            guard += 1
+        return bundles.PATH_SEPARATOR.join(segments)
+
+    def clean_icon(self):
+        icon = (self.cleaned_data.get("icon") or "").strip()
+        # 允许组合 emoji（多码点），但不能写成一段文字
+        if len(icon) > 4:
+            raise forms.ValidationError(_("Please enter a single character."))
+        return icon
+
+    def clean_icon_name(self):
+        icon_name = (self.cleaned_data.get("icon_name") or "").strip()
+        if icon_name and not re.fullmatch(r"[a-z0-9-]+:[a-z0-9-]+", icon_name):
+            raise forms.ValidationError(_("Invalid icon."))
+        return icon_name
 
     def clean_name(self):
         name = (self.cleaned_data.get("name") or "").strip()

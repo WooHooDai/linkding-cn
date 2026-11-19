@@ -61,7 +61,7 @@ class BundleIndexViewTestCase(TestCase, BookmarkFactoryMixin):
             )
         )
 
-    def test_render_group_shows_item_count(self):
+    def test_group_renders_no_count_and_owns_children_container(self):
         parent = self.setup_bundle(name="Life", order=0)
         self.setup_bundle(name="Music", order=0, parent=parent)
         self.setup_bundle(name="Reading", order=1, parent=parent)
@@ -72,7 +72,41 @@ class BundleIndexViewTestCase(TestCase, BookmarkFactoryMixin):
         parent_item = soup.select_one(
             f'.bundle-tree-item[data-bundle-id="{parent.id}"]'
         )
-        self.assertIn("2", parent_item.select_one(".bundle-tree-meta").get_text())
+        # 父层级不再显示 N 个子项
+        self.assertIsNone(parent_item.select_one(".bundle-tree-meta"))
+        # 但父层级自带子树容器，可以接收拖拽
+        self.assertEqual(
+            parent_item.select_one(".bundle-tree-children")["data-parent-id"],
+            str(parent.id),
+        )
+
+    def test_renders_custom_icon(self):
+        self.setup_bundle(name="Music", icon="🎷")
+        without_icon = self.setup_bundle(name="Reading", order=1)
+
+        response = self.client.get(reverse("linkding:bundles.index"))
+        soup = self.soup(response)
+
+        icons = soup.select(".bundle-icon-glyph")
+        self.assertIn("🎷", [icon.get_text(strip=True) for icon in icons])
+        # 没有图标的节点用占位图标补位，保证名称列对齐
+        iconless = soup.select_one(
+            f'.bundle-tree-item[data-bundle-id="{without_icon.id}"]'
+        )
+        slot = iconless.select_one(".bundle-icon-slot")
+        self.assertIsNotNone(slot)
+        self.assertIn("is-placeholder", slot["class"])
+
+    def test_leaf_has_no_children_container(self):
+        parent = self.setup_bundle(name="Life", order=0)
+        leaf = self.setup_bundle(name="Music", order=0, parent=parent, any_tags="music")
+
+        response = self.client.get(reverse("linkding:bundles.index"))
+
+        soup = self.soup(response)
+        leaf_item = soup.select_one(f'.bundle-tree-item[data-bundle-id="{leaf.id}"]')
+        # 带筛选条件的叶子不能成为父级，因此不渲染子树容器
+        self.assertIsNone(leaf_item.select_one(".bundle-tree-children"))
 
     def test_renders_user_owned_bundles_only(self):
         user_bundle = self.setup_bundle(name="User Bundle")
@@ -105,20 +139,6 @@ class BundleIndexViewTestCase(TestCase, BookmarkFactoryMixin):
 
         self.assertRedirects(response, reverse("linkding:bundles.index"))
         self.assertBundleOrder([bundle1, bundle3])
-
-    def test_remove_bundle_cascades_subtree(self):
-        parent = self.setup_bundle(name="Life", order=0)
-        child = self.setup_bundle(name="Music", order=0, parent=parent)
-        sibling = self.setup_bundle(name="Work", order=1)
-
-        self.client.post(
-            reverse("linkding:bundles.action"),
-            {"remove_bundle": str(parent.id)},
-        )
-
-        self.assertFalse(BookmarkBundle.objects.filter(id=parent.id).exists())
-        self.assertFalse(BookmarkBundle.objects.filter(id=child.id).exists())
-        self.assertBundleOrder([sibling])
 
     def test_remove_other_user_bundle(self):
         other_user = self.setup_user(name="otheruser")

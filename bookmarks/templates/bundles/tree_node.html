@@ -14,26 +14,35 @@
       </svg>
     </div>
     <div class="bundle-tree-text">
-      <span class="bundle-tree-name">{{ bundle.name }}</span>
-      {% if bundle.child_nodes %}
-        <span class="bundle-tree-meta">
-          {% blocktranslate count counter=bundle.child_nodes|length %}{{ counter }} item{% plural %}{{ counter }} items{% endblocktranslate %}
-        </span>
-      {% endif %}
+      <button type="button" class="bundle-tree-icon" data-edit-icon="{{ bundle.id }}"
+              data-icon="{{ bundle.icon }}" data-icon-name="{{ bundle.icon_name }}"
+              title="{% translate 'Click to change the icon' %}">
+        {% include "bundles/icon.html" with bundle=bundle %}
+      </button>
+      <button type="button" class="bundle-tree-name" data-edit-name="{{ bundle.id }}"
+              data-name="{{ bundle.name }}" title="{% translate 'Click to rename' %}">{{ bundle.name }}</button>
     </div>
     <div class="bundle-tree-actions">
       <button type="submit" name="check_bundle" value="{{ bundle.id }}"
-              class="btn btn-link">{% translate "Check health" %}</button>
-      <a class="btn btn-link" href="{% url 'linkding:bundles.new' %}?demote={{ bundle.id }}">{% translate "Add sub-item" %}</a>
-      <a class="btn btn-link" href="{% url 'linkding:bundles.edit' bundle.id %}">{% translate "Edit" %}</a>
-      <button ld-confirm-button type="submit" name="remove_bundle" value="{{ bundle.id }}"
-              {% if bundle.child_nodes %}ld-confirm-question="{% translate 'Delete this bundle and all of its sub-items?' %}"{% endif %}
-              class="btn btn-link">{% translate "Delete" %}
+              class="btn btn-link bundle-icon-action"
+              title="{% translate 'Check health' %}" aria-label="{% translate 'Check health' %}">
+        <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-refresh"></use></svg>
       </button>
+      <a class="btn btn-link bundle-icon-action" href="{% url 'linkding:bundles.edit' bundle.id %}"
+         title="{% translate 'Edit' %}" aria-label="{% translate 'Edit' %}">
+        <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-edit"></use></svg>
+      </a>
+        <button ld-confirm-button ld-confirm-danger type="submit" name="remove_bundle" value="{{ bundle.id }}"
+                ld-confirm-question="{% translate 'This cannot be undone after deletion.' %}"
+                class="btn btn-link bundle-icon-action"
+                title="{% translate 'Delete' %}" aria-label="{% translate 'Delete' %}">
+          <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-delete"></use></svg>
+        </button>
     </div>
   </div>
+
   {% if bundle.child_nodes %}
-    <ul class="bundle-tree-children">
+    <ul class="bundle-tree-children" data-parent-id="{{ bundle.id }}">
       {% for child in bundle.child_nodes %}
         {% include "bundles/tree_node.html" with bundle=child %}
       {% endfor %}

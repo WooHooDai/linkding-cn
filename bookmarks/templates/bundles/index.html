@@ -13,7 +13,7 @@
   ld-bundles-page>
     <div class="crud-header">
       <h1 id="main-heading">{% translate "Filters" %}</h1>
-      <a href="{% url 'linkding:bundles.new' %}" class="btn">{% translate "Add filter" %}</a>
+      <a href="{% url 'linkding:bundles.new' %}" class="btn">{% translate "New" %}</a>
     </div>
 
     {% if bundles %}
@@ -37,5 +37,9 @@
     {% endif %}
 
     {% include 'bookmarks/health_job_capsule.html' %}
+
+    <script>
+      window.__ldPresetIconNames = {{ preset_icon_names_json|default:"[]"|safe }};
+    </script>
   </main>
 {% endblock %}

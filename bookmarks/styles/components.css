@@ -435,6 +435,11 @@ ld-confirm-popup {
     font-weight: bold;
   }
 
+  /* 不可撤销的操作：问题本身就是警告 */
+  &.is-danger .confirm-popup-question {
+    color: var(--error-color);
+  }
+
   .confirm-popup-actions {
     display: flex;
     flex-wrap: wrap;

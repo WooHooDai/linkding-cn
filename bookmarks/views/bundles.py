@@ -14,6 +14,7 @@ from bookmarks.models import BookmarkBundle, BookmarkSearch, CheckJob
 from bookmarks.queries import parse_query_string
 from bookmarks.services import bundles
 from bookmarks.services.bundles import BundleMoveError
+from bookmarks.services.icon_loader import PRESET_ICON_NAMES
 from bookmarks.utils import parse_relative_date_string
 from bookmarks.views import access
 from bookmarks.views import health_check as health_check_views
@@ -25,6 +26,7 @@ def index(request: HttpRequest):
     context = {
         "bundles": bundles.load_tree(request.user),
         "bundle_paths": bundles.bundle_paths(request.user),
+        "preset_icon_names_json": json.dumps(PRESET_ICON_NAMES, ensure_ascii=False),
     }
     context["active_check_job"] = health_check_views.get_active_check_job(
         request.user
@@ -261,6 +263,7 @@ def _render_edit(request, template, bundle, form, initial_data, demote_bundle=No
         "demote_bundle": (
             demote_bundle if demote_bundle and demote_bundle.has_filter() else None
         ),
+        "preset_icon_names_json": json.dumps(PRESET_ICON_NAMES, ensure_ascii=False),
         "bundle_parent_help": "\n".join(
             [
                 _("Leave it empty to keep this filter at the top level."),

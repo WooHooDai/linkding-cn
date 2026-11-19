@@ -218,8 +218,9 @@ class BundleCheckHealthTestCase(TestCase, BookmarkFactoryMixin):
         response = self.client.get(reverse("linkding:bundles.index"))
         html = response.content.decode()
         self.assertIn('name="check_bundle"', html)
-        # 位于 Edit 之前
-        self.assertLess(html.index('check_bundle'), html.index(">Edit<"))
+        # 行内操作都改成了图标按钮，健康检查仍排在编辑之前
+        edit_href = reverse("linkding:bundles.edit", args=[self.bundle.pk])
+        self.assertLess(html.index('name="check_bundle"'), html.index(edit_href))
 
     def test_bundle_check_toast_renders_once(self, mock_spawn):
         # 消息由 layout 统一渲染，页面内重复 include 会导致同一 toast 出现两次

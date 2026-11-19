@@ -291,7 +291,7 @@ class I18nTestCase(TestCase, BookmarkFactoryMixin):
         new_response = self.client.get(reverse("linkding:bundles.new"))
         new_html = new_response.content.decode()
         self.assertContains(
-            new_response, '<h1 id="main-heading">Add filter</h1>', html=True
+            new_response, '<h1 id="main-heading">New filter</h1>', html=True
         )
         self.assertContains(
             new_response, '<h2 id="preview-heading">Preview</h2>', html=True

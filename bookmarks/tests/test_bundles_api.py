@@ -218,6 +218,52 @@ class BundlesApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
 
         self.assertBundle(bundle, response.data)
 
+    def test_patch_bundle_icon(self):
+        self.authenticate()
+        bundle = self.setup_bundle(name="Music")
+
+        url = reverse("linkding:bundle-detail", kwargs={"pk": bundle.id})
+        response = self.patch(
+            url,
+            {"icon": "", "icon_name": "tabler:music"},
+            expected_status_code=status.HTTP_200_OK,
+        )
+
+        self.assertEqual(response.data["icon_name"], "tabler:music")
+        bundle.refresh_from_db()
+        self.assertEqual(bundle.icon_name, "tabler:music")
+        self.assertEqual(bundle.icon, "")
+
+    def test_patch_bundle_name_in_place(self):
+        self.authenticate()
+        bundle = self.setup_bundle(name="Old name")
+
+        url = reverse("linkding:bundle-detail", kwargs={"pk": bundle.id})
+        self.patch(
+            url, {"name": "New name"}, expected_status_code=status.HTTP_200_OK
+        )
+
+        bundle.refresh_from_db()
+        self.assertEqual(bundle.name, "New name")
+        self.assertEqual(bundle.name_key, "new name")
+
+    def test_patch_bundle_name_rejects_duplicate_in_same_level(self):
+        self.authenticate()
+        parent = self.setup_bundle(name="Life")
+        self.setup_bundle(name="Music", parent=parent)
+        other = self.setup_bundle(name="Reading", parent=parent)
+
+        url = reverse("linkding:bundle-detail", kwargs={"pk": other.id})
+        response = self.patch(
+            url,
+            {"name": "Music"},
+            expected_status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+        self.assertIn("already exists", str(response.data))
+        other.refresh_from_db()
+        self.assertEqual(other.name, "Reading")
+
     def test_update_bundle_patch(self):
         self.authenticate()
 

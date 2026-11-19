@@ -1,0 +1,90 @@
+/* 分段控件（三态筛选）：搜索偏好面板与过滤器表单共用同一套外观。
+   变量与尺寸都放在组件上，不再依赖 .search-container 作用域。 */
+.pref-segment {
+  --pref-segment-track-bg: color-mix(
+    in srgb,
+    var(--body-color-contrast) 90%,
+    var(--body-color)
+  );
+  --pref-segment-track-border: color-mix(
+    in srgb,
+    var(--secondary-border-color) 72%,
+    var(--body-color)
+  );
+  --pref-segment-hover-bg: color-mix(
+    in srgb,
+    var(--body-color) 82%,
+    var(--body-color-contrast)
+  );
+  --pref-segment-active-bg: color-mix(
+    in srgb,
+    var(--body-color) 94%,
+    var(--body-color-contrast)
+  );
+
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px;
+  max-width: 100%;
+  border: var(--border-width) solid var(--pref-segment-track-border);
+  border-radius: 4px;
+  background: var(--pref-segment-track-bg);
+}
+
+.pref-segment-option {
+  display: inline-flex;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+
+  input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+
+    &:focus-visible + span {
+      outline: var(--focus-outline);
+      outline-offset: var(--focus-outline-offset);
+    }
+
+    &:checked + span {
+      background: var(--pref-segment-active-bg);
+      color: var(--text-color);
+      box-shadow: var(--box-shadow-xs);
+      font-weight: 500;
+    }
+
+    &:not(:checked):hover + span {
+      background: var(--pref-segment-hover-bg);
+      color: var(--text-color);
+    }
+
+    &:disabled + span {
+      color: var(--secondary-text-color);
+      cursor: not-allowed;
+    }
+  }
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    min-width: 0;
+    min-height: calc(var(--control-size-sm) - 2px);
+    padding: 0 var(--unit-1);
+    overflow: hidden;
+    border-radius: 3px;
+    color: var(--secondary-text-color);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition:
+      background 0.2s ease,
+      color 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+}

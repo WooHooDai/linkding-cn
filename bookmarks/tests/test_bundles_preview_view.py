@@ -13,13 +13,15 @@ class BundlePreviewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         bookmark1 = self.setup_bookmark(title="Test Bookmark 1")
         bookmark2 = self.setup_bookmark(title="Test Bookmark 2")
 
-        response = self.client.get(reverse("linkding:bundles.preview"))
+        response = self.client.get(
+            reverse("linkding:bundles.preview"), {"filters_enabled": "on"}
+        )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Found 2 matching bookmarks.")
+        self.assertContains(response, "Containing 2 matching bookmarks")
         self.assertContains(response, bookmark1.title)
         self.assertContains(response, bookmark2.title)
-        self.assertNotContains(response, "No bookmarks match the current filter.")
+        self.assertNotContains(response, "Containing 0 matching bookmarks")
 
     def test_preview_with_search_terms(self):
         bookmark1 = self.setup_bookmark(title="Python Programming")
@@ -27,11 +29,12 @@ class BundlePreviewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         bookmark3 = self.setup_bookmark(title="Django Framework")
 
         response = self.client.get(
-            reverse("linkding:bundles.preview"), {"search": "python"}
+            reverse("linkding:bundles.preview"),
+            {"search": "python", "filters_enabled": "on"},
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Found 1 matching bookmark.")
+        self.assertContains(response, "Containing 1 matching bookmark")
         self.assertContains(response, bookmark1.title)
         self.assertNotContains(response, bookmark2.title)
         self.assertNotContains(response, bookmark3.title)
@@ -40,11 +43,12 @@ class BundlePreviewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         bookmark = self.setup_bookmark(title="Python Guide")
 
         response = self.client.get(
-            reverse("linkding:bundles.preview"), {"search": "nonexistent"}
+            reverse("linkding:bundles.preview"),
+            {"search": "nonexistent", "filters_enabled": "on"},
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "No bookmarks match the current filter.")
+        self.assertContains(response, "Containing 0 matching bookmarks")
         self.assertNotContains(response, bookmark.title)
 
     def test_preview_renders_bookmark(self):
@@ -56,7 +60,9 @@ class BundlePreviewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
             tags=[tag],
         )
 
-        response = self.client.get(reverse("linkding:bundles.preview"))
+        response = self.client.get(
+            reverse("linkding:bundles.preview"), {"filters_enabled": "on"}
+        )
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, bookmark.title)
@@ -73,7 +79,9 @@ class BundlePreviewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
             tags=[tag],
         )
 
-        response = self.client.get(reverse("linkding:bundles.preview"))
+        response = self.client.get(
+            reverse("linkding:bundles.preview"), {"filters_enabled": "on"}
+        )
         soup = self.make_soup(response.content.decode())
 
         list_item = soup.select_one("li[ld-bookmark-item]")
@@ -88,10 +96,12 @@ class BundlePreviewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
             title="Archived Bookmark", is_archived=True
         )
 
-        response = self.client.get(reverse("linkding:bundles.preview"))
+        response = self.client.get(
+            reverse("linkding:bundles.preview"), {"filters_enabled": "on"}
+        )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Found 1 matching bookmark.")
+        self.assertContains(response, "Containing 1 matching bookmark")
         self.assertContains(response, active_bookmark.title)
         self.assertNotContains(response, archived_bookmark.title)
 
@@ -109,9 +119,11 @@ class BundlePreviewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         own_bookmark = self.setup_bookmark(title="Own Bookmark")
         other_bookmark = self.setup_bookmark(title="Other Bookmark", user=other_user)
 
-        response = self.client.get(reverse("linkding:bundles.preview"))
+        response = self.client.get(
+            reverse("linkding:bundles.preview"), {"filters_enabled": "on"}
+        )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Found 1 matching bookmark.")
+        self.assertContains(response, "Containing 1 matching bookmark")
         self.assertContains(response, own_bookmark.title)
         self.assertNotContains(response, other_bookmark.title)

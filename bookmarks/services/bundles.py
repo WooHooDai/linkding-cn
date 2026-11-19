@@ -42,6 +42,8 @@ def load_tree(user: User) -> list:
         bundle, depth, ancestor_ids, parent_path = stack.pop()
         bundle.depth = depth
         bundle.ancestor_ids = ancestor_ids
+        # 带筛选条件的节点是叶子，不能再容纳子项（否则筛选条件会无处安放）
+        bundle.can_accept_children = not bundle.has_filter()
         bundle.path = (
             parent_path + PATH_SEPARATOR + bundle.name if parent_path else bundle.name
         )
@@ -77,6 +79,8 @@ def bundle_paths(user: User) -> list:
                 "depth": depth,
                 "has_children": bundle.pk in parent_ids,
                 "has_filter": bundle.has_filter(),
+                "icon": bundle.icon,
+                "icon_name": bundle.icon_name,
             }
         )
         for child in reversed(child_map.get(bundle.pk, [])):

@@ -147,6 +147,7 @@ USE_TZ = True
 # 同步系统时区与 Django TIME_ZONE，确保 huey crontab (utc=False) 使用正确时区
 import os as _os; _os.environ["TZ"] = TIME_ZONE
 import time as _time
+
 try: _time.tzset()
 except AttributeError: pass
 
@@ -343,11 +344,12 @@ LD_FAVICON_REFRESH_SCHEDULE = os.getenv(
 # Quick tags icon cache
 LD_ICON_FOLDER = os.path.join(BASE_DIR, "data", "icons")
 LD_DEFAULT_PRESET_ICON_NAMES = [
-    "tabler:tags", "tabler:folder", "tabler:bookmark", "tabler:star",
-    "tabler:heart", "tabler:flag", "tabler:pin", "tabler:clock",
-    "tabler:bolt", "tabler:flame", "tabler:leaf", "tabler:world",
-    "tabler:code", "tabler:camera", "tabler:music", "tabler:tool",
-    "tabler:palette", "tabler:mood-happy",
+    # 只用 tabler 的细线条图标，按「最常用」排前面
+    "tabler:bookmark", "tabler:star", "tabler:tags", "tabler:folder",
+    "tabler:pin", "tabler:clock", "tabler:calendar", "tabler:archive",
+    "tabler:book", "tabler:bulb", "tabler:code", "tabler:camera",
+    "tabler:music", "tabler:world", "tabler:flag", "tabler:heart",
+    "tabler:tool", "tabler:palette",
 ]
 LD_PRESET_ICON_NAMES = [
     n.strip() for n in os.getenv("LD_PRESET_ICON_NAMES", "").split(",") if n.strip()

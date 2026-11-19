@@ -5,7 +5,7 @@
     {% if bundle.is_foreopen %}data-foreopen{% endif %}>
   <div class="bundle-row">
     <div class="bundle-content">
-      <a href="?bundle={{ bundle.id }}">{{ bundle.name }}
+      <a href="?bundle={{ bundle.id }}">{% include "bundles/icon.html" with bundle=bundle %}<span class="bundle-name">{{ bundle.name }}</span>
         {% if bundle.bookmarks_total is not None %}<span class="count" id="bundle-total-{{ bundle.id }}">{{ bundle.bookmarks_total }}</span>{% endif %}
       </a>
     </div>

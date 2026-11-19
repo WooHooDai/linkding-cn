@@ -21,10 +21,22 @@
 
 <div class="form-group {% if form.name.errors %}has-error{% endif %}">
   <label for="{{ form.name.id_for_label }}" class="form-label">{% translate "Filter name" %}</label>
-  {% formfield form.name class="form-input" autocomplete="off" placeholder=" " %}
+  <div class="bundle-name-row">
+    <div class="bundle-icon-field" data-bundle-icon-field>
+      {% include "bundles/icon.html" with bundle=form.instance placeholder_icon="ld-icon-circle-plus" %}
+      {{ form.icon }}
+      {{ form.icon_name }}
+    </div>
+    {% formfield form.name class="form-input" autocomplete="off" placeholder=" " %}
+  </div>
   {% if form.name.errors %}
     <div class="form-input-hint">
       {{ form.name.errors }}
+    </div>
+  {% endif %}
+  {% if form.icon.errors %}
+    <div class="form-input-hint">
+      {{ form.icon.errors }}
     </div>
   {% endif %}
 </div>
@@ -32,32 +44,36 @@
 <div class="form-group {% if form.parent_path.errors %}has-error{% endif %}">
   <div class="bundle-label-row">
     <label for="{{ form.parent_path.id_for_label }}" class="form-label">{% translate "Parent bundle" %}</label>
-    <svg class="bundle-help" width="14" height="14" aria-hidden="true"
-         title="{% translate 'Pick an existing bundle or type a path. Levels are separated by “/”, missing levels are created automatically, and leaving it empty puts this bundle at the top level. Bundles that already have filter conditions cannot be a parent, so they are not offered here.' %}">
-      <use href="#ld-icon-info"></use>
-    </svg>
+      {% include "bundles/help.html" with text=bundle_parent_help %}
   </div>
   <div class="bundle-parent-field" data-own-path="{{ form.own_path }}"
      data-existing-paths="{{ form.existing_paths_json }}">
     <div class="bundle-parent-input">
-      {% formfield form.parent_path class="form-input" autocomplete="off" %}
+      {% translate "Health/Exercise/Running" as bundle_parent_placeholder %}
+      {% formfield form.parent_path class="form-input" autocomplete="off" placeholder=bundle_parent_placeholder %}
       <button type="button" class="btn bundle-parent-toggle" aria-expanded="false"
               aria-label="{% translate 'Choose an existing bundle' %}">
-        <svg width="14" height="14" aria-hidden="true"><use href="#ld-icon-chevron-down"></use></svg>
+        <svg width="14" height="14" aria-hidden="true"><use href="#ld-icon-menu"></use></svg>
       </button>
     </div>
     <ul class="menu bundle-parent-menu scrollbar" role="list" hidden>
       <li class="menu-item">
-        <button type="button" class="btn btn-link menu-link" data-parent-path=""
+        <button type="button" class="btn btn-link menu-link bundle-parent-clear" data-parent-path=""
                 style="padding-left: calc(var(--unit-4) + 0 * 12px)">
-          <span>{% translate "Top level" %}</span>
+          <span class="bundle-icon-slot is-placeholder">
+            <svg class="bundle-icon-glyph" width="14" height="14" aria-hidden="true"><use href="#ld-icon-close"></use></svg>
+          </span>
+          <span>{% translate "Clear selection" %}</span>
         </button>
       </li>
       {% for item in form.available_paths %}
         {% if not item.has_filter %}
           <li class="menu-item">
             <button type="button" class="btn btn-link menu-link" data-parent-path="{{ item.path }}"
+                    data-icon="{{ item.icon }}" data-icon-name="{{ item.icon_name }}"
+                    data-has-children="{{ item.has_children|yesno:'1,0' }}"
                     style="padding-left: calc(var(--unit-4) + {{ item.depth }} * 12px)">
+              {% include "bundles/icon.html" with bundle=item %}
               <span>{{ item.name }}</span>
             </button>
           </li>
@@ -70,23 +86,23 @@
       {{ form.parent_path.errors }}
     </div>
   {% endif %}
-  <div class="form-input-hint">
-    {% translate "Pick an existing bundle or type a path. Levels are separated by “/”, missing levels are created automatically, and leaving it empty puts this bundle at the top level. Bundles that already have filter conditions cannot be a parent, so they are not offered here." %}
+  <div class="form-input-hint bundle-dup-hint" hidden>
+    {% translate "A bundle with this name already exists at this level. Change the name or the parent level before saving." %}
   </div>
 </div>
 
-<div class="form-group">
-  <label for="{{ form.sort.id_for_label }}" class="form-label">{% translate "Sort by" %}</label>
+<div class="form-group bundle-field-row">
+  <div class="bundle-label-row">
+    <label for="{{ form.sort.id_for_label }}" class="form-label">{% translate "Sort by" %}</label>
+  </div>
   {% formfield form.sort class="form-select select-sm" %}
 </div>
 
 <div class="form-group bundle-filters-section" data-filters-section data-has-children="{{ bundle_child_count }}">
   <div class="bundle-label-row bundle-filters-header">
     <span class="form-label">{% translate "Filter conditions" %}</span>
-    <svg class="bundle-help" width="14" height="14" aria-hidden="true"
-         title="{% translate 'Once filter conditions are set, this bundle can no longer act as a parent bundle.' %}">
-      <use href="#ld-icon-info"></use>
-    </svg>
+    {% translate 'Once filter conditions are set, this bundle can no longer act as a parent bundle.' as bundle_help %}
+      {% include "bundles/help.html" with text=bundle_help %}
     <label class="form-switch ld-switch bundle-filters-switch">
       {{ form.filters_enabled }}
       <i class="form-icon"></i>
@@ -99,148 +115,89 @@
   <div class="bundle-filters-panel" data-filters-panel{% if not form.filters_enabled.value %} hidden{% endif %}>
 
 <div class="form-group {% if form.search.errors %}has-error{% endif %}">
-  <label for="{{ form.search.id_for_label }}" class="form-label">{% translate "Search terms" %}</label>
+  <div class="bundle-label-row">
+    <label for="{{ form.search.id_for_label }}" class="form-label">{% translate "Search terms" %}</label>
+    {% translate 'Search terms that must appear in the bookmark.' as bundle_help %}
+      {% include "bundles/help.html" with text=bundle_help %}
+  </div>
   {% formfield form.search class="form-input" autocomplete="off" placeholder=" " %}
   {% if form.search.errors %}
     <div class="form-input-hint">
       {{ form.search.errors }}
     </div>
   {% endif %}
-  <div class="form-input-hint">
-    {% translate "Search terms that must appear in the bookmark." %}
-  </div>
 </div>
 
 <div class="form-group">
-  <label for="{{ form.any_tags.id_for_label }}" class="form-label">{% translate "Tags" %}</label>
+  <div class="bundle-label-row">
+    <label for="{{ form.any_tags.id_for_label }}" class="form-label">{% translate "Tags" %}</label>
+    {% translate 'The bookmark must contain at least one of these tags.' as bundle_help %}
+      {% include "bundles/help.html" with text=bundle_help %}
+  </div>
   <ld-tag-autocomplete
     input-id="{{ form.any_tags.auto_id }}"
     input-name="{{ form.any_tags.html_name }}"
     input-value="{{ form.any_tags.value|default_if_none:'' }}"
   ></ld-tag-autocomplete>
-  <div class="form-input-hint">
-    {% translate "The bookmark must contain at least one of these tags." %}
-  </div>
 </div>
 
 <div class="form-group">
-  <label for="{{ form.all_tags.id_for_label }}" class="form-label">{% translate "Required tags" %}</label>
+  <div class="bundle-label-row">
+    <label for="{{ form.all_tags.id_for_label }}" class="form-label">{% translate "Required tags" %}</label>
+    {% translate 'The bookmark must contain all of these tags.' as bundle_help %}
+      {% include "bundles/help.html" with text=bundle_help %}
+  </div>
   <ld-tag-autocomplete
     input-id="{{ form.all_tags.auto_id }}"
     input-name="{{ form.all_tags.html_name }}"
     input-value="{{ form.all_tags.value|default_if_none:'' }}"
   ></ld-tag-autocomplete>
-  <div class="form-input-hint">
-    {% translate "The bookmark must contain all of these tags." %}
-  </div>
 </div>
 
 <div class="form-group">
-  <label for="{{ form.excluded_tags.id_for_label }}" class="form-label">{% translate "Excluded tags" %}</label>
+  <div class="bundle-label-row">
+    <label for="{{ form.excluded_tags.id_for_label }}" class="form-label">{% translate "Excluded tags" %}</label>
+    {% translate 'The bookmark must not contain any of these tags.' as bundle_help %}
+      {% include "bundles/help.html" with text=bundle_help %}
+  </div>
   <ld-tag-autocomplete
     input-id="{{ form.excluded_tags.auto_id }}"
     input-name="{{ form.excluded_tags.html_name }}"
     input-value="{{ form.excluded_tags.value|default_if_none:'' }}"
   ></ld-tag-autocomplete>
-  <div class="form-input-hint">
-    {% translate "The bookmark must not contain any of these tags." %}
-  </div>
 </div>
 
-<div class="form-group">
-  <label class="form-switch">
+<div class="form-group bundle-field-row bundle-field-row-toggle">
+  <div class="bundle-label-row">
+    <label for="{{ form.show_count.id_for_label }}" class="form-label">{% translate "Show bookmark count" %}</label>
+    {% translate 'Show the number of bookmarks in the sidebar. Bundles that act as a group do not show any count.' as bundle_help %}
+      {% include "bundles/help.html" with text=bundle_help %}
+  </div>
+  <label class="form-switch ld-switch">
     {{ form.show_count }}
-    <i class="form-icon"></i> {% translate "Show bookmark count" %}
+    <i class="form-icon"></i>
   </label>
-  <div class="form-input-hint">
-    {% translate "Show the number of bookmarks in this group in the sidebar. Groups always show the number of sub-items instead." %}
-  </div>
 </div>
 
-{# Search filters #}
-<div class="form-group">
-  <label for="{{ form.sort.id_for_label }}" class="form-label">{% translate "Sort by" %}</label>
-  {% formfield form.sort class="form-select select-sm" %}
-</div>
+{% include "bundles/segment.html" with field=form.shared hide_help=True %}
+{% include "bundles/segment.html" with field=form.unread hide_help=True %}
+{% include "bundles/segment.html" with field=form.tagged hide_help=True %}
+{% include "bundles/segment.html" with field=form.highlight hide_help=True %}
 
-<div class="form-group radio-group" role="radiogroup" aria-labelledby="bundle-shared-label">
-  <label id="bundle-shared-label" class="form-label">{% translate "Shared filter" %}</label>
-  {% for radio in form.shared %}
-    <label for="{{ radio.id_for_label }}" class="form-radio form-inline">
-      {{ radio.tag }}
-      <i class="form-icon"></i>
-      {{ radio.choice_label }}
-    </label>
-  {% endfor %}
-</div>
-
-<div class="form-group radio-group" role="radiogroup" aria-labelledby="bundle-unread-label">
-  <label id="bundle-unread-label" class="form-label">{% translate "Unread filter" %}</label>
-  {% for radio in form.unread %}
-    <label for="{{ radio.id_for_label }}" class="form-radio form-inline">
-      {{ radio.tag }}
-      <i class="form-icon"></i>
-      {{ radio.choice_label }}
-    </label>
-  {% endfor %}
-</div>
-
-<div class="form-group radio-group" role="radiogroup" aria-labelledby="bundle-tagged-label">
-  <label id="bundle-tagged-label" class="form-label">{% translate "Tagged filter" %}</label>
-  {% for radio in form.tagged %}
-    <label for="{{ radio.id_for_label }}" class="form-radio form-inline">
-      {{ radio.tag }}
-      <i class="form-icon"></i>
-      {{ radio.choice_label }}
-    </label>
-  {% endfor %}
-</div>
-
-<div class="form-group radio-group" role="radiogroup" aria-labelledby="bundle-highlight-label">
-  <label id="bundle-highlight-label" class="form-label">{% translate "Highlight filter" %}</label>
-  {% for radio in form.highlight %}
-    <label for="{{ radio.id_for_label }}" class="form-radio form-inline">
-      {{ radio.tag }}
-      <i class="form-icon"></i>
-      {{ radio.choice_label }}
-    </label>
-  {% endfor %}
-</div>
-
-<div ld-annotation-filter class="form-group radio-group" role="radiogroup" aria-labelledby="bundle-annotation-label">
-  <label id="bundle-annotation-label" class="form-label">{% translate "Annotation filter" %}</label>
-  {% for radio in form.annotation %}
-    <label for="{{ radio.id_for_label }}" class="form-radio form-inline">
-      {{ radio.tag }}
-      <i class="form-icon"></i>
-      {{ radio.choice_label }}
-    </label>
-  {% endfor %}
+<div ld-annotation-filter>
+  {% include "bundles/segment.html" with field=form.annotation hide_help=True %}
 </div>
 
 {# Date filter fields #}
 <div ld-date-filter-fields>
-  <div id="date-filter-by-group" class="form-group radio-group" role="radiogroup" aria-labelledby="date-filter-by-label">
-    <label id="date-filter-by-label" class="form-label">{% translate "Date filter" %}</label>
-    {% for radio in form.date_filter_by %}
-      <label for="{{ radio.id_for_label }}" class="form-radio form-inline">
-        {{ radio.tag }}
-        <i class="form-icon"></i>
-        {{ radio.choice_label }}
-      </label>
-    {% endfor %}
+  <div class="form-group bundle-field-row">
+    <div class="bundle-label-row">
+      <label for="{{ form.date_filter_by.id_for_label }}" class="form-label">{{ form.date_filter_by.label }}</label>
+    </div>
+    {% formfield form.date_filter_by class="form-select select-sm" %}
   </div>
 
-  <div id="date-filter-type-fields" class="form-group radio-group" role="radiogroup" aria-labelledby="date-filter-type-label">
-    <label id="date-filter-type-label" class="form-label">{% translate "Filter type" %}</label>
-    {% for radio in form.date_filter_type %}
-      <label for="{{ radio.id_for_label }}" class="form-radio form-inline">
-        {{ radio.tag }}
-        <i class="form-icon"></i>
-        {{ radio.choice_label }}
-      </label>
-    {% endfor %}
-  </div>
+  {% include "bundles/segment.html" with field=form.date_filter_type hide_help=True %}
 
   <div id="date-filter-absolute-fields">
     <div class="form-group">
@@ -258,7 +215,7 @@
   </div>
 
   <div id="date-filter-relative-fields" class="form-group">
-    <div id="date-filter-relative-preset-fields" class="radio-group">
+    <div id="date-filter-relative-preset-fields" class="bundle-field-row">
       <label class="form-radio form-inline">
         <input type="radio" name="relative_filter_mode" value="preset"{% if not bundle_date_filter_relative_value %} checked{% endif %}>
         <i class="form-icon"></i>
@@ -293,38 +250,9 @@
   </div>
 </div>
 
-<div class="form-group radio-group" role="radiogroup" aria-labelledby="bundle-html-snapshot-label">
-  <label id="bundle-html-snapshot-label" class="form-label">{% translate "Snapshot" %}</label>
-  {% for radio in form.html_snapshot %}
-    <label for="{{ radio.id_for_label }}" class="form-radio form-inline">
-      {{ radio.tag }}
-      <i class="form-icon"></i>
-      {{ radio.choice_label }}
-    </label>
-  {% endfor %}
-</div>
-
-<div class="form-group radio-group" role="radiogroup" aria-labelledby="bundle-preview-image-label">
-  <label id="bundle-preview-image-label" class="form-label">{% translate "Preview image" %}</label>
-  {% for radio in form.preview_image %}
-    <label for="{{ radio.id_for_label }}" class="form-radio form-inline">
-      {{ radio.tag }}
-      <i class="form-icon"></i>
-      {{ radio.choice_label }}
-    </label>
-  {% endfor %}
-</div>
-
-<div class="form-group radio-group" role="radiogroup" aria-labelledby="bundle-favicon-label">
-  <label id="bundle-favicon-label" class="form-label">{% translate "Favicon" %}</label>
-  {% for radio in form.favicon %}
-    <label for="{{ radio.id_for_label }}" class="form-radio form-inline">
-      {{ radio.tag }}
-      <i class="form-icon"></i>
-      {{ radio.choice_label }}
-    </label>
-  {% endfor %}
-</div>
+{% include "bundles/segment.html" with field=form.html_snapshot hide_help=True %}
+{% include "bundles/segment.html" with field=form.preview_image hide_help=True %}
+{% include "bundles/segment.html" with field=form.favicon hide_help=True %}
   </div>
 </div>
 
@@ -342,50 +270,19 @@
         clearTimeout(pendingUpdate);
       }
       pendingUpdate = setTimeout(() => {
-        // Ignore if link has been removed (e.g. form submit or navigation)
-        if (!previewLink.isConnected) {
-          return;
-        }
-
-        const baseUrl = previewLink.href.split('?')[0];
+        const formData = new FormData(bundleForm);
         const params = new URLSearchParams();
-        const inputs = bundleForm.querySelectorAll('input[type="text"]:not([name="csrfmiddlewaretoken"]), textarea, select, input[type="date"], input[type="number"]');
-
-        inputs.forEach(input => {
-          if (input.name && input.value.trim()) {
-            params.set(input.name, input.value.trim());
-          }
-        });
-
-        // Handle radio button groups
-        const radioGroups = bundleForm.querySelectorAll('input[type="radio"]:checked');
-        radioGroups.forEach(radio => {
-          if (radio.name && radio.value) {
-            params.set(radio.name, radio.value);
-          }
-        });
-
-        // Include relative date string when present
-        const relativeStringInput = bundleForm.querySelector('input[name="date_filter_relative_string"]');
-        if (relativeStringInput && relativeStringInput.value) {
-          params.set('date_filter_relative_string', relativeStringInput.value);
+        for (const [key, value] of formData.entries()) {
+          if (key === 'csrfmiddlewaretoken') continue;
+          params.append(key, value);
         }
-
-        // Keep hidden date filter state in sync before preview updates
-        const dateFilterBehavior = window.dateFilterBehavior;
-        if (dateFilterBehavior?.updateRelativeString) {
-          try {
-            dateFilterBehavior.updateRelativeString();
-          } catch (error) {
-            console.warn('Failed to update relative date string:', error);
-          }
-        }
-
-        previewLink.href = params.toString() ? `${baseUrl}?${params.toString()}` : baseUrl;
+        previewLink.href = "{% url 'linkding:bundles.preview' %}?" + params.toString();
         previewLink.click();
-      }, 500)
+      }, 500);
     }
 
+    bundleForm.addEventListener('change', scheduleUpdate);
     bundleForm.addEventListener('input', scheduleUpdate);
+    scheduleUpdate();
   })();
 </script>
