@@ -519,7 +519,9 @@ class BookmarkItem:
         self.group_month = timezone.localdate(bookmark.date_added).replace(day=1)
         self.unread = bookmark.unread
         # 打开即已读：只有本人书签、当前仍为未读、且开关开启时才需要前端打标记
-        self.auto_read = bool(profile.auto_mark_read and bookmark.unread and is_editable)
+        self.auto_read = bool(
+            profile.auto_mark_read and bookmark.unread and is_editable
+        )
         self.shared = bookmark.shared
         self.owner = bookmark.owner
         self.health_status = bookmark.health_status
@@ -2815,9 +2817,10 @@ class BookmarkAssetItem:
         if asset.status == BookmarkAsset.STATUS_PENDING and asset.retry_count:
             if asset.next_retry_at:
                 retry_at = timezone.localtime(asset.next_retry_at).strftime("%H:%M")
-                self.retry_hint = _(
-                    "Retried %(count)s times, next try at %(time)s"
-                ) % {"count": asset.retry_count, "time": retry_at}
+                self.retry_hint = _("Retried %(count)s times, next try at %(time)s") % {
+                    "count": asset.retry_count,
+                    "time": retry_at,
+                }
             else:
                 self.retry_hint = _("Retried %(count)s times") % {
                     "count": asset.retry_count
@@ -3195,13 +3198,14 @@ def get_details_context(
 
 class BundlesContext:
     def __init__(self, request: HttpRequest) -> None:
+        from bookmarks.services import bundles as bundles_service
+
         self.request = request
         self.user = request.user
         self.user_profile = request.user_profile
 
-        self.bundles = (
-            BookmarkBundle.objects.filter(owner=self.user).order_by("order").all()
-        )
+        # 服务端一次组装好树，模板与前端只消费，不再从相邻关系推断父子
+        self.bundles = bundles_service.load_tree(self.user)
 
         # 根据当前页面类型选择合适的上下文类
         current_path = request.path
@@ -3214,39 +3218,57 @@ class BundlesContext:
         else:
             context_class = ActiveBookmarksContext  # 正常
 
-        # 为每个 bundle 统计书签数量
-        for bundle in self.bundles:
-            if getattr(bundle, "show_count", True):
+        flat_bundles = self._flatten(self.bundles)
+        # 供需要"全部节点"的地方使用（如书签列表刷新的 bundle 计数流）
+        self.flat = flat_bundles
+        context = context_class(request)
+        for bundle in flat_bundles:
+            bundle.has_children = bool(bundle.child_nodes)
+            if bundle.has_children:
+                # 分组是纯子并集，本身不筛选书签，所以不显示任何计数
+                bundle.bookmarks_total = None
+            elif getattr(bundle, "show_count", True):
                 search = bundle.search_object
-                context = context_class(request)
                 queryset = context.get_bookmark_query_set(search)
                 bundle.bookmarks_total = queryset.count()
             else:
                 bundle.bookmarks_total = None
-        self.is_empty = len(self.bundles) == 0
-
-        # 新增：为每个 folder bundle 增加 has_child 属性
-        bundles_list = list(self.bundles)
-        for i, bundle in enumerate(bundles_list):
-            if getattr(bundle, "is_folder", False):
-                has_child = False
-                for next_bundle in bundles_list[i + 1 :]:
-                    if getattr(next_bundle, "is_folder", False):
-                        break
-                    else:
-                        has_child = True
-                        break
-                bundle.has_child = has_child
-            else:
-                bundle.has_child = False
+        self.is_empty = len(flat_bundles) == 0
 
         selected_bundle_id = (
             int(request.GET.get("bundle")) if request.GET.get("bundle") else None
         )
         self.selected_bundle = next(
-            (bundle for bundle in self.bundles if bundle.id == selected_bundle_id),
+            (bundle for bundle in flat_bundles if bundle.id == selected_bundle_id),
             None,
         )
+        # 选中节点的祖先默认展开，但只影响渲染，不写回展开态存储
+        selected_ancestors = (
+            set(self.selected_bundle.ancestor_ids) if self.selected_bundle else set()
+        )
+        for bundle in flat_bundles:
+            bundle.is_foreopen = bundle.id in selected_ancestors
+            bundle.is_selected = self.selected_bundle is not None and (
+                bundle.id == self.selected_bundle.id
+            )
+
+        # 「清空筛选」跳回当前页、去掉 bundle 参数，其它查询条件保持不变
+        clear_params = request.GET.copy()
+        clear_params.pop("bundle", None)
+        encoded_clear = clear_params.urlencode()
+        self.clear_bundle_url = (
+            f"{request.path}?{encoded_clear}" if encoded_clear else request.path
+        )
+
+    @staticmethod
+    def _flatten(nodes) -> list:
+        result = []
+        stack = list(reversed(nodes))
+        while stack:
+            node = stack.pop()
+            result.append(node)
+            stack.extend(reversed(node.child_nodes))
+        return result
 
 
 # ── Highlight-specific sidebar contexts ──────────────────────────────

@@ -1,3 +1,5 @@
+import json
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponseRedirect
@@ -5,11 +7,13 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
+from django.utils.translation import ngettext
 
 from bookmarks.forms import BookmarkBundleForm
 from bookmarks.models import BookmarkBundle, BookmarkSearch, CheckJob
 from bookmarks.queries import parse_query_string
 from bookmarks.services import bundles
+from bookmarks.services.bundles import BundleMoveError
 from bookmarks.utils import parse_relative_date_string
 from bookmarks.views import access
 from bookmarks.views import health_check as health_check_views
@@ -18,9 +22,13 @@ from bookmarks.views.contexts import ActiveBookmarkListContext
 
 @login_required
 def index(request: HttpRequest):
-    bundles = BookmarkBundle.objects.filter(owner=request.user).order_by("order")
-    context = {"bundles": bundles}
-    context["active_check_job"] = health_check_views.get_active_check_job(request.user)    # 活跃健康检查任务（供进度胶囊轮询；与书签列表页一致）
+    context = {
+        "bundles": bundles.load_tree(request.user),
+        "bundle_paths": bundles.bundle_paths(request.user),
+    }
+    context["active_check_job"] = health_check_views.get_active_check_job(
+        request.user
+    )  # 活跃健康检查任务（供进度胶囊轮询；与书签列表页一致）
     return render(request, "bundles/index.html", context)
 
 
@@ -40,11 +48,28 @@ def action(request: HttpRequest):
     elif "move_bundle" in request.POST:
         bundle_id = request.POST.get("move_bundle")
         bundle_to_move = access.bundle_write(request, bundle_id)
-        move_position = int(request.POST.get("move_position"))
-        bundles.move_bundle(bundle_to_move, move_position)
+        parent_id = request.POST.get("parent_id") or ""
+        parent = access.bundle_write(request, parent_id) if parent_id else None
+        raw_position = request.POST.get("position")
+        position = int(raw_position) if raw_position not in (None, "") else None
+        try:
+            bundles.move_bundle(bundle_to_move, parent, position)
+        except BundleMoveError as exc:
+            messages.error(request, str(exc))
+
+    elif "demote_bundle" in request.POST:
+        bundle = access.bundle_write(request, request.POST.get("demote_bundle"))
+        group = bundles.demote_to_group(bundle)
+        messages.success(
+            request,
+            _(
+                "Bundle '%(bundle_name)s' was converted into a group "
+                "and moved under '%(group_name)s'."
+            )
+            % {"bundle_name": bundle.name, "group_name": group.name},
+        )
 
     elif "check_bundle" in request.POST:
-
         bundle = access.bundle_write(request, request.POST.get("check_bundle"))
         if CheckJob.objects.filter(
             owner=request.user, state__in=("pending", "running", "interrupted")
@@ -80,6 +105,17 @@ def action(request: HttpRequest):
 def _handle_edit(request: HttpRequest, template: str, bundle: BookmarkBundle = None):
     form_data = request.POST if request.method == "POST" else None
     initial_data = {}
+    demote_bundle = None
+
+    demote_param = (
+        request.POST.get("demote_id")
+        if request.method == "POST"
+        else request.GET.get("demote")
+    )
+    if demote_param:
+        demote_bundle = access.bundle_write(request, demote_param)
+        initial_data["demote_id"] = demote_bundle.pk
+
     if bundle is None and request.method == "GET":
         # Prefill from query parameters
         query_param = request.GET.get("q")
@@ -123,20 +159,80 @@ def _handle_edit(request: HttpRequest, template: str, bundle: BookmarkBundle = N
             if param_value:
                 initial_data[field] = param_value
 
-    form = BookmarkBundleForm(form_data, instance=bundle, initial=initial_data)
+        # 从搜索栏「存为过滤器」进来时，查询参数就是筛选条件，开关直接打开
+        filter_fields = {
+            "search",
+            "any_tags",
+            "all_tags",
+            "excluded_tags",
+            "shared",
+            "unread",
+            "tagged",
+            "date_filter_by",
+            "html_snapshot",
+            "preview_image",
+            "favicon",
+            "highlight",
+            "annotation",
+        }
+        if any(
+            initial_data.get(field) not in (None, "", "off") for field in filter_fields
+        ):
+            initial_data["filters_enabled"] = True
+
+    form = BookmarkBundleForm(
+        form_data, instance=bundle, initial=initial_data, user=request.user
+    )
 
     if request.method == "POST" and form.is_valid():
+        if (
+            demote_bundle is not None
+            and demote_bundle.has_filter()
+            and not form.cleaned_data.get("confirm_demote")
+        ):
+            form.add_error(
+                None,
+                _(
+                    'Please confirm converting "%(name)s" into a group before '
+                    "adding a sub-item."
+                )
+                % {"name": demote_bundle.name},
+            )
+            return _render_edit(
+                request, template, bundle, form, initial_data, demote_bundle
+            )
+
         instance = form.save(commit=False)
+        if demote_bundle is not None:
+            parent = (
+                bundles.demote_to_group(demote_bundle)
+                if demote_bundle.has_filter()
+                else demote_bundle
+            )
+        else:
+            parent, _created = bundles.resolve_path(
+                request.user, form.cleaned_data.get("parent_path") or ""
+            )
 
         if bundle is None:
+            instance.parent = parent
             instance.order = None
             bundles.create_bundle(instance, request.user)
         else:
             instance.save()
+            if instance.parent_id != (parent.pk if parent else None):
+                try:
+                    bundles.move_bundle(instance, parent, None)
+                except BundleMoveError as exc:
+                    messages.error(request, str(exc))
 
         messages.success(request, _("Bundle saved successfully."))
         return HttpResponseRedirect(reverse("linkding:bundles.index"))
 
+    return _render_edit(request, template, bundle, form, initial_data, demote_bundle)
+
+
+def _render_edit(request, template, bundle, form, initial_data, demote_bundle=None):
     status = 422 if request.method == "POST" and not form.is_valid() else 200
     bookmark_list = _get_bookmark_list_preview(request, bundle, initial_data)
 
@@ -158,8 +254,26 @@ def _handle_edit(request: HttpRequest, template: str, bundle: BookmarkBundle = N
         "form": form,
         "bundle": bundle,
         "bookmark_list": bookmark_list,
+        "bundle_child_count": bundle.children.count() if bundle else 0,
+        "bundle_has_filter": bool(bundle and bundle.has_filter()),
         "bundle_date_filter_relative_value": bundle_date_filter_relative_value,
         "bundle_date_filter_relative_unit": bundle_date_filter_relative_unit,
+        "demote_bundle": (
+            demote_bundle if demote_bundle and demote_bundle.has_filter() else None
+        ),
+        "bundle_parent_help": "\n".join(
+            [
+                _("Leave it empty to keep this filter at the top level."),
+                _(
+                    "Pick an existing filter. Filters that already have filter conditions "
+                    "cannot be a parent, so they are not listed here."
+                ),
+                _(
+                    "You can also type a path with “/” for multiple levels, "
+                    "e.g. “Level 1/Level 2/Level 3”. Missing levels are created automatically."
+                ),
+            ]
+        ),
     }
 
     return render(request, template, context, status=status)
@@ -189,9 +303,13 @@ def _get_bookmark_list_preview(
     bundle: BookmarkBundle | None = None,
     initial_data: dict = None,
 ):
+    candidate_name = ""
+    parent_path = ""
+
     if request.method == "GET" and bundle:
         preview_bundle = bundle
-        search = preview_bundle.search_object
+        candidate_name = bundle.name
+        parent_path = _bundle_path(bundle.parent) if bundle.parent else ""
     else:
         form_data = (
             request.POST.copy() if request.method == "POST" else request.GET.copy()
@@ -200,16 +318,88 @@ def _get_bookmark_list_preview(
             for key, value in initial_data.items():
                 form_data[key] = value
 
+        candidate_name = (form_data.get("name") or "").strip()
+        parent_path = (form_data.get("parent_path") or "").strip()
         form_data["name"] = "Preview Bundle"  # Set dummy name for form validation
         _process_date_filter_fields(form_data)  # 处理日期筛选字段
 
-        form = BookmarkBundleForm(form_data)
-        preview_bundle = form.save(commit=False)
+        form = BookmarkBundleForm(form_data, user=request.user)
+        if not form.is_valid():
+            # 表单还没通过校验（比如父级路径指向了带筛选的节点）时不能 save()，
+            # 否则 ModelForm 会抛 ValueError，整页变成报错页。
+            # 预览只关心筛选条件，丢掉父级再重建一次即可。
+            form_data["parent_path"] = ""
+            form = BookmarkBundleForm(form_data, user=request.user)
+
+        if form.is_valid():
+            preview_bundle = form.save(commit=False)
+        else:
+            preview_bundle = BookmarkBundle(name="Preview Bundle")
+
+    if preview_bundle.filters_enabled:
+        # 开关打开 = 叶子过滤器：条件全默认时就是全部书签
         search = preview_bundle.search_object
+        preview_kind = "leaf"
+        preview_children = 0
+    else:
+        # 开关关闭 = 分组：预览是子过滤器的并集，没有子项则为空
+        existing = _find_bundle_by_path(request.user, parent_path, candidate_name)
+        preview_kind = "group"
+        if existing is not None and existing.children.exists():
+            search = existing.search_object
+            preview_children = existing.children.count()
+        else:
+            search = preview_bundle.search_object
+            search.group_leaves = []
+            preview_children = 0
 
     bookmark_list = ActiveBookmarkListContext(request, search)
     bookmark_list.is_preview = True
+    # 预览标题右侧的计数文案按节点类型区分
+    bookmark_list.preview_kind = preview_kind
+    bookmark_list.preview_children = preview_children
+    bookmark_list.preview_label = _preview_count_label(
+        preview_kind, preview_children, bookmark_list.bookmarks_total
+    )
     return bookmark_list
+
+
+def _preview_count_label(kind: str, children: int, count: int) -> str:
+    """预览标题右侧的文案：分组统计子过滤器与去重书签，叶子只报匹配数量。"""
+    if kind == "group":
+        return _(
+            "%(children)s child filters, containing %(count)s unique bookmarks"
+        ) % {"children": children, "count": count}
+    return ngettext(
+        "Containing %(count)s matching bookmark",
+        "Containing %(count)s matching bookmarks",
+        count,
+    ) % {"count": count}
+
+
+def _bundle_path(bundle: BookmarkBundle) -> str:
+    segments = []
+    node = bundle
+    while node is not None:
+        segments.insert(0, node.name)
+        node = node.parent
+    return bundles.PATH_SEPARATOR.join(segments)
+
+
+def _find_bundle_by_path(user, parent_path: str, name: str):
+    """按「父级路径 + 名称」找到已存在的过滤器，找不到返回 None。"""
+    from bookmarks.utils import normalize_bundle_name
+
+    if not name:
+        return None
+    parent, missing = bundles.resolve_path_prefix(user, parent_path)
+    if missing:
+        return None
+    return BookmarkBundle.objects.filter(
+        owner=user,
+        parent=parent,
+        name_key=normalize_bundle_name(name),
+    ).first()
 
 
 def _process_date_filter_fields(form_data):

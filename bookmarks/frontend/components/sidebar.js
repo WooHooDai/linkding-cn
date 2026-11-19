@@ -3,10 +3,7 @@ import { Behavior, registerBehavior } from "./runtime.js";
 import { getCSRFToken } from "../utils/csrf.js";
 import { gettext } from "../utils/i18n.js";
 import { showToast } from "./toast.js";
-import {
-  getSidebarScope,
-  setSidebarState,
-} from "../state/sidebar-state.js";
+import { getSidebarScope, setSidebarState } from "../state/sidebar-state.js";
 import { panelsFitTogether, syncPanelSpace } from "../utils/panel-space.js";
 
 // ==========================================
@@ -130,71 +127,127 @@ function setAllSidebarSections(expanded) {
   syncSidebarGroupActions();
 }
 
-class BundleCollapseButton extends Behavior {
+function readBundleMenuState() {
+  try {
+    return JSON.parse(localStorage.getItem(BUNDLES_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+class BundleMenuBehavior extends Behavior {
   constructor(element) {
     super(element);
-    this.onBundleClick = this.onBundleClick.bind(this);
-    element.addEventListener("click", this.onBundleClick);
-    this.restoreBundleState();
+    this.onClick = this.onClick.bind(this);
+    this.onKeydown = this.onKeydown.bind(this);
+    element.addEventListener("click", this.onClick);
+    element.addEventListener("keydown", this.onKeydown);
+    this.restoreState();
   }
 
   destroy() {
-    this.element.removeEventListener("click", this.onBundleClick);
+    this.element.removeEventListener("click", this.onClick);
+    this.element.removeEventListener("keydown", this.onKeydown);
   }
 
-  onBundleClick(e) {
-    const btn = e.target.closest(".folder-toggle");
-    if (!btn) return;
-
-    const folderItem = btn.closest("li");
-    const bundleId = folderItem.dataset.bundleId;
-
-    const expanded = btn.getAttribute("aria-expanded") === "true";
-    const newState = !expanded;
-
-    btn.setAttribute("aria-expanded", newState);
-    this.setBundleState(bundleId, newState);
-
-    let next = folderItem.nextElementSibling;
-    while (next && next.dataset.folder !== "true") {
-      next.style.display = newState ? "" : "none";
-      next = next.nextElementSibling;
-    }
+  // 子树容器与折叠按钮只看"自己这一层"的直接子元素，
+  // 层级信息来自服务端渲染的嵌套 <ul>，不再靠 data-folder 判相邻条目
+  childrenContainer(item) {
+    return item.querySelector(":scope > .bundle-menu-children");
   }
 
-  setBundleState(bundleId, expanded) {
+  toggleButton(item) {
+    const row = item.querySelector(":scope > .bundle-row");
+    return row ? row.querySelector(".folder-toggle") : null;
+  }
+
+  isExpanded(item) {
+    const children = this.childrenContainer(item);
+    return children ? children.style.display !== "none" : false;
+  }
+
+  setExpanded(item, expanded, { persist = false } = {}) {
+    const children = this.childrenContainer(item);
+    if (!children) return;
+    children.style.display = expanded ? "" : "none";
+    const button = this.toggleButton(item);
+    if (button)
+      button.setAttribute("aria-expanded", expanded ? "true" : "false");
+    if (persist) this.persistState(item.dataset.bundleId, expanded);
+  }
+
+  persistState(bundleId, expanded) {
     if (!bundleId) return;
-    let state = {};
-    try {
-      state = JSON.parse(localStorage.getItem(BUNDLES_KEY) || "{}");
-    } catch {}
+    const state = readBundleMenuState();
     state[bundleId] = expanded;
     localStorage.setItem(BUNDLES_KEY, JSON.stringify(state));
   }
 
-  restoreBundleState() {
-    let state = {};
-    try {
-      state = JSON.parse(localStorage.getItem(BUNDLES_KEY) || "{}");
-    } catch {}
-
-    this.element.querySelectorAll(".folder-toggle").forEach((btn) => {
-      const folderItem = btn.closest("li");
-      const bundleId = folderItem.dataset.bundleId;
-      if (!bundleId) return;
-
-      const expanded = state[bundleId] !== false;
-      btn.setAttribute("aria-expanded", expanded);
-
-      let next = folderItem.nextElementSibling;
-      while (next && next.dataset.folder !== "true") {
-        next.style.display = expanded ? "" : "none";
-        next = next.nextElementSibling;
-      }
+  restoreState() {
+    const state = readBundleMenuState();
+    this.element.querySelectorAll(".bundle-menu-item").forEach((item) => {
+      if (!this.childrenContainer(item)) return;
+      const stored = state[item.dataset.bundleId];
+      // 默认展开；存储里明确折叠的才折叠；选中节点的祖先强制展开（只影响渲染，不写回）
+      const expanded =
+        item.hasAttribute("data-foreopen") || stored === undefined
+          ? true
+          : stored;
+      this.setExpanded(item, expanded);
     });
   }
+
+  onClick(e) {
+    const button = e.target.closest(".folder-toggle");
+    if (!button || !this.element.contains(button)) return;
+
+    const item = button.closest(".bundle-menu-item");
+    const row = button.closest(".bundle-row");
+    if (!item || item.querySelector(":scope > .bundle-row") !== row) return;
+
+    this.setExpanded(item, !this.isExpanded(item), { persist: true });
+  }
+
+  // 树内键盘：↑↓ 移动、→ 展开、← 收起/回上级、Enter 选中（链接默认行为）
+  onKeydown(e) {
+    const link = e.target.closest(".bundle-content a");
+    if (!link || !this.element.contains(link)) return;
+
+    const item = link.closest(".bundle-menu-item");
+    if (!item) return;
+
+    if (e.key === "ArrowRight" && this.childrenContainer(item)) {
+      this.setExpanded(item, true, { persist: true });
+      e.preventDefault();
+      return;
+    }
+    if (e.key === "ArrowLeft") {
+      if (this.childrenContainer(item) && this.isExpanded(item)) {
+        this.setExpanded(item, false, { persist: true });
+      } else {
+        const parent = item.parentElement.closest(".bundle-menu-item");
+        const parentLink =
+          parent &&
+          parent.querySelector(":scope > .bundle-row .bundle-content a");
+        if (parentLink) parentLink.focus();
+      }
+      e.preventDefault();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+
+    const links = [
+      ...this.element.querySelectorAll(".bundle-content a"),
+    ].filter((element) => element.offsetParent !== null);
+    const index = links.indexOf(link);
+    if (index === -1) return;
+    const next = links[index + (e.key === "ArrowDown" ? 1 : -1)];
+    if (next) next.focus();
+    e.preventDefault();
+  }
 }
-registerBehavior("ld-bundle-menu", BundleCollapseButton);
+
+registerBehavior("ld-bundle-menu", BundleMenuBehavior);
 
 class DomainTreeBehavior extends Behavior {
   constructor(element) {
@@ -824,15 +877,15 @@ function setupSidebarModules() {
 }
 
 function teardownSidebarModules() {
-  document.querySelectorAll(".sidebar[data-sidebar-modules-ready]").forEach(
-    (sidebar) => {
+  document
+    .querySelectorAll(".sidebar[data-sidebar-modules-ready]")
+    .forEach((sidebar) => {
       (sidebar.__sidebarSortables || []).forEach((instance) =>
         instance.destroy(),
       );
       sidebar.__sidebarSortables = [];
       delete sidebar.dataset.sidebarModulesReady;
-    },
-  );
+    });
 }
 
 // ==========================================

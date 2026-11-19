@@ -164,7 +164,7 @@ class BookmarkFactoryMixin:
                 shared=shared,
                 tags=tags,
                 web_archive_snapshot_url=web_archive_snapshot_url,
-                    preview_image_file=preview_image_file,
+                preview_image_file=preview_image_file,
                 user=user,
             )
             bookmarks.append(bookmark)
@@ -183,6 +183,8 @@ class BookmarkFactoryMixin:
         all_tags: str = "",
         excluded_tags: str = "",
         order: int = 0,
+        parent: BookmarkBundle = None,
+        filters_enabled: bool = None,
     ):
         if user is None:
             user = self.get_or_create_test_user()
@@ -197,6 +199,12 @@ class BookmarkFactoryMixin:
             all_tags=all_tags,
             excluded_tags=excluded_tags,
             order=order,
+            parent=parent,
+            **(
+                {"filters_enabled": filters_enabled}
+                if filters_enabled is not None
+                else {}
+            ),
         )
         bundle.save()
         return bundle

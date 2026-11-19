@@ -1,0 +1,15 @@
+{% load i18n %}
+{% comment %}
+信息图标：交互与「通用设置」页一致——hover/focus 浮出说明，点击可固定展开，
+再次点击或点空白处收起。说明文案通过 text 传入。
+{% endcomment %}
+<span class="bundle-help" data-bundle-help data-open="false">
+  <button type="button" class="bundle-help-button"
+          data-bundle-help-button aria-expanded="false"
+          aria-label="{% translate 'More info' %}">
+    <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-info"></use></svg>
+  </button>
+  <span class="bundle-help-popover" role="tooltip">
+    <span class="form-input-hint">{{ text }}</span>
+  </span>
+</span>

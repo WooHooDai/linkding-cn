@@ -112,7 +112,9 @@
 }
 
 /* 让位模式下侧边栏不再是浮层：去掉投影，改用细边线分隔 */
-body.sidebar-push .bookmarks-page[data-sidebar-default="0"].sidebar-open .sidebar,
+body.sidebar-push
+  .bookmarks-page[data-sidebar-default="0"].sidebar-open
+  .sidebar,
 body.sidebar-push
   .highlights-page[data-sidebar-default="0"].sidebar-open
   .sidebar {
@@ -520,7 +522,6 @@ body.sidebar-push
   justify-self: end;
 }
 
-
 .header-action-btn {
   justify-self: end;
   display: inline-flex;
@@ -703,7 +704,8 @@ button.btn-link.quick-tag-btn.active:focus {
       top: 0;
       bottom: 0;
       left: calc(
-        -1 * calc(var(--bulk-edit-toggle-width) + var(--bulk-edit-toggle-offset))
+        -1 *
+          calc(var(--bulk-edit-toggle-width) + var(--bulk-edit-toggle-offset))
       );
       width: calc(
         var(--bulk-edit-toggle-width) + var(--bulk-edit-toggle-offset)
@@ -721,11 +723,36 @@ button.btn-link.quick-tag-btn.active:focus {
   list-style-type: none;
   margin: 0 0 var(--unit-6);
 
+  /* 行间距只挂在行本身上：父行与第一个子行、末个子行与下一个同级行
+     之间的距离因此完全一致，不会出现父行贴住第一个子行的情况。
+     间距取最小档，保持改造前的紧凑观感 */
   .bundle-menu-item {
+    margin: 0;
+  }
+
+  .bundle-row {
     display: flex;
     align-items: center;
-    margin: 0;
-    margin-bottom: var(--unit-2);
+    margin-bottom: var(--unit-1);
+  }
+
+  /* 层级由 DOM 嵌套表达，不再依赖 data-folder 之类的标记。
+     缩进照旧，但竖线只从第三层开始画：前两层保持原来的干净观感 */
+  .bundle-menu-children {
+    list-style-type: none;
+    margin: 0 0 0 var(--unit-2);
+    padding-left: var(--unit-1);
+  }
+
+  .bundle-menu-item[data-depth="1"] > .bundle-menu-children,
+  .bundle-menu-item[data-depth="2"] > .bundle-menu-children,
+  .bundle-menu-item[data-depth="3"] > .bundle-menu-children,
+  .bundle-menu-item[data-depth="4"] > .bundle-menu-children,
+  .bundle-menu-item[data-depth="5"] > .bundle-menu-children,
+  .bundle-menu-item[data-depth="6"] > .bundle-menu-children,
+  .bundle-menu-item[data-depth="7"] > .bundle-menu-children,
+  .bundle-menu-item[data-depth="8"] > .bundle-menu-children {
+    border-left: 1px solid var(--secondary-border-color);
   }
 
   .bundle-menu-item a {
@@ -733,17 +760,19 @@ button.btn-link.quick-tag-btn.active:focus {
     border-radius: var(--border-radius);
   }
 
-  .bundle-menu-item.selected a {
+  /* 选中态只作用于自己的行：否则整棵子树都会跟着变色 */
+  .bundle-menu-item.selected > .bundle-row a {
     background: var(--primary-color);
     color: var(--contrast-text-color);
-
-    .count {
-      color: rgba(255, 255, 255, 0.55);
-    }
   }
 
-  .bundle-menu-item:not([data-folder="true"]) {
-    padding-left: 1em;
+  /* 计数沿用改造前的灰色，不被行链接颜色覆盖；选中行内改为浅白 */
+  .bundle-menu-item > .bundle-row a .count {
+    color: var(--secondary-text-color);
+  }
+
+  .bundle-menu-item.selected > .bundle-row a .count {
+    color: rgba(255, 255, 255, 0.55);
   }
 }
 
@@ -844,8 +873,9 @@ button.btn-link.quick-tag-btn.active:focus {
 .author-cloud {
   /* count_desc：Bundles 列表每行一个，文字紧贴左缘 */
 
-  & .bundle-menu-item:not([data-folder="true"]) {
-    padding-left: 0;
+  /* 作者行没有 .bundle-row 包裹，行间距还得挂在自己身上 */
+  & .bundle-menu-item {
+    margin-bottom: var(--unit-2);
   }
 
   & .bundle-menu-item a {
@@ -940,7 +970,8 @@ button.btn-link.quick-tag-btn.active:focus {
   margin-left: 11px;
 }
 
-.tag-tree-node[data-has-children="true"][data-expanded="true"] > .tag-tree-children {
+.tag-tree-node[data-has-children="true"][data-expanded="true"]
+  > .tag-tree-children {
   display: block;
 }
 
@@ -1020,8 +1051,6 @@ button.btn-link.quick-tag-btn.active:focus {
   transform: rotate(180deg);
 }
 
-
-
 /* Tag module dropdown enhancements */
 .menu-divider {
   height: 1px;
@@ -1063,7 +1092,9 @@ button.btn-link.quick-tag-btn.active:focus {
   grid-column: span 1;
 }
 
-.domain-menu[data-domain-view-mode="icon"] > .domain-menu-item > .domain-children,
+.domain-menu[data-domain-view-mode="icon"]
+  > .domain-menu-item
+  > .domain-children,
 .domain-children-icon > .domain-menu-item > .domain-children {
   grid-column: 1 / -1;
 }
@@ -1303,7 +1334,9 @@ ul.bookmark-list {
     scrollbar-width: thin;
     scrollbar-gutter: stable;
     scrollbar-color: transparent transparent;
-    &::-webkit-scrollbar { width: 8px; }
+    &::-webkit-scrollbar {
+      width: 8px;
+    }
     &::-webkit-scrollbar-thumb {
       background: transparent;
       border-radius: 4px;
@@ -1338,7 +1371,9 @@ ul.bookmark-list {
     scrollbar-width: thin;
     scrollbar-gutter: stable;
     scrollbar-color: transparent transparent;
-    &::-webkit-scrollbar { width: 8px; }
+    &::-webkit-scrollbar {
+      width: 8px;
+    }
     &::-webkit-scrollbar-thumb {
       background: transparent;
       border-radius: 4px;
@@ -1372,7 +1407,9 @@ ul.bookmark-list {
     scrollbar-width: thin;
     scrollbar-gutter: stable;
     scrollbar-color: var(--secondary-border-color) transparent;
-    &::-webkit-scrollbar { width: 8px; }
+    &::-webkit-scrollbar {
+      width: 8px;
+    }
     &::-webkit-scrollbar-thumb {
       background: var(--secondary-border-color);
       border-radius: 4px;
@@ -1414,12 +1451,12 @@ ul.bookmark-list {
   }
 
   &.active .bulk-edit-bar {
-    max-height: none; 
+    max-height: none;
     opacity: 1;
     border-bottom: solid 1px var(--secondary-border-color);
     margin-bottom: var(--unit-4);
-    padding: 0 0 var(--unit-2) 0; 
-    
+    padding: 0 0 var(--unit-2) 0;
+
     &.sticky {
       position: sticky;
       top: 0;
@@ -1427,15 +1464,15 @@ ul.bookmark-list {
       right: auto;
       z-index: 100;
       background: var(--body-color);
-      box-shadow: var(--box-shadow-sm); 
+      box-shadow: var(--box-shadow-sm);
       margin-top: 0;
       margin-bottom: var(--unit-4);
       padding-top: var(--unit-2);
     }
   }
 
-  & .bulk-edit-actions button[name='bulk_execute'] {
-    margin-right: -8px; 
+  & .bulk-edit-actions button[name="bulk_execute"] {
+    margin-right: -8px;
   }
 
   /* 内部元素弹性布局 */
@@ -1448,7 +1485,7 @@ ul.bookmark-list {
     justify-content: flex-start; /* 统一靠左对齐 */
 
     & button {
-      --control-padding-x-sm: var(--unit-2); 
+      --control-padding-x-sm: var(--unit-2);
     }
 
     & > input,
@@ -1681,7 +1718,10 @@ ul.bookmark-list {
     outline-offset: 2px;
   }
 
-  & .summary-panel-separator[aria-expanded="false"] .summary-panel-separator-mark svg {
+  &
+    .summary-panel-separator[aria-expanded="false"]
+    .summary-panel-separator-mark
+    svg {
     transform: rotate(-90deg);
   }
 
@@ -1917,7 +1957,9 @@ ul.bookmark-list {
     text-decoration: none;
     border: none;
     box-shadow: none;
-    transition: background-color 120ms ease, color 120ms ease;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
   }
 
   & .summary-day-number {
@@ -1972,7 +2014,11 @@ ul.bookmark-list {
   & .summary-day.is-range-end,
   & .summary-day.is-selected {
     background: color-mix(in srgb, var(--primary-color) 18%, transparent);
-    color: color-mix(in srgb, var(--primary-text-color) 88%, var(--primary-color));
+    color: color-mix(
+      in srgb,
+      var(--primary-text-color) 88%,
+      var(--primary-color)
+    );
   }
 
   & .summary-day.is-range-start .summary-day-number,
@@ -2013,7 +2059,10 @@ ul.bookmark-list {
   & .summary-heatmap-week-headers {
     grid-area: headers;
     display: grid;
-    grid-template-columns: repeat(var(--summary-heatmap-visible-columns), minmax(0, 1fr));
+    grid-template-columns: repeat(
+      var(--summary-heatmap-visible-columns),
+      minmax(0, 1fr)
+    );
     gap: var(--summary-heatmap-gap);
     align-items: center;
     min-width: 0;
@@ -2057,7 +2106,10 @@ ul.bookmark-list {
   & .summary-heatmap-weeks {
     grid-area: weeks;
     display: grid;
-    grid-template-columns: repeat(var(--summary-heatmap-visible-columns), minmax(0, 1fr));
+    grid-template-columns: repeat(
+      var(--summary-heatmap-visible-columns),
+      minmax(0, 1fr)
+    );
     gap: var(--summary-heatmap-gap);
     min-width: 0;
     overflow: visible;
@@ -2085,7 +2137,11 @@ ul.bookmark-list {
     text-decoration: none;
     transform: none;
     box-shadow: inset 0 0 0 1px
-      color-mix(in srgb, var(--primary-color) 28%, var(--secondary-border-color));
+      color-mix(
+        in srgb,
+        var(--primary-color) 28%,
+        var(--secondary-border-color)
+      );
   }
 
   & .summary-heatmap-cell.level-1 {
@@ -2122,7 +2178,11 @@ ul.bookmark-list {
 
   & .summary-heatmap-cell.is-in-range {
     box-shadow: inset 0 0 0 1px
-      color-mix(in srgb, var(--primary-color) 24%, var(--secondary-border-color));
+      color-mix(
+        in srgb,
+        var(--primary-color) 24%,
+        var(--secondary-border-color)
+      );
   }
 
   & .summary-heatmap-cell.is-today,
@@ -2130,7 +2190,11 @@ ul.bookmark-list {
   & .summary-heatmap-cell.is-range-end,
   & .summary-heatmap-cell.is-selected {
     box-shadow: inset 0 0 0 1px
-      color-mix(in srgb, var(--primary-color) 56%, var(--secondary-border-color));
+      color-mix(
+        in srgb,
+        var(--primary-color) 56%,
+        var(--secondary-border-color)
+      );
   }
 
   & .summary-activity-summary {
@@ -2197,7 +2261,6 @@ ul.bookmark-list {
   }
 }
 
-
 .sidebar {
   /* 侧边栏里的横向分隔线（顶栏工具条、相邻模块之间）共用一个色。
      直接用 --secondary-border-color 会比页面里其他细线重一档，顶栏那条尤其显眼 */
@@ -2239,7 +2302,7 @@ ul.bookmark-list {
     padding-bottom: var(--unit-2);
     margin-bottom: var(--unit-4);
     overflow-y: auto;
-    
+
     & .section-title {
       height: var(--control-size);
     }
@@ -2343,7 +2406,8 @@ ul.bookmark-list li.group-header {
 /* 首组上方 = 目标 - 搜索区下边距 - 容器上边距 */
 ul.bookmark-list li.group-header:first-child {
   margin-top: calc(
-    var(--bookmark-edge-gap) - var(--bookmark-section-mb) - var(--bookmark-container-mt)
+    var(--bookmark-edge-gap) - var(--bookmark-section-mb) -
+      var(--bookmark-container-mt)
   );
 }
 
@@ -2359,7 +2423,9 @@ ul.bookmark-list li.group-header.group-collapsed {
 }
 
 /* 搜索栏吸顶时组标题改为普通定位，避免与吸顶搜索栏重叠 */
-.bookmarks-page:has(.section-header[data-sticky-on="true"]) ul.bookmark-list li.group-header {
+.bookmarks-page:has(.section-header[data-sticky-on="true"])
+  ul.bookmark-list
+  li.group-header {
   position: static;
 }
 

@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from django import forms
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
@@ -441,9 +442,7 @@ class Annotation(models.Model):
     )
     selector = models.JSONField()
     selected_text = models.TextField()
-    color = models.CharField(
-        max_length=16, choices=COLOR_CHOICES, default=COLOR_YELLOW
-    )
+    color = models.CharField(max_length=16, choices=COLOR_CHOICES, default=COLOR_YELLOW)
     note_content = models.TextField(blank=True)
     date_created = models.DateTimeField(auto_now_add=True)
     date_modified = models.DateTimeField(auto_now=True)
@@ -503,11 +502,43 @@ class ReadingProgress(models.Model):
 
 
 class BookmarkBundle(models.Model):
+    """书签筛选器，同时是一棵显式树的节点。
+
+    层级只由 ``parent`` 决定，``order`` 只表示同级顺序——两者不再互相推导。
+    节点可以既是分组（有子节点）又是筛选器，但两者的组合受下面的不变量约束：
+    有子节点的节点不得带筛选条件，分组的显示内容恒为其子树叶子筛选的并集。
+    """
+
+    # 参与"是否有筛选条件"判定的参数，取值为默认值时视为未设置
+    FILTER_PARAM_KEYS = (
+        "unread",
+        "shared",
+        "tagged",
+        "html_snapshot",
+        "preview_image",
+        "favicon",
+        "highlight",
+        "annotation",
+        "date_filter_by",
+    )
+    FILTER_OFF_VALUES = ("", "off", None)
+
     name = models.CharField(max_length=256, blank=False)
+    # 归一化后的名字，用于同级重名判定；由 save() 维护
+    name_key = models.CharField(max_length=256, blank=True, editable=False)
+    parent = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="children",
+        verbose_name=_("Parent bundle"),
+    )
     search = models.CharField(max_length=256, blank=True)
     any_tags = models.CharField(max_length=1024, blank=True)
     all_tags = models.CharField(max_length=1024, blank=True)
     excluded_tags = models.CharField(max_length=1024, blank=True)
+    # 同级序号，不再是全局序号
     order = models.IntegerField(null=False, default=0)
     date_created = models.DateTimeField(auto_now_add=True, null=False)
     date_modified = models.DateTimeField(auto_now=True, null=False)
@@ -515,18 +546,130 @@ class BookmarkBundle(models.Model):
     show_count = models.BooleanField(
         default=True, verbose_name=_("Show bookmark count")
     )
-    is_folder = models.BooleanField(default=True)
+    # 筛选条件开关：关闭时下方筛选项即使填了也不生效，节点退化为分组
+    # 建库/脚本里直接写条件的场景默认视为启用；表单里新建时默认关闭
+    filters_enabled = models.BooleanField(
+        default=True, verbose_name=_("Filter conditions")
+    )
     search_params = models.JSONField(
         default=dict, blank=True, verbose_name=_("Search parameters")
     )
 
+    class Meta:
+        ordering = ["order", "id"]
+        constraints = [
+            # parent 为 NULL（根节点）时该约束不生效，根级同名由 clean() 兜底
+            models.UniqueConstraint(
+                fields=["owner", "parent", "name_key"],
+                name="uniq_bundle_name_per_parent",
+            ),
+        ]
+
     def __str__(self):
         return self.name
 
+    def save(self, *args, **kwargs):
+        from bookmarks.utils import normalize_bundle_name
+
+        self.name_key = normalize_bundle_name(self.name)
+        super().save(*args, **kwargs)
+
+    # ── 不变量 ──────────────────────────────────────────────
+
+    def has_filter_params(self) -> bool:
+        """是否填写过筛选条件（不看开关状态）。"""
+        if any(
+            s for s in (self.search, self.any_tags, self.all_tags, self.excluded_tags)
+        ):
+            return True
+        params = self.search_params or {}
+        return any(
+            params.get(key) not in self.FILTER_OFF_VALUES
+            for key in self.FILTER_PARAM_KEYS
+        )
+
+    def has_filter(self) -> bool:
+        """筛选条件当前是否生效：开关打开且确实填了条件。"""
+        return self.filters_enabled and self.has_filter_params()
+
+    def get_children(self) -> list:
+        """直接子节点，按同级序号排序。"""
+        return list(self.children.all().order_by("order", "id"))
+
+    def get_ancestors(self) -> list:
+        """从根到直接父级的祖先链。"""
+        ancestors = []
+        parent = self.parent
+        while parent is not None:
+            ancestors.append(parent)
+            parent = parent.parent
+        return list(reversed(ancestors))
+
+    def subtree(self) -> list:
+        """自身及全部后代，先序；一次查询，供并集查询与树的组装使用。"""
+        all_bundles = list(
+            BookmarkBundle.objects.filter(owner_id=self.owner_id).order_by(
+                "order", "id"
+            )
+        )
+        child_map = {}
+        for bundle in all_bundles:
+            child_map.setdefault(bundle.parent_id, []).append(bundle)
+
+        result = []
+        stack = [self]
+        while stack:
+            node = stack.pop()
+            result.append(node)
+            stack.extend(reversed(child_map.get(node.pk, [])))
+        return result
+
+    def leaf_bundles(self) -> list:
+        """子树中真正带筛选条件、且没有子节点的节点。
+
+        分组没有自身筛选，因此分组的显示内容就是这些节点的并集。
+        返回空列表表示"该分组下没有任何书签"。
+        """
+        if self.pk is None:
+            return [self] if self.has_filter() else []
+        nodes = self.subtree()
+        parent_ids = {node.parent_id for node in nodes}
+        return [
+            node for node in nodes if node.pk not in parent_ids and node.has_filter()
+        ]
+
+    def clean(self):
+        super().clean()
+        from bookmarks.utils import normalize_bundle_name
+
+        self.name_key = normalize_bundle_name(self.name)
+
+        # 不变量：有子节点的节点不得带筛选条件
+        if self.pk and self.has_filter() and self.children.exists():
+            raise ValidationError(
+                _(
+                    "A bundle with child bundles cannot have filter conditions. "
+                    "Convert it into a group first."
+                )
+            )
+
+        # 防环：父级不能落在自己的子树里
+        if self.pk and self.parent_id:
+            parent = self.parent
+            while parent is not None:
+                if parent.pk == self.pk:
+                    raise ValidationError(
+                        {"parent": _("A bundle cannot be moved into its own subtree.")}
+                    )
+                parent = parent.parent
+
     @property
     def search_object(self):
-        """返回基于配置的BookmarkSearch对象"""
-        params = self.search_params.copy()
+        """返回基于配置的BookmarkSearch对象
+
+        筛选条件开关关闭时，条件不参与查询——此时节点等价于一个分组。
+        """
+        params = self.search_params.copy() if self.filters_enabled else {}
 
         # 反序列化：开始日期、结束日期字符串转date对象
         for date_field in ["date_filter_start", "date_filter_end"]:
@@ -754,6 +897,12 @@ class BookmarkSearch:
         bundle_params = {}
         if bundle:
             bundle_params = bundle.search_params
+        # 记录用户显式传入的参数，供分组聚合时逐层叠加（用户 > bundle > 默认）
+        self._explicit_params = {
+            key: value
+            for key, value in user_params.items()
+            if value is not None and key != "bundle"
+        }
         for param in self.params:
             user_value = user_params.get(param)
             bundle_value = bundle_params.get(param)
@@ -763,6 +912,28 @@ class BookmarkSearch:
             else:
                 final_value = bundle_value or default_value
             setattr(self, param, final_value)
+
+    def for_bundle(self, bundle):
+        """换一个 bundle 的筛选条件，其余沿用当前这套用户参数。
+
+        分组聚合时用它把"选中节点"这一层的用户参数铺到子树里的每个叶子；
+        排序取选中节点这一层，叶子自己的 sort 不参与。
+        """
+        params = dict(self._explicit_params)
+        params["bundle"] = bundle
+        params["sort"] = self.sort
+        return BookmarkSearch(
+            **params, preferences=dict(self.defaults), request=self.request
+        )
+
+    def without_bundle(self):
+        """去掉 bundle 条件，只保留用户参数；聚合时用来求最终结果集。"""
+        params = {key: value for key, value in self._explicit_params.items()}
+        params.pop("bundle", None)
+        params["sort"] = self.sort
+        return BookmarkSearch(
+            **params, preferences=dict(self.defaults), request=self.request
+        )
 
     @property
     def date_filter_start(self):
@@ -928,10 +1099,14 @@ class BookmarkSearch:
                 initial_values[param] = value
 
         if bundle:
-            search = bundle.search_object
-            for param, value in initial_values.items():  # 合并用户参数
-                setattr(search, param, value)
-            return search
+            # 走构造函数而不是逐个 setattr，一是复用"用户 > bundle > 默认"的覆盖逻辑，
+            # 二是把用户显式参数记进 _explicit_params，分组聚合时要用。
+            # 注意：选中 bundle 时不叠加用户偏好，保持与改造前一致的默认值口径。
+            return BookmarkSearch(
+                bundle=bundle,
+                request=request,
+                **initial_values,
+            )
         else:
             return BookmarkSearch(
                 **initial_values, preferences=preferences, request=request
@@ -987,7 +1162,10 @@ class BookmarkSearchForm(forms.Form):
     FILTER_DATE_BY_CHOICES = [
         (BookmarkSearch.FILTER_DATE_OFF, _("Any")),
         (BookmarkSearch.FILTER_DATE_BY_ADDED, pgettext_lazy("date_filter", "Added")),
-        (BookmarkSearch.FILTER_DATE_BY_MODIFIED, pgettext_lazy("date_filter", "Modified")),
+        (
+            BookmarkSearch.FILTER_DATE_BY_MODIFIED,
+            pgettext_lazy("date_filter", "Modified"),
+        ),
         (BookmarkSearch.FILTER_DATE_BY_HIGHLIGHT, _("Highlighted")),
         (BookmarkSearch.FILTER_DATE_BY_ANNOTATION, _("Annotated")),
         (BookmarkSearch.FILTER_DATE_BY_HEALTH, _("Health checked")),
@@ -1256,6 +1434,7 @@ class UserProfile(models.Model):
         if mode == cls.AUTHOR_MODE_DISABLED:
             return cls.AUTHOR_GROUPING_DISABLED, cls.AUTHOR_SORT_NAME
         return cls.AUTHOR_GROUPING_DISABLED, cls.AUTHOR_SORT_COUNT
+
     SIDEBAR_MODULE_SUMMARY = "summary"
     SIDEBAR_MODULE_BUNDLES = "bundles"
     SIDEBAR_MODULE_DOMAINS = "domains"
@@ -1526,7 +1705,9 @@ class UserProfile(models.Model):
     permanent_notes = models.BooleanField(default=False, null=False)
     # 健康状态过期窗口（天）：None 表示用全局默认 settings.LINK_HEALTH_MAX_AGE_DAYS；
     health_max_age_days = models.IntegerField(
-        blank=True, null=True, default=None,
+        blank=True,
+        null=True,
+        default=None,
         verbose_name=_("Result validity (days)"),
         help_text=_(
             "How many days a health check result stays valid before it is "
@@ -1536,7 +1717,9 @@ class UserProfile(models.Model):
     )
     # 健康检查并发 workers：None 表示用全局默认 settings.LD_HEALTH_CHECK_WORKERS
     health_check_workers = models.IntegerField(
-        blank=True, null=True, default=None,
+        blank=True,
+        null=True,
+        default=None,
         verbose_name=_("Check concurrency"),
         help_text=_(
             "Number of parallel health check workers. Leave empty to use the "
@@ -1545,7 +1728,9 @@ class UserProfile(models.Model):
     )
     # 每域名限流间隔（秒）：None 表示用全局默认 LD_METADATA_DOMAIN_COOLDOWN_SEC
     health_domain_interval = models.FloatField(
-        blank=True, null=True, default=None,
+        blank=True,
+        null=True,
+        default=None,
         verbose_name=_("Per-domain interval (seconds)"),
         help_text=_(
             "Minimum interval between requests to the same domain. Leave "
@@ -1846,7 +2031,6 @@ class UserProfile(models.Model):
         "domain": _("Domain"),
         "highlights": _("Highlights"),
         "annotations": _("Annotations"),
-
     }
 
     @classmethod
@@ -1935,10 +2119,10 @@ class UserProfile(models.Model):
             if key not in seen:
                 add(key, {}, False)
         if not any(c["key"] == "title" and c["on"] for c in config):
-            config.insert(0, {**self.build_bookmark_table_column("title", {}), "on": True})
+            config.insert(
+                0, {**self.build_bookmark_table_column("title", {}), "on": True}
+            )
         return config
-
-
 
     def get_sidebar_module_items(self) -> list[dict]:
         return [
@@ -2366,7 +2550,10 @@ class UserProfileQuickSettingsForm(forms.ModelForm):
         cleaned = []
         seen = set()
         for entry in value:
-            if not isinstance(entry, dict) or entry.get("key") not in UserProfile.BOOKMARK_TABLE_COLUMN_KEYS:
+            if (
+                not isinstance(entry, dict)
+                or entry.get("key") not in UserProfile.BOOKMARK_TABLE_COLUMN_KEYS
+            ):
                 continue
             if entry["key"] in seen:
                 continue
@@ -2382,7 +2569,11 @@ class UserProfileQuickSettingsForm(forms.ModelForm):
                     # 显式列宽（用户手动拖拽产生）；不设就继续按基准宽 + 权重分配
                     **(
                         {"px": px}
-                        if (px := UserProfile.parse_bookmark_table_column_px(entry.get("px")))
+                        if (
+                            px := UserProfile.parse_bookmark_table_column_px(
+                                entry.get("px")
+                            )
+                        )
                         is not None
                         else {}
                     ),
@@ -2400,7 +2591,6 @@ class UserProfileQuickSettingsForm(forms.ModelForm):
                 },
             )
         return cleaned
-
 
     class Meta:
         model = UserProfile
@@ -2774,7 +2964,9 @@ class UserProfileHealthForm(forms.ModelForm):
     def clean_health_max_age_days(self):
         value = self.cleaned_data.get("health_max_age_days")
         if value is not None and value < 0:
-            raise forms.ValidationError(_("Must be at least 0 days (0 = never expires)."))
+            raise forms.ValidationError(
+                _("Must be at least 0 days (0 = never expires).")
+            )
         return value
 
     def clean_health_check_workers(self):
@@ -2862,14 +3054,42 @@ class UserProfileShortcutsForm(forms.ModelForm):
     # 可绑定的单键：仅 26 个英文字母与 0-9 数字
     SHORTCUT_KEY_CHOICES = [
         ("", _("Disabled")),
-        ("a", "a"), ("b", "b"), ("c", "c"), ("d", "d"), ("e", "e"),
-        ("f", "f"), ("g", "g"), ("h", "h"), ("i", "i"), ("j", "j"),
-        ("k", "k"), ("l", "l"), ("m", "m"), ("n", "n"), ("o", "o"),
-        ("p", "p"), ("q", "q"), ("r", "r"), ("s", "s"), ("t", "t"),
-        ("u", "u"), ("v", "v"), ("w", "w"), ("x", "x"), ("y", "y"),
+        ("a", "a"),
+        ("b", "b"),
+        ("c", "c"),
+        ("d", "d"),
+        ("e", "e"),
+        ("f", "f"),
+        ("g", "g"),
+        ("h", "h"),
+        ("i", "i"),
+        ("j", "j"),
+        ("k", "k"),
+        ("l", "l"),
+        ("m", "m"),
+        ("n", "n"),
+        ("o", "o"),
+        ("p", "p"),
+        ("q", "q"),
+        ("r", "r"),
+        ("s", "s"),
+        ("t", "t"),
+        ("u", "u"),
+        ("v", "v"),
+        ("w", "w"),
+        ("x", "x"),
+        ("y", "y"),
         ("z", "z"),
-        ("0", "0"), ("1", "1"), ("2", "2"), ("3", "3"), ("4", "4"),
-        ("5", "5"), ("6", "6"), ("7", "7"), ("8", "8"), ("9", "9"),
+        ("0", "0"),
+        ("1", "1"),
+        ("2", "2"),
+        ("3", "3"),
+        ("4", "4"),
+        ("5", "5"),
+        ("6", "6"),
+        ("7", "7"),
+        ("8", "8"),
+        ("9", "9"),
     ]
 
     def __init__(self, *args, **kwargs):
@@ -2890,7 +3110,11 @@ class UserProfileShortcutsForm(forms.ModelForm):
 
     def save(self, commit=True):
         profile = super().save(commit=False)
-        shortcut_keys = dict(profile.shortcut_keys) if isinstance(profile.shortcut_keys, dict) else {}
+        shortcut_keys = (
+            dict(profile.shortcut_keys)
+            if isinstance(profile.shortcut_keys, dict)
+            else {}
+        )
         for key in UserProfile.SHORTCUT_KEYS:
             field_name = f"shortcut_{key}"
             shortcut_keys[key] = self.cleaned_data.get(field_name, "")

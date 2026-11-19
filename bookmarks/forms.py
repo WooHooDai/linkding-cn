@@ -13,10 +13,10 @@ from bookmarks.models import (
     parse_tag_string,
     sanitize_tag_name,
 )
-from bookmarks.services import auto_tagging
+from bookmarks.services import auto_tagging, bundles
 from bookmarks.services.bookmarks import create_bookmark, update_bookmark
 from bookmarks.type_defs import HttpRequest
-from bookmarks.utils import extract_url
+from bookmarks.utils import extract_url, normalize_bundle_name
 from bookmarks.validators import BookmarkURLValidator
 
 
@@ -82,9 +82,9 @@ class BookmarkForm(forms.ModelForm):
         # 书签原有标签为准，凭空多出来的规则标签会盖掉用户当初的选择
         self.auto_tags_applied = []
         if instance is None:
-            already_bookmarked = bool(url) and Bookmark.query_existing(
-                request.user, url
-            ).exists()
+            already_bookmarked = (
+                bool(url) and Bookmark.query_existing(request.user, url).exists()
+            )
             if not already_bookmarked:
                 self.auto_tags_applied = self.auto_tags
 
@@ -113,9 +113,7 @@ class BookmarkForm(forms.ModelForm):
         # 首屏就把按钮的选中态渲染对，免得先按下去再被脚本改回来
         tag_string = self["tag_string"].value() or ""
         present = {name.lower() for name in tag_string.split()}
-        self.auto_tag_chips = [
-            (tag, tag.lower() in present) for tag in self.auto_tags
-        ]
+        self.auto_tag_chips = [(tag, tag.lower() in present) for tag in self.auto_tags]
 
     @property
     def is_auto_close(self):
@@ -255,6 +253,22 @@ class BookmarkBundleForm(forms.ModelForm):
         required=False,
     )
 
+    parent_path = forms.CharField(
+        required=False,
+        label=_("Parent level"),
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-input",
+                "autocomplete": "off",
+                "list": "bundle-path-options",
+                "placeholder": _("e.g. Life/Music (empty for top level)"),
+            }
+        ),
+    )
+
+    demote_id = forms.IntegerField(required=False, widget=forms.HiddenInput)
+    confirm_demote = forms.BooleanField(required=False)
+
     class Meta:
         model = BookmarkBundle
         fields = [
@@ -264,7 +278,7 @@ class BookmarkBundleForm(forms.ModelForm):
             "all_tags",
             "excluded_tags",
             "show_count",
-            "is_folder",
+            "filters_enabled",
             "sort",
             "shared",
             "unread",
@@ -281,8 +295,26 @@ class BookmarkBundleForm(forms.ModelForm):
             "annotation",
         ]
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
         super().__init__(*args, **kwargs)
+
+        # 新建时筛选条件开关默认关闭；模型层默认 True 只是方便脚本直接写条件
+        if not self.is_bound and not self.instance.pk:
+            self.initial["filters_enabled"] = False
+
+        # 层级字段：新建时为空（根级），编辑时回填当前父级路径
+        if self.instance.pk and self.instance.parent_id:
+            segments = [self.instance.parent.name]
+            parent = self.instance.parent.parent
+            while parent is not None:
+                segments.insert(0, parent.name)
+                parent = parent.parent
+            self.fields["parent_path"].initial = bundles.PATH_SEPARATOR.join(segments)
+        if self.user is not None:
+            self.available_paths = bundles.bundle_paths(self.user)
+        else:
+            self.available_paths = []
 
         # 优先使用非空search_params
         params = getattr(self.instance, "search_params", None)
@@ -309,6 +341,101 @@ class BookmarkBundleForm(forms.ModelForm):
         ]:
             if field_name in self.fields:
                 self.fields[field_name].initial = defaults.get(field_name)
+
+    def clean_name(self):
+        name = (self.cleaned_data.get("name") or "").strip()
+        if not name:
+            raise forms.ValidationError(_("Please enter a name."))
+        if bundles.PATH_SEPARATOR in name:
+            raise forms.ValidationError(
+                _(
+                    'The name cannot contain "%(separator)s", '
+                    "which is used as the level separator."
+                )
+                % {"separator": bundles.PATH_SEPARATOR}
+            )
+        return name
+
+    def clean_parent_path(self):
+        path = (self.cleaned_data.get("parent_path") or "").strip()
+        if not path or self.user is None:
+            return path
+
+        prefix, missing = bundles.resolve_path_prefix(self.user, path)
+        if any(
+            not segment.strip() or bundles.PATH_SEPARATOR in segment
+            for segment in missing
+        ):
+            raise forms.ValidationError(_("Invalid level name in the path."))
+
+        if prefix is not None:
+            # 不变量：带筛选条件的节点不能作为父级，必须先显式转为分组
+            if prefix.has_filter():
+                raise forms.ValidationError(
+                    _(
+                        '"%(name)s" has filter conditions and cannot hold child '
+                        "bundles. Convert it into a group first."
+                    )
+                    % {"name": prefix.name}
+                )
+            # 防环：不能移进自己的子树
+            if self.instance.pk:
+                current = prefix
+                while current is not None:
+                    if current.pk == self.instance.pk:
+                        raise forms.ValidationError(
+                            _("A bundle cannot be moved into its own subtree.")
+                        )
+                    current = current.parent
+        return path
+
+    def clean(self):
+        cleaned_data = super().clean()
+        # 开关打开但没有子节点才允许；有子节点时筛选条件无处安放
+        if (
+            cleaned_data.get("filters_enabled")
+            and self.instance.pk
+            and self.instance.children.exists()
+        ):
+            self.add_error(
+                "filters_enabled",
+                _(
+                    "This bundle has child bundles, so filter conditions "
+                    "cannot be turned on. Move its children out first."
+                ),
+            )
+        # 两种图标互斥：换了 iconify 图标就清掉字符图标，反之亦然，
+        # 避免同一个过滤器留下两份互相矛盾的图标数据。
+        if cleaned_data.get("icon_name"):
+            cleaned_data["icon"] = ""
+        elif cleaned_data.get("icon"):
+            cleaned_data["icon_name"] = ""
+        name = cleaned_data.get("name")
+        path = cleaned_data.get("parent_path") or ""
+        if not name or self.user is None:
+            return cleaned_data
+
+        prefix, missing = bundles.resolve_path_prefix(self.user, path)
+        # 路径尾部要新建层级时，父级还不存在，不可能有同级重名
+        if missing:
+            return cleaned_data
+
+        parent_id = prefix.pk if prefix else None
+        siblings = BookmarkBundle.objects.filter(
+            owner=self.user,
+            parent_id=parent_id,
+            name_key=normalize_bundle_name(name),
+        )
+        if self.instance.pk:
+            siblings = siblings.exclude(pk=self.instance.pk)
+        if siblings.exists():
+            self.add_error(
+                "name",
+                forms.ValidationError(
+                    _("A bundle with this name already exists at this level.")
+                ),
+            )
+        return cleaned_data
 
     def save(self, commit=True):
         instance = super().save(commit=False)

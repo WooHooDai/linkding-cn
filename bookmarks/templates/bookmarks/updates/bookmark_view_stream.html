@@ -37,10 +37,12 @@
   </turbo-stream>
 {% endif %}
 
-{% for bundle in bundles.bundles %}
+{% for bundle in bundles.flat %}
+  {% if bundle.bookmarks_total is not None %}
   <turbo-stream action="update" target="bundle-total-{{ bundle.id }}">
     <template>({{ bundle.bookmarks_total }})</template>
   </turbo-stream>
+  {% endif %}
 {% endfor %}
 
 <turbo-stream action="update" method="morph" target="details-modal">

@@ -37,9 +37,91 @@
       z-index: 999;
     }
   }
+}
 
-  .list-item[data-folder="False"] .list-item-text {
-    padding-left: 1em;
+/* 管理页的层级树：每行一个 bundle，子级用嵌套 ul 表达 */
+.bundle-tree {
+  list-style-type: none;
+  margin: 0;
+  padding: 0;
+
+  .bundle-tree-item {
+    margin: 0;
+  }
+
+  .bundle-tree-children {
+    list-style-type: none;
+    margin: 0 0 0 var(--unit-3);
+    padding: 0 0 0 var(--unit-2);
+    border-left: 1px solid var(--secondary-border-color);
+  }
+
+  /* 行高只由内容决定：和侧栏的行保持同一档紧凑间距 */
+  .bundle-tree-row {
+    display: flex;
+    align-items: center;
+    gap: var(--unit-1);
+    padding: 2px 0;
+    margin-bottom: var(--unit-1);
+    border-radius: var(--border-radius);
+
+    &:hover {
+      background-color: var(--secondary-bg-color);
+    }
+  }
+
+  .bundle-tree-text {
+    display: flex;
+    align-items: baseline;
+    gap: var(--unit-2);
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .bundle-tree-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bundle-tree-meta {
+    flex: 0 0 auto;
+    font-size: var(--font-size-sm);
+    color: var(--secondary-text-color);
+  }
+
+  .bundle-tree-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+
+    /* 文字按钮按内容高度走，别用 .btn 的 32px 把整行撑高 */
+    .btn-link {
+      height: auto;
+      min-height: 0;
+      line-height: 1.4;
+      padding: 0 var(--unit-1);
+    }
+  }
+
+  .bundle-tree-item.sortable-ghost,
+  .bundle-tree-item.dragging {
+    opacity: 0.5;
+  }
+
+  .drag-handle {
+    touch-action: none;
+    -webkit-user-drag: none;
+    display: flex;
+    align-items: center;
+    cursor: grab;
+    border-radius: var(--border-radius);
+    transition: background-color 0.2s;
+
+    &:hover,
+    &:active {
+      background-color: var(--secondary-bg-color);
+    }
   }
 }
 

@@ -228,7 +228,8 @@ def _annotation_field_term_expression_to_q(field_name: str, term: str) -> Q:
     if field_name == "title":
         # Match resolved_title logic: fall back to url when title is empty
         return Q(bookmark__title__icontains=term) | (
-            (Q(bookmark__title__isnull=True) | Q(bookmark__title="")) & Q(bookmark__url__icontains=term)
+            (Q(bookmark__title__isnull=True) | Q(bookmark__title=""))
+            & Q(bookmark__url__icontains=term)
         )
     if field_name == "desc":
         return Q(bookmark__description__icontains=term)
@@ -295,11 +296,15 @@ def _convert_ast_to_q_object(ast_node: SearchExpression, profile: UserProfile) -
         return Q()
 
 
-def _convert_annotation_ast_to_q_object(ast_node: SearchExpression, profile: UserProfile) -> Q:
+def _convert_annotation_ast_to_q_object(
+    ast_node: SearchExpression, profile: UserProfile
+) -> Q:
     """将搜索 AST 转换为 Annotation 模型的 Q 对象"""
     if isinstance(ast_node, TermExpression):
         # 默认搜高亮文本和批注内容
-        return Q(selected_text__icontains=ast_node.term) | Q(note_content__icontains=ast_node.term)
+        return Q(selected_text__icontains=ast_node.term) | Q(
+            note_content__icontains=ast_node.term
+        )
 
     elif isinstance(ast_node, FieldTermExpression):
         return _annotation_field_term_expression_to_q(ast_node.field, ast_node.term)
@@ -511,18 +516,23 @@ def _apply_filters(
             preview_image_remote_url="",
         )
 
-    if search.favicon in (BookmarkSearch.FILTER_ASSET_YES, BookmarkSearch.FILTER_ASSET_NO):
+    if search.favicon in (
+        BookmarkSearch.FILTER_ASSET_YES,
+        BookmarkSearch.FILTER_ASSET_NO,
+    ):
         from bookmarks.models import FaviconCache
         from bookmarks.utils import get_alias_domains_for_root, parse_domain_roots
 
         # 收集所有有 favicon 的域名，加上别名展开（双向）
         raw_domains = set(
-            FaviconCache.objects.filter(status="success", favicon_file__gt="")
-            .values_list("domain", flat=True)
+            FaviconCache.objects.filter(
+                status="success", favicon_file__gt=""
+            ).values_list("domain", flat=True)
         )
         domain_config = parse_domain_roots(profile.custom_domain_root)
         match_domains = set(raw_domains)
         from bookmarks.utils import resolve_favicon_domain
+
         for d in raw_domains:
             # 正向：d 是目标域名，展开其所有别名
             match_domains.update(get_alias_domains_for_root(d, domain_config))
@@ -532,7 +542,9 @@ def _apply_filters(
         if match_domains:
             domain_q = Q()
             for d in match_domains:
-                domain_q |= Q(url__startswith=f"https://{d}") | Q(url__startswith=f"http://{d}")
+                domain_q |= Q(url__startswith=f"https://{d}") | Q(
+                    url__startswith=f"http://{d}"
+                )
             if search.favicon == BookmarkSearch.FILTER_ASSET_YES:
                 query_set = query_set.filter(domain_q)
             else:
@@ -554,17 +566,13 @@ def _apply_filters(
     if search.annotation == BookmarkSearch.FILTER_ANNOTATION_YES:
         query_set = query_set.filter(
             Exists(
-                Annotation.objects.filter(
-                    bookmark=OuterRef("id"), note_content__gt=""
-                )
+                Annotation.objects.filter(bookmark=OuterRef("id"), note_content__gt="")
             )
         )
     elif search.annotation == BookmarkSearch.FILTER_ANNOTATION_NO:
         query_set = query_set.filter(
             ~Exists(
-                Annotation.objects.filter(
-                    bookmark=OuterRef("id"), note_content__gt=""
-                )
+                Annotation.objects.filter(bookmark=OuterRef("id"), note_content__gt="")
             )
         )
 
@@ -621,9 +629,7 @@ def _apply_filters(
                 end, datetime.datetime
             ):
                 end = end + datetime.timedelta(days=1)
-            query_set = query_set.filter(
-                health_details__checked_at__lt=end.isoformat()
-            )
+            query_set = query_set.filter(health_details__checked_at__lt=end.isoformat())
 
     # 健康状态多选（勾选多个 = OR；unknown 派生自 health_status IS NULL）
     if search.health_status:
@@ -690,6 +696,27 @@ def _base_bookmarks_query(
     profile: UserProfile,
     search: BookmarkSearch,
 ) -> QuerySet:
+    # 分组节点：显示内容是子树里所有叶子筛选的并集。
+    # 分组的自身筛选恒为空（不变量），所以这里不存在"本级 + 子树"的叠加。
+    if (
+        search.bundle is not None
+        and search.bundle.pk
+        and search.bundle.children.exists()
+    ):
+        leaf_ids = set()
+        for leaf in search.bundle.leaf_bundles():
+            leaf_search = search.for_bundle(leaf)
+            leaf_ids.update(
+                _base_bookmarks_query(user, profile, leaf_search).values_list(
+                    "id", flat=True
+                )
+            )
+        if not leaf_ids:
+            return Bookmark.objects.none()
+        return _base_bookmarks_query(user, profile, search.without_bundle()).filter(
+            id__in=leaf_ids
+        )
+
     query_set = Bookmark.objects
 
     # Filter for user
@@ -843,7 +870,12 @@ def query_annotations(
         qs = qs.filter(Q(note_content="") | Q(note_content__isnull=True))
 
     # 日期筛选
-    if date_filter_by in ("bookmark_added", "bookmark_modified", "highlight_created", "highlight_modified"):
+    if date_filter_by in (
+        "bookmark_added",
+        "bookmark_modified",
+        "highlight_created",
+        "highlight_modified",
+    ):
         start = _parse_date(date_filter_start)
         end = _parse_date(date_filter_end)
 
@@ -1137,7 +1169,7 @@ def _extract_field_token(query_string, start_pos, field_prefix):
                 i += 2
                 continue
             if query_string[i] == quote_char:
-                return query_string[start_pos:i + 1]
+                return query_string[start_pos : i + 1]
             i += 1
         return None
 
@@ -1189,7 +1221,14 @@ def _parse_tokens(tokens):
     """解析tokens为搜索组件."""
     search_terms = []
     tag_names = []
-    field_terms = {"title": [], "desc": [], "notes": [], "url": [], "domain": [], "author": []}
+    field_terms = {
+        "title": [],
+        "desc": [],
+        "notes": [],
+        "url": [],
+        "domain": [],
+        "author": [],
+    }
     untagged = False
     unread = False
 
@@ -1247,7 +1286,9 @@ def _extract_field_content(token):
                 if content_part[-1] == quote_char and len(content_part) > 1:
                     content = content_part[1:-1]
                     # 反转义引号和反斜杠
-                    content = content.replace(f"\\{quote_char}", quote_char).replace("\\\\", "\\")
+                    content = content.replace(f"\\{quote_char}", quote_char).replace(
+                        "\\\\", "\\"
+                    )
                     return field_name, content
                 return None, None
 

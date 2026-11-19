@@ -1,0 +1,27 @@
+{% load i18n %}
+<li class="bundle-menu-item{% if bundle.is_selected %} selected{% endif %}"
+    data-bundle-id="{{ bundle.id }}"
+    data-depth="{{ bundle.depth }}"
+    {% if bundle.is_foreopen %}data-foreopen{% endif %}>
+  <div class="bundle-row">
+    <div class="bundle-content">
+      <a href="?bundle={{ bundle.id }}">{{ bundle.name }}
+        {% if bundle.bookmarks_total is not None %}<span class="count" id="bundle-total-{{ bundle.id }}">{{ bundle.bookmarks_total }}</span>{% endif %}
+      </a>
+    </div>
+    <div class="bundle-action">
+      {% if bundle.has_children %}
+        {% include "bookmarks/sidebar/components/collapsed_button.html" %}
+      {% else %}
+        <span class="folder-toggle-placeholder"></span>
+      {% endif %}
+    </div>
+  </div>
+  {% if bundle.child_nodes %}
+    <ul class="bundle-menu-children">
+      {% for child in bundle.child_nodes %}
+        {% include "bookmarks/sidebar/components/bundle_tree_node.html" with bundle=child %}
+      {% endfor %}
+    </ul>
+  {% endif %}
+</li>

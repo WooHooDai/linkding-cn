@@ -30,6 +30,15 @@ def unique(elements, key):
     return list({key(element): element for element in elements}.values())
 
 
+def normalize_bundle_name(name: str) -> str:
+    """bundle 名字的归一化形式，用于同级重名判定。
+
+    去首尾空白 + casefold，保证 SQLite 与 PostgreSQL 看到的是同一份字符串
+    （SQLite 的 LOWER() 只处理 ASCII，不能直接拿来做跨库一致的唯一约束）。
+    """
+    return (name or "").strip().casefold()
+
+
 def _weekday_name(isoweekday: int) -> str:
     names = {
         1: _("Monday"),
@@ -259,7 +268,6 @@ def get_registrable_domain(url: str) -> str:
     registrable = _psl.privatesuffix(hostname)
     return registrable.lower() if registrable else hostname.lower()
 
-
     extracted = _registrable_domain_extractor(hostname)
     if extracted.domain and extracted.suffix:
         return f"{extracted.domain}.{extracted.suffix}".lower()
@@ -308,7 +316,10 @@ def _process_path(node, base_dir):
         resolved = (base_dir / node).resolve()
         # Ensure resolved path stays within base_dir
         try:
-            if base_dir.resolve() not in resolved.parents and resolved != base_dir.resolve():
+            if (
+                base_dir.resolve() not in resolved.parents
+                and resolved != base_dir.resolve()
+            ):
                 return node  # reject traversal, return original string
         except (ValueError, OSError):
             return node
@@ -322,8 +333,12 @@ def load_module(path, cache):
     # Safety: only load .py files from the data directory
     abs_path = Path(path).resolve()
     data_dir = Path(settings.BASE_DIR, "data").resolve()
-    if not str(abs_path).endswith(".py") or (data_dir not in abs_path.parents and abs_path.parent != data_dir):
-        logging.getLogger(__name__).warning("Refusing to load module outside data/: %s", path)
+    if not str(abs_path).endswith(".py") or (
+        data_dir not in abs_path.parents and abs_path.parent != data_dir
+    ):
+        logging.getLogger(__name__).warning(
+            "Refusing to load module outside data/: %s", path
+        )
         return None
     try:
         mtime = os.path.getmtime(path)
@@ -352,7 +367,8 @@ def parse_relative_date_string(date_filter_relative_string):
     return None, None
 
 
-_URL_RE = re.compile(r'https?://[^\s<>\]\)\"\']+')
+_URL_RE = re.compile(r"https?://[^\s<>\]\)\"\']+")
+
 
 def extract_url(text: str) -> str:
     if not text or not isinstance(text, str):
@@ -633,13 +649,15 @@ def sanitize_svg_body(svg_body: str) -> str:
     return svg_body
 
 
-def atomic_write(path: str, content: str, encoding: str = 'utf-8'):
+def atomic_write(path: str, content: str, encoding: str = "utf-8"):
     """Write text to file atomically via tempfile + os.replace."""
-    dir_name = os.path.dirname(path) or '.'
+    dir_name = os.path.dirname(path) or "."
     os.makedirs(dir_name, exist_ok=True)
     tmp_path = None
     try:
-        with tempfile.NamedTemporaryFile('w', dir=dir_name, suffix='.tmp', delete=False, encoding=encoding) as tmp:
+        with tempfile.NamedTemporaryFile(
+            "w", dir=dir_name, suffix=".tmp", delete=False, encoding=encoding
+        ) as tmp:
             tmp.write(content)
             tmp_path = tmp.name
         os.replace(tmp_path, path)
@@ -658,8 +676,8 @@ def is_safe_domain_key(domain_key: str) -> bool:
     """
     if not domain_key:
         return False
-    if domain_key.startswith('.'):
+    if domain_key.startswith("."):
         return False
-    if '/' in domain_key or '\\' in domain_key or '..' in domain_key:
+    if "/" in domain_key or "\\" in domain_key or ".." in domain_key:
         return False
-    return bool(re.match(r'^[A-Za-z0-9*][A-Za-z0-9._*-]*$', domain_key))
+    return bool(re.match(r"^[A-Za-z0-9*][A-Za-z0-9._*-]*$", domain_key))

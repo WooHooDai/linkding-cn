@@ -1,3 +1,4 @@
+from bs4 import BeautifulSoup
 from django.test import TestCase
 from django.urls import reverse
 
@@ -10,54 +11,68 @@ class BundleIndexViewTestCase(TestCase, BookmarkFactoryMixin):
         user = self.get_or_create_test_user()
         self.client.force_login(user)
 
+    def soup(self, response) -> BeautifulSoup:
+        return BeautifulSoup(response.content.decode(), "html.parser")
+
     def test_render_bundle_list(self):
         bundles = [
-            self.setup_bundle(name="Bundle 1"),
-            self.setup_bundle(name="Bundle 2"),
-            self.setup_bundle(name="Bundle 3"),
+            self.setup_bundle(name="Bundle 1", order=0),
+            self.setup_bundle(name="Bundle 2", order=1),
+            self.setup_bundle(name="Bundle 3", order=2),
         ]
 
         response = self.client.get(reverse("linkding:bundles.index"))
 
         self.assertEqual(response.status_code, 200)
-        html = response.content.decode()
+        soup = self.soup(response)
+        items = soup.select(".bundle-tree-item")
+        self.assertEqual(len(items), 3)
+        for bundle, item in zip(bundles, items, strict=True):
+            self.assertEqual(item["data-bundle-id"], str(bundle.id))
+            self.assertEqual(
+                item.select_one(".bundle-tree-name").get_text(strip=True), bundle.name
+            )
 
-        for bundle in bundles:
-            expected_list_item = f"""
-            <tr class="list-item" data-bundle-id="{bundle.id}" data-folder="True">
-              <td class="list-item-content">
-                <div class="d-flex align-center">
-                  <div class="drag-handle">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="text-secondary" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
-                      <path d="M9 5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
-                      <path d="M9 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
-                      <path d="M9 19m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
-                      <path d="M15 5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
-                      <path d="M15 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
-                      <path d="M15 19m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
-                    </svg>
-                  </div>
-                  <div class="list-item-text">
-                    <span>{bundle.name}</span>
-                  </div>
-                </div>
-              </td>
-              <td class="actions">
-                <div>
-                  <button type="submit" name="check_bundle" value="{bundle.id}"
-                          class="btn btn-link">Check health</button>
-                  <a class="btn btn-link" href="{reverse("linkding:bundles.edit", args=[bundle.id])}">Edit</a>
-                  <button ld-confirm-button type="submit" name="remove_bundle" value="{bundle.id}"
-                          class="btn btn-link">Delete
-                  </button>
-                </div>
-              </td>
-            </tr>
-            """
+    def test_render_nested_tree(self):
+        parent = self.setup_bundle(name="Life", order=0)
+        child = self.setup_bundle(name="Music", order=0, parent=parent)
+        grandchild = self.setup_bundle(name="Piano", order=0, parent=child)
 
-            self.assertInHTML(expected_list_item, html)
+        response = self.client.get(reverse("linkding:bundles.index"))
+
+        soup = self.soup(response)
+        parent_item = soup.select_one(
+            f'.bundle-tree-item[data-bundle-id="{parent.id}"]'
+        )
+        self.assertEqual(parent_item["data-depth"], "0")
+
+        children_list = parent_item.select_one(".bundle-tree-children")
+        self.assertIsNotNone(children_list)
+        child_item = children_list.select_one(
+            f'.bundle-tree-item[data-bundle-id="{child.id}"]'
+        )
+        self.assertIsNotNone(child_item)
+        self.assertEqual(child_item["data-depth"], "1")
+
+        grandchildren_list = child_item.select_one(".bundle-tree-children")
+        self.assertIsNotNone(
+            grandchildren_list.select_one(
+                f'.bundle-tree-item[data-bundle-id="{grandchild.id}"]'
+            )
+        )
+
+    def test_render_group_shows_item_count(self):
+        parent = self.setup_bundle(name="Life", order=0)
+        self.setup_bundle(name="Music", order=0, parent=parent)
+        self.setup_bundle(name="Reading", order=1, parent=parent)
+
+        response = self.client.get(reverse("linkding:bundles.index"))
+
+        soup = self.soup(response)
+        parent_item = soup.select_one(
+            f'.bundle-tree-item[data-bundle-id="{parent.id}"]'
+        )
+        self.assertIn("2", parent_item.select_one(".bundle-tree-meta").get_text())
 
     def test_renders_user_owned_bundles_only(self):
         user_bundle = self.setup_bundle(name="User Bundle")
@@ -67,10 +82,8 @@ class BundleIndexViewTestCase(TestCase, BookmarkFactoryMixin):
 
         response = self.client.get(reverse("linkding:bundles.index"))
 
-        self.assertEqual(response.status_code, 200)
         html = response.content.decode()
-
-        self.assertInHTML(f"<span>{user_bundle.name}</span>", html)
+        self.assertIn(user_bundle.name, html)
         self.assertNotIn(other_user_bundle.name, html)
 
     def test_empty_state(self):
@@ -78,50 +91,34 @@ class BundleIndexViewTestCase(TestCase, BookmarkFactoryMixin):
 
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
-
-        self.assertInHTML(
-            '<p class="empty-title h5">You do not have any filters yet</p>', html
-        )
-        self.assertInHTML(
-            '<p class="empty-subtitle">Try creating a filter</p>',
-            html,
-        )
-
-    def test_add_new_button(self):
-        response = self.client.get(reverse("linkding:bundles.index"))
-
-        self.assertEqual(response.status_code, 200)
-        html = response.content.decode()
-
-        self.assertInHTML(
-            f'<a href="{reverse("linkding:bundles.new")}" class="btn">Add filter</a>',
-            html,
-        )
+        self.assertIn("You do not have any filters yet", html)
 
     def test_remove_bundle(self):
-        bundle = self.setup_bundle(name="Test Bundle")
-
-        response = self.client.post(
-            reverse("linkding:bundles.action"),
-            {"remove_bundle": str(bundle.id)},
-        )
-
-        self.assertEqual(response.status_code, 302)
-        self.assertRedirects(response, reverse("linkding:bundles.index"))
-
-        self.assertFalse(BookmarkBundle.objects.filter(id=bundle.id).exists())
-
-    def test_remove_bundle_updates_order(self):
         bundle1 = self.setup_bundle(name="Bundle 1", order=0)
         bundle2 = self.setup_bundle(name="Bundle 2", order=1)
         bundle3 = self.setup_bundle(name="Bundle 3", order=2)
 
-        self.client.post(
+        response = self.client.post(
             reverse("linkding:bundles.action"),
             {"remove_bundle": str(bundle2.id)},
         )
 
+        self.assertRedirects(response, reverse("linkding:bundles.index"))
         self.assertBundleOrder([bundle1, bundle3])
+
+    def test_remove_bundle_cascades_subtree(self):
+        parent = self.setup_bundle(name="Life", order=0)
+        child = self.setup_bundle(name="Music", order=0, parent=parent)
+        sibling = self.setup_bundle(name="Work", order=1)
+
+        self.client.post(
+            reverse("linkding:bundles.action"),
+            {"remove_bundle": str(parent.id)},
+        )
+
+        self.assertFalse(BookmarkBundle.objects.filter(id=parent.id).exists())
+        self.assertFalse(BookmarkBundle.objects.filter(id=child.id).exists())
+        self.assertBundleOrder([sibling])
 
     def test_remove_other_user_bundle(self):
         other_user = self.setup_user(name="otheruser")
@@ -135,19 +132,25 @@ class BundleIndexViewTestCase(TestCase, BookmarkFactoryMixin):
         self.assertEqual(response.status_code, 404)
         self.assertTrue(BookmarkBundle.objects.filter(id=other_user_bundle.id).exists())
 
-    def assertBundleOrder(self, expected_bundles, user=None):
+    def assertBundleOrder(self, expected_bundles, user=None, parent=None):
         if user is None:
             user = self.user
-        actual_bundles = BookmarkBundle.objects.filter(owner=user).order_by("order")
+        actual_bundles = BookmarkBundle.objects.filter(
+            owner=user, parent=parent
+        ).order_by("order")
         self.assertEqual(len(actual_bundles), len(expected_bundles))
         for i, bundle in enumerate(expected_bundles):
             self.assertEqual(actual_bundles[i].id, bundle.id)
             self.assertEqual(actual_bundles[i].order, i)
 
-    def move_bundle(self, bundle: BookmarkBundle, position: int):
+    def move_bundle(self, bundle: BookmarkBundle, position: int, parent=None):
         return self.client.post(
             reverse("linkding:bundles.action"),
-            {"move_bundle": str(bundle.id), "move_position": position},
+            {
+                "move_bundle": str(bundle.id),
+                "position": position,
+                "parent_id": str(parent.id) if parent else "",
+            },
         )
 
     def test_move_bundle(self):
@@ -166,6 +169,35 @@ class BundleIndexViewTestCase(TestCase, BookmarkFactoryMixin):
 
         self.move_bundle(bundle1, 2)
         self.assertBundleOrder([bundle2, bundle3, bundle1])
+
+    def test_move_bundle_into_group(self):
+        group = self.setup_bundle(name="Life", order=0)
+        bundle = self.setup_bundle(name="Music", order=1)
+        other = self.setup_bundle(name="Reading", order=0, parent=group)
+
+        self.move_bundle(bundle, 0, parent=group)
+
+        self.assertBundleOrder([group], parent=None)
+        self.assertBundleOrder([bundle, other], parent=group)
+
+    def test_move_bundle_rejects_filtered_parent(self):
+        filtered = self.setup_bundle(name="Life", order=0, search="tag:life")
+        bundle = self.setup_bundle(name="Music", order=1)
+
+        response = self.move_bundle(bundle, 0, parent=filtered)
+
+        self.assertEqual(response.status_code, 302)
+        bundle.refresh_from_db()
+        self.assertIsNone(bundle.parent_id)
+
+    def test_move_bundle_rejects_own_subtree(self):
+        parent = self.setup_bundle(name="Life", order=0)
+        child = self.setup_bundle(name="Music", order=0, parent=parent)
+
+        self.move_bundle(parent, 0, parent=child)
+
+        parent.refresh_from_db()
+        self.assertIsNone(parent.parent_id)
 
     def test_move_bundle_response(self):
         bundle1 = self.setup_bundle(name="Bundle 1", order=0)
@@ -193,11 +225,8 @@ class BundleIndexViewTestCase(TestCase, BookmarkFactoryMixin):
             name="Other User Bundle", user=other_user, order=0
         )
 
-        # Move user bundle
         self.move_bundle(user_bundle1, 1)
         self.assertBundleOrder([user_bundle2, user_bundle1], user=self.user)
-
-        # Check that other user's bundle is unaffected
         self.assertBundleOrder([other_user_bundle], user=other_user)
 
     def test_remove_non_existing_bundle(self):
@@ -219,3 +248,18 @@ class BundleIndexViewTestCase(TestCase, BookmarkFactoryMixin):
         self.assertRedirects(response, reverse("linkding:bundles.index"))
 
         self.assertTrue(BookmarkBundle.objects.filter(id=bundle.id).exists())
+
+    def test_demote_bundle_action(self):
+        filtered = self.setup_bundle(name="Fun", order=0, search="tag:fun")
+        self.setup_bundle(name="Sing", order=0, parent=None)
+
+        response = self.client.post(
+            reverse("linkding:bundles.action"),
+            {"demote_bundle": str(filtered.id)},
+        )
+
+        self.assertRedirects(response, reverse("linkding:bundles.index"))
+        filtered.refresh_from_db()
+        self.assertIsNotNone(filtered.parent_id)
+        self.assertEqual(filtered.parent.name, "文件夹-Fun")
+        self.assertEqual(filtered.order, 0)

@@ -50,6 +50,7 @@ class BookmarkBundleSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "name",
+            "parent",
             "search",
             "any_tags",
             "all_tags",
@@ -64,6 +65,27 @@ class BookmarkBundleSerializer(serializers.ModelSerializer):
             "date_created",
             "date_modified",
         ]
+
+    def validate(self, attrs):
+        parent = attrs.get("parent")
+        instance = self.instance
+        if (
+            parent is not None
+            and instance is not None
+            and (
+                parent.pk == instance.pk
+                or parent.pk in {node.pk for node in instance.subtree()}
+            )
+        ):
+            raise serializers.ValidationError(
+                "A bundle cannot be moved into its own subtree."
+            )
+        # 不变量：带筛选条件的节点不能作为父级
+        if parent is not None and parent.has_filter():
+            raise serializers.ValidationError(
+                "The parent bundle has filter conditions."
+            )
+        return attrs
 
     def create(self, validated_data):
         bundle = BookmarkBundle(**validated_data)
@@ -124,19 +146,24 @@ class BookmarkSerializer(serializers.ModelSerializer):
     date_modified = serializers.DateTimeField(required=False)
 
     def get_favicon_url(self, obj: Bookmark):
-        from bookmarks.utils import extract_hostname
         from django.urls import reverse
+
+        from bookmarks.utils import extract_hostname
+
         hostname = extract_hostname(obj.url)
         if not hostname:
             return None
         # 使用预加载的 FaviconLookup 避免 N+1 查询
         favicon_lookup = self.context.get("_favicon_lookup")
         if favicon_lookup is None:
-            from bookmarks.views.contexts import FaviconLookup
             from bookmarks.utils import parse_domain_roots
+            from bookmarks.views.contexts import FaviconLookup
+
             request = self.context.get("request")
             domain_config = parse_domain_roots(
-                request.user.profile.custom_domain_root if request and request.user.is_authenticated else ""
+                request.user.profile.custom_domain_root
+                if request and request.user.is_authenticated
+                else ""
             )
             favicon_lookup = FaviconLookup(domain_config)
             self.context["_favicon_lookup"] = favicon_lookup
@@ -150,9 +177,7 @@ class BookmarkSerializer(serializers.ModelSerializer):
             return None
         # 磁盘文件可能因清理/迁移而缺失，此时不能对外谎称有本地预览图，
         # 否则前端会把损坏的本地图当成"已有预览"而跳过强制重新下载。
-        preview_file_path = (
-            Path(settings.LD_PREVIEW_FOLDER) / obj.preview_image_file
-        )
+        preview_file_path = Path(settings.LD_PREVIEW_FOLDER) / obj.preview_image_file
         if not preview_file_path.is_file():
             return None
         request = self.context.get("request")
@@ -440,11 +465,7 @@ class ReadingProgressSerializer(serializers.ModelSerializer):
 
         if bookmark and article_asset and article_asset.bookmark_id != bookmark.id:
             raise serializers.ValidationError(
-                {
-                    "article_asset": _(
-                        "Article asset must belong to the same bookmark."
-                    )
-                }
+                {"article_asset": _("Article asset must belong to the same bookmark.")}
             )
 
         if article_asset and article_asset.asset_type != BookmarkAsset.TYPE_ARTICLE:

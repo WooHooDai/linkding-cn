@@ -1,5 +1,24 @@
 {% load i18n shared %}
 
+{% if form.non_field_errors %}
+  <div class="toast toast-error mb-2">
+    {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+  </div>
+{% endif %}
+
+{% if demote_bundle %}
+  <div class="form-group">
+    <div class="toast toast-warning mb-2">
+      {% blocktranslate with name=demote_bundle.name %}“{{ name }}” currently has filter conditions. Creating a sub-item will convert it into a group: the original filter is kept as a child item.{% endblocktranslate %}
+    </div>
+    {{ form.demote_id }}
+    <label class="form-checkbox">
+      {{ form.confirm_demote }}
+      <i class="form-icon"></i> {% translate "Convert it into a group and continue" %}
+    </label>
+  </div>
+{% endif %}
+
 <div class="form-group {% if form.name.errors %}has-error{% endif %}">
   <label for="{{ form.name.id_for_label }}" class="form-label">{% translate "Filter name" %}</label>
   {% formfield form.name class="form-input" autocomplete="off" placeholder=" " %}
@@ -9,6 +28,75 @@
     </div>
   {% endif %}
 </div>
+
+<div class="form-group {% if form.parent_path.errors %}has-error{% endif %}">
+  <div class="bundle-label-row">
+    <label for="{{ form.parent_path.id_for_label }}" class="form-label">{% translate "Parent bundle" %}</label>
+    <svg class="bundle-help" width="14" height="14" aria-hidden="true"
+         title="{% translate 'Pick an existing bundle or type a path. Levels are separated by “/”, missing levels are created automatically, and leaving it empty puts this bundle at the top level. Bundles that already have filter conditions cannot be a parent, so they are not offered here.' %}">
+      <use href="#ld-icon-info"></use>
+    </svg>
+  </div>
+  <div class="bundle-parent-field" data-own-path="{{ form.own_path }}"
+     data-existing-paths="{{ form.existing_paths_json }}">
+    <div class="bundle-parent-input">
+      {% formfield form.parent_path class="form-input" autocomplete="off" %}
+      <button type="button" class="btn bundle-parent-toggle" aria-expanded="false"
+              aria-label="{% translate 'Choose an existing bundle' %}">
+        <svg width="14" height="14" aria-hidden="true"><use href="#ld-icon-chevron-down"></use></svg>
+      </button>
+    </div>
+    <ul class="menu bundle-parent-menu scrollbar" role="list" hidden>
+      <li class="menu-item">
+        <button type="button" class="btn btn-link menu-link" data-parent-path=""
+                style="padding-left: calc(var(--unit-4) + 0 * 12px)">
+          <span>{% translate "Top level" %}</span>
+        </button>
+      </li>
+      {% for item in form.available_paths %}
+        {% if not item.has_filter %}
+          <li class="menu-item">
+            <button type="button" class="btn btn-link menu-link" data-parent-path="{{ item.path }}"
+                    style="padding-left: calc(var(--unit-4) + {{ item.depth }} * 12px)">
+              <span>{{ item.name }}</span>
+            </button>
+          </li>
+        {% endif %}
+      {% endfor %}
+    </ul>
+  </div>
+  {% if form.parent_path.errors %}
+    <div class="form-input-hint">
+      {{ form.parent_path.errors }}
+    </div>
+  {% endif %}
+  <div class="form-input-hint">
+    {% translate "Pick an existing bundle or type a path. Levels are separated by “/”, missing levels are created automatically, and leaving it empty puts this bundle at the top level. Bundles that already have filter conditions cannot be a parent, so they are not offered here." %}
+  </div>
+</div>
+
+<div class="form-group">
+  <label for="{{ form.sort.id_for_label }}" class="form-label">{% translate "Sort by" %}</label>
+  {% formfield form.sort class="form-select select-sm" %}
+</div>
+
+<div class="form-group bundle-filters-section" data-filters-section data-has-children="{{ bundle_child_count }}">
+  <div class="bundle-label-row bundle-filters-header">
+    <span class="form-label">{% translate "Filter conditions" %}</span>
+    <svg class="bundle-help" width="14" height="14" aria-hidden="true"
+         title="{% translate 'Once filter conditions are set, this bundle can no longer act as a parent bundle.' %}">
+      <use href="#ld-icon-info"></use>
+    </svg>
+    <label class="form-switch ld-switch bundle-filters-switch">
+      {{ form.filters_enabled }}
+      <i class="form-icon"></i>
+    </label>
+  </div>
+  <div class="form-input-hint bundle-filters-hint" hidden></div>
+  {% if form.filters_enabled.errors %}
+    <div class="form-input-hint">{{ form.filters_enabled.errors }}</div>
+  {% endif %}
+  <div class="bundle-filters-panel" data-filters-panel{% if not form.filters_enabled.value %} hidden{% endif %}>
 
 <div class="form-group {% if form.search.errors %}has-error{% endif %}">
   <label for="{{ form.search.id_for_label }}" class="form-label">{% translate "Search terms" %}</label>
@@ -61,21 +149,11 @@
 
 <div class="form-group">
   <label class="form-switch">
-    {{ form.is_folder }}
-    <i class="form-icon"></i> {% translate "Top-level filter" %}
-  </label>
-  <div class="form-input-hint">
-    {% translate "If disabled, this filter can be collapsed or expanded by the nearest top-level filter above it." %}
-  </div>
-</div>
-
-<div class="form-group">
-  <label class="form-switch">
     {{ form.show_count }}
     <i class="form-icon"></i> {% translate "Show bookmark count" %}
   </label>
   <div class="form-input-hint">
-    {% translate "Show the number of bookmarks in this group in the sidebar." %}
+    {% translate "Show the number of bookmarks in this group in the sidebar. Groups always show the number of sub-items instead." %}
   </div>
 </div>
 
@@ -246,6 +324,8 @@
       {{ radio.choice_label }}
     </label>
   {% endfor %}
+</div>
+  </div>
 </div>
 
 <a href="{% url 'linkding:bundles.preview' %}" data-turbo-frame="preview" class="d-none" id="preview-link"></a>

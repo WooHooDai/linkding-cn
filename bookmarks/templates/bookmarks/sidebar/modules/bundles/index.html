@@ -7,6 +7,17 @@
 {% block title %}{% translate "Bundles" %}{% endblock %}
 
 {% block dropdown_label %}{% translate "Bundles menu" %}{% endblock %}
+
+{% block menu %}
+  {% if bundles.selected_bundle %}
+    <a href="{{ bundles.clear_bundle_url }}" class="btn btn-noborder section-clear-bundle"
+       title="{% translate 'Clear filter' %}" aria-label="{% translate 'Clear filter' %}">
+      <svg width="18" height="18" aria-hidden="true"><use href="#ld-icon-close"></use></svg>
+    </a>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}
+
 {% block dropdown_items %}
   <li class="menu-item">
     <a href="{% url 'linkding:bundles.index' %}" class="menu-link">{% translate "Manage bundles" %}</a>
@@ -23,23 +34,7 @@
 {% block content %}
   <ul class="bundle-menu" ld-bundle-menu>
     {% for bundle in bundles.bundles %}
-      <li class="bundle-menu-item {% if bundle.id == bundles.selected_bundle.id %}selected{% endif %}"
-          data-bundle-id="{{ bundle.id }}"
-          data-folder="{{ bundle.is_folder|yesno:'true,false' }}">
-        <div class="bundle-content">
-          <a href="?bundle={{ bundle.id }}">
-            {{ bundle.name }}
-            {% if bundle.bookmarks_total is not None %}<span class="count" id="bundle-total-{{ bundle.id }}">{{ bundle.bookmarks_total }}</span>{% endif %}
-          </a>
-        </div>
-        <div class="bundle-action">
-          {% if bundle.is_folder and bundle.has_child %}
-            {% include "bookmarks/sidebar/components/collapsed_button.html" %}
-          {% else %}
-            <span class="folder-toggle-placeholder"></span>
-          {% endif %}
-        </div>
-      </li>
+      {% include "bookmarks/sidebar/components/bundle_tree_node.html" %}
     {% endfor %}
   </ul>
 {% endblock %}

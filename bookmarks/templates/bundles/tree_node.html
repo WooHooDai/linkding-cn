@@ -1,0 +1,42 @@
+{% load i18n %}
+<li class="bundle-tree-item" data-bundle-id="{{ bundle.id }}" data-depth="{{ bundle.depth }}">
+  <div class="bundle-tree-row" style="--bundle-depth: {{ bundle.depth }}">
+    <div class="drag-handle">
+      <svg xmlns="http://www.w3.org/2000/svg" class="text-secondary" width="16" height="16" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+        <path d="M9 5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
+        <path d="M9 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
+        <path d="M9 19m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
+        <path d="M15 5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
+        <path d="M15 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
+        <path d="M15 19m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>
+      </svg>
+    </div>
+    <div class="bundle-tree-text">
+      <span class="bundle-tree-name">{{ bundle.name }}</span>
+      {% if bundle.child_nodes %}
+        <span class="bundle-tree-meta">
+          {% blocktranslate count counter=bundle.child_nodes|length %}{{ counter }} item{% plural %}{{ counter }} items{% endblocktranslate %}
+        </span>
+      {% endif %}
+    </div>
+    <div class="bundle-tree-actions">
+      <button type="submit" name="check_bundle" value="{{ bundle.id }}"
+              class="btn btn-link">{% translate "Check health" %}</button>
+      <a class="btn btn-link" href="{% url 'linkding:bundles.new' %}?demote={{ bundle.id }}">{% translate "Add sub-item" %}</a>
+      <a class="btn btn-link" href="{% url 'linkding:bundles.edit' bundle.id %}">{% translate "Edit" %}</a>
+      <button ld-confirm-button type="submit" name="remove_bundle" value="{{ bundle.id }}"
+              {% if bundle.child_nodes %}ld-confirm-question="{% translate 'Delete this bundle and all of its sub-items?' %}"{% endif %}
+              class="btn btn-link">{% translate "Delete" %}
+      </button>
+    </div>
+  </div>
+  {% if bundle.child_nodes %}
+    <ul class="bundle-tree-children">
+      {% for child in bundle.child_nodes %}
+        {% include "bundles/tree_node.html" with bundle=child %}
+      {% endfor %}
+    </ul>
+  {% endif %}
+</li>
