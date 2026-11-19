@@ -93,6 +93,28 @@
 
 <div class="form-group bundle-field-row">
   <div class="bundle-label-row">
+    <label for="{{ form.view_mode.id_for_label }}" class="form-label">{% translate "List view" %}</label>
+  </div>
+  <div class="bundle-view-control">
+    <span class="bundle-help bundle-columns-reset" data-columns-row hidden
+          data-global-columns="{{ global_table_config_json }}">
+      <button type="button" class="bundle-columns-reset-button"
+              data-columns-reset
+              aria-label="{% translate 'Restore global table columns' %}">
+        <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-restore"></use></svg>
+      </button>
+      <span class="bundle-help-popover bundle-columns-reset-tip" role="tooltip">
+        <span class="form-input-hint">{% translate 'This filter has custom table columns, column widths and so on. Click to reset to the global settings.' %}</span>
+      </span>
+    </span>
+    {% formfield form.view_mode class="form-select select-sm" %}
+  </div>
+</div>
+
+{{ form.table_columns }}
+
+<div class="form-group bundle-field-row">
+  <div class="bundle-label-row">
     <label for="{{ form.sort.id_for_label }}" class="form-label">{% translate "Sort by" %}</label>
   </div>
   {% formfield form.sort class="form-select select-sm" %}
@@ -262,6 +284,65 @@
   (function init() {
     const bundleForm = document.getElementById('bundle-form');
     const previewLink = document.getElementById('preview-link');
+    const columnsInput = document.getElementById('bundle-table-columns-input');
+    const resetWrap = document.querySelector('[data-columns-row]');
+    const resetButton = resetWrap?.querySelector('[data-columns-reset]');
+    const viewModeSelect = bundleForm?.querySelector('[name="view_mode"]');
+
+    function draftColumns() {
+      if (!columnsInput) return [];
+      try {
+        const value = JSON.parse(columnsInput.value || '[]');
+        return Array.isArray(value) ? value : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function globalColumns() {
+      if (!resetWrap) return [];
+      try {
+        const value = JSON.parse(resetWrap.dataset.globalColumns || "[]");
+        return Array.isArray(value) ? value : [];
+      } catch {
+        return [];
+      }
+    }
+
+    // 只比较影响渲染的字段，label/base/sortable 这类派生字段不算差异
+    function columnSignature(columns) {
+      return JSON.stringify(
+        columns.map((column) => ({
+          key: column.key,
+          w: column.w,
+          on: column.on !== false,
+          px: column.px ?? null,
+        })),
+      );
+    }
+
+    // 重置按钮只在表格视图、且自己的列跟全局不一致时出现
+    function syncColumnsRow() {
+      if (!resetWrap) return;
+      const draft = draftColumns();
+      const own = draft.length > 0;
+      const differs = own && columnSignature(draft) !== columnSignature(globalColumns());
+      resetWrap.hidden = viewModeSelect?.value !== "table" || !differs;
+    }
+
+    viewModeSelect?.addEventListener("change", syncColumnsRow);
+
+    resetButton?.addEventListener("click", () => {
+      if (!columnsInput) return;
+      // 清空自有配置即回到全局列
+      columnsInput.value = "";
+      columnsInput.dispatchEvent(new Event("change", { bubbles: true }));
+      syncColumnsRow();
+    });
+
+    if (columnsInput) {
+      columnsInput.addEventListener('change', syncColumnsRow);
+    }
 
     let pendingUpdate;
 
@@ -283,6 +364,7 @@
 
     bundleForm.addEventListener('change', scheduleUpdate);
     bundleForm.addEventListener('input', scheduleUpdate);
+    syncColumnsRow();
     scheduleUpdate();
   })();
 </script>

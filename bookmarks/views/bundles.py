@@ -12,6 +12,7 @@ from django.utils.translation import ngettext
 from bookmarks.forms import BookmarkBundleForm
 from bookmarks.models import BookmarkBundle, BookmarkSearch, CheckJob
 from bookmarks.queries import parse_query_string
+from bookmarks import table_columns
 from bookmarks.services import bundles
 from bookmarks.services.bundles import BundleMoveError
 from bookmarks.services.icon_loader import PRESET_ICON_NAMES
@@ -264,6 +265,14 @@ def _render_edit(request, template, bundle, form, initial_data, demote_bundle=No
             demote_bundle if demote_bundle and demote_bundle.has_filter() else None
         ),
         "preset_icon_names_json": json.dumps(PRESET_ICON_NAMES, ensure_ascii=False),
+        # 「自定义表格」开关打开时用它作为初始列配置，和全局列保持一致
+        "global_table_config_json": json.dumps(
+            table_columns.column_config(
+                request.user.profile.bookmark_table_columns
+                or table_columns.DEFAULT_COLUMNS
+            ),
+            ensure_ascii=False,
+        ),
         "bundle_parent_help": "\n".join(
             [
                 _("Leave it empty to keep this filter at the top level."),

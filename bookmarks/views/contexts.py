@@ -21,7 +21,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 from pypinyin import Style, pinyin
 
-from bookmarks import queries, utils
+from bookmarks import queries, table_columns, utils
 from bookmarks.type_defs import HttpRequest
 from bookmarks.services.icon_loader import load_quick_tags_icon
 from bookmarks.models import (
@@ -1651,6 +1651,14 @@ class BookmarkListContext:
             )
             else UserProfile.BOOKMARK_VIEW_MODE_LIST
         )
+        # 过滤器可以指定列表视图：选中该过滤器时覆盖全局设置。
+        # 只在内存里覆盖 profile 的取值，让布局抽屉等模板读到的是本次实际生效的视图，不写库。
+        bundle_view_mode = getattr(
+            getattr(self.search, "bundle", None), "view_mode", ""
+        )
+        if bundle_view_mode in BOOKMARK_VIEWS:
+            self.view_mode = bundle_view_mode
+            user_profile.bookmark_view_mode = bundle_view_mode
         self.view = BOOKMARK_VIEWS[self.view_mode]
 
         query_set = request_context.get_bookmark_query_set(self.search)
@@ -1741,18 +1749,29 @@ class BookmarkListContext:
         self.description_display = user_profile.bookmark_description_display
         self.description_max_lines = user_profile.bookmark_description_max_lines
         if self.view.get("columns"):
-            self.table_columns = user_profile.get_bookmark_table_columns()
+            # 过滤器可以维护自己的列配置（顺序/显隐/列宽），空则跟随全局。
+            # 同一个解析器（bookmarks/table_columns.py）服务两条来源。
+            bundle = getattr(self.search, "bundle", None)
+            bundle_columns = getattr(bundle, "table_columns", None) or []
+            column_source = bundle_columns or user_profile.bookmark_table_columns
+            self.columns_bundle_id = (
+                getattr(bundle, "id", None) if bundle_columns else None
+            )
+            self.table_columns = table_columns.visible_columns(column_source)
+            self.column_choices = table_columns.column_choices(column_source)
             # 首帧即按「基准宽 + 权重」渲染，与前端同源，避免加载后列宽跳变
             self.table_columns_grid = " ".join(
                 f"minmax({c['base']}px, {c['w']}fr)" for c in self.table_columns
             )
             # data-table-config 供前端往返：escapejs 会把 repr 的单引号转成 \u0027，
             # JSON.parse 解不了——这里显式给 JSON 字符串，靠模板自动转义写入属性。
-            self.table_config = json.dumps(user_profile.get_bookmark_table_config())
+            self.table_config = json.dumps(table_columns.column_config(column_source))
         else:
             self.table_columns = []
             self.table_columns_grid = ""
             self.table_config = ""
+            self.column_choices = []
+            self.columns_bundle_id = None
         # 表头排序走服务端 ?sort=（分页是服务端的，前端排序只会重排当前页）。
         # date 列映射到 added_asc/desc；翻页参数随排序重置。
         if self.table_columns:

@@ -794,3 +794,60 @@ body:has(.bundles-editor-page) > .content.container {
 .bundle-parent-menu .bundle-parent-clear {
   color: var(--secondary-text-color);
 }
+
+/* 「自定义表格」开关右侧：关着的时候标一句「跟随全局」，打开后让位给开关本身 */
+/* 列表视图行：重置按钮贴着下拉放在左侧，只在自有列与全局不一致时出现 */
+.bundle-view-control {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--unit-2);
+  margin-left: auto;
+
+  & > .form-select {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 108px;
+    max-width: 200px;
+  }
+}
+
+.bundle-columns-reset {
+  /* .bundle-help 是 inline-flex，hidden 属性会被它盖掉，这里补一条 */
+  &[hidden] {
+    display: none;
+  }
+}
+
+.bundle-columns-reset-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-size-sm);
+  height: var(--control-size-sm);
+  padding: 0;
+  border: none;
+  border-radius: var(--border-radius);
+  background: transparent;
+  color: var(--secondary-text-color);
+  cursor: pointer;
+  transition: color 0.2s ease;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--primary-color);
+    outline: none;
+  }
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+/* 提示气泡贴着按钮右缘展开，避免溢出左栏 */
+.bundle-columns-reset .bundle-help-popover {
+  right: 0;
+  left: auto;
+}

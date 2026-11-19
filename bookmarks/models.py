@@ -21,6 +21,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
+from bookmarks import table_columns
 from bookmarks.utils import normalize_url, unique
 from bookmarks.validators import BookmarkURLValidator
 
@@ -558,6 +559,24 @@ class BookmarkBundle(models.Model):
     search_params = models.JSONField(
         default=dict, blank=True, verbose_name=_("Search parameters")
     )
+    # 选中该过滤器时使用的列表视图；留空表示跟随全局设置
+    view_mode = models.CharField(
+        max_length=16,
+        blank=True,
+        default="",
+        choices=[
+            ("", _("Follow global")),
+            ("list", _("Default")),
+            ("compact", _("Compact")),
+            ("table", _("Table")),
+        ],
+        verbose_name=_("List view"),
+    )
+    # 表格视图的列配置（顺序/显隐/列宽）；空列表表示跟随全局设置
+    table_columns = models.JSONField(
+        default=list, blank=True, verbose_name=_("Table columns")
+    )
+
     class Meta:
         ordering = ["order", "id"]
         constraints = [
@@ -576,6 +595,16 @@ class BookmarkBundle(models.Model):
 
         self.name_key = normalize_bundle_name(self.name)
         super().save(*args, **kwargs)
+
+    # ── 表格列配置 ─────────────────────────────────────────
+
+    def has_table_columns(self) -> bool:
+        """该过滤器是否维护了自己的表格列配置（空 = 跟随全局）。"""
+        return bool(self.table_columns)
+
+    def get_table_columns(self):
+        """表格视图生效的列：自己有配置就用，否则退回全局。"""
+        return table_columns.visible_columns(self.table_columns) or None
 
     # ── 不变量 ──────────────────────────────────────────────
 
@@ -1333,45 +1362,13 @@ class UserProfile(models.Model):
         (BOOKMARK_VIEW_MODE_COMPACT, _("Compact")),
         (BOOKMARK_VIEW_MODE_TABLE, _("Table")),
     ]
-    # 表格视图可用列。status 聚合书签工具栏的三个状态按钮（顺序跟随工具栏配置），
-    # 默认不展示；覆盖率高的 title/domain/tags/desc/date 构成默认列。
-    BOOKMARK_TABLE_COLUMN_KEYS = (
-        "title",
-        "author",
-        "date",
-        "tags",
-        "desc",
-        "notes",
-        "status",
-        "domain",
-        "highlights",
-        "annotations",
-    )
-    # 各列「可读」基准宽度（px）：视口富余时按 w 权重加宽，收窄到基准总宽以下转横向滚动。
-    BOOKMARK_TABLE_COLUMN_BASE_PX = {
-        "title": 220,
-        "author": 110,
-        "date": 96,
-        "tags": 130,
-        "desc": 200,
-        "notes": 150,
-        "status": 110,
-        "domain": 120,
-        "highlights": 80,
-        "annotations": 80,
-    }
-    BOOKMARK_TABLE_COLUMN_MIN_PX = 60
-    BOOKMARK_TABLE_COLUMN_MAX_PX = 2000
-    # 默认展示（顺序与上面一致，只是不含 domain）
-    BOOKMARK_TABLE_DEFAULT_COLUMNS = [
-        {"key": "title", "w": 2.4},
-        {"key": "author", "w": 1.1},
-        {"key": "date", "w": 0.9},
-        {"key": "tags", "w": 1.2},
-        {"key": "desc", "w": 2.2},
-        {"key": "notes", "w": 1.6},
-        {"key": "status", "w": 1.1},
-    ]
+    # 表格视图列配置与解析集中在 bookmarks/table_columns.py，全局与过滤器共用；
+    # 这里保留类属性别名，避免既有引用（表单、前端契约、测试）大改。
+    BOOKMARK_TABLE_COLUMN_KEYS = table_columns.COLUMN_KEYS
+    BOOKMARK_TABLE_COLUMN_BASE_PX = table_columns.BASE_PX
+    BOOKMARK_TABLE_COLUMN_MIN_PX = table_columns.MIN_PX
+    BOOKMARK_TABLE_COLUMN_MAX_PX = table_columns.MAX_PX
+    BOOKMARK_TABLE_DEFAULT_COLUMNS = table_columns.DEFAULT_COLUMNS
     BOOKMARK_LINK_TARGET_BLANK = "_blank"
     BOOKMARK_LINK_TARGET_SELF = "_self"
     BOOKMARK_LINK_TARGET_CHOICES = [
@@ -2023,109 +2020,29 @@ class UserProfile(models.Model):
             bundles_enabled=not self.hide_bundles,
         )
 
-    BOOKMARK_TABLE_COLUMN_LABELS = {
-        "title": _("Title"),
-        "author": _("Author"),
-        "tags": _("Tags"),
-        "desc": _("Description"),
-        "notes": _("Notes"),
-        "date": _("Date"),
-        "status": _("Status"),
-        "domain": _("Domain"),
-        "highlights": _("Highlights"),
-        "annotations": _("Annotations"),
-    }
+    BOOKMARK_TABLE_COLUMN_LABELS = table_columns.LABELS
 
     @classmethod
     def build_bookmark_table_column(cls, key: str, entry: dict) -> dict:
-        """单列的渲染结构：w 为余量权重，px 为手动拖过的像素宽（有则不参与分配），base 为基准宽。"""
-        defaults = {c["key"]: c["w"] for c in cls.BOOKMARK_TABLE_DEFAULT_COLUMNS}
-        try:
-            w = max(0.35, min(8.0, float(entry.get("w", defaults.get(key, 1)))))
-        except (TypeError, ValueError):
-            w = defaults.get(key, 1.0)
-        return {
-            "key": key,
-            "label": str(cls.BOOKMARK_TABLE_COLUMN_LABELS[key]),
-            "w": round(w, 2),
-            "base": cls.BOOKMARK_TABLE_COLUMN_BASE_PX[key],
-            "px": cls.parse_bookmark_table_column_px(entry.get("px")),
-            "sortable": key in ("title", "date", "highlights", "annotations"),
-        }
+        """单列的渲染结构；解析规则见 bookmarks/table_columns.py。"""
+        return table_columns.build_column(key, entry)
 
     @classmethod
     def parse_bookmark_table_column_px(cls, value):
         """显式列宽（px）；非法值视为未设置。"""
-        if value in (None, ""):
-            return None
-        try:
-            px = int(round(float(value)))
-        except (TypeError, ValueError):
-            return None
-        return max(
-            cls.BOOKMARK_TABLE_COLUMN_MIN_PX,
-            min(cls.BOOKMARK_TABLE_COLUMN_MAX_PX, px),
-        )
+        return table_columns.parse_px(value)
 
     def get_bookmark_table_columns(self) -> list[dict]:
-        """把列配置解析成模板可直接消费的结构。
-        配置里 on=False 的列保留在存储中但不渲染；服务端重新校验脏数据
-        （profile 可能经 API 写入）；title 列是行选择与悬停操作的锚点，强制渲染。"""
-        raw = self.bookmark_table_columns or self.BOOKMARK_TABLE_DEFAULT_COLUMNS
-        columns, seen = [], set()
-        for entry in raw:
-            key = entry.get("key") if isinstance(entry, dict) else None
-            if key not in self.BOOKMARK_TABLE_COLUMN_KEYS or key in seen:
-                continue
-            seen.add(key)
-            if entry.get("on", True) is False:
-                continue
-            columns.append(self.build_bookmark_table_column(key, entry))
-        if "title" not in [c["key"] for c in columns]:
-            columns.insert(0, self.build_bookmark_table_column("title", {}))
-        return columns
+        """把列配置解析成模板可直接消费的结构（跟随全局的那份）。"""
+        return table_columns.visible_columns(self.bookmark_table_columns)
 
     def get_bookmark_table_column_choices(self) -> list[dict]:
         """偏好面板用：全部列 + 当前是否展示（title 恒为 on）。"""
-        visible = {c["key"] for c in self.get_bookmark_table_columns()}
-        return [
-            {
-                "key": key,
-                "label": str(self.BOOKMARK_TABLE_COLUMN_LABELS[key]),
-                "on": key in visible or key == "title",
-                "fixed": key == "title",
-            }
-            for key in self.BOOKMARK_TABLE_COLUMN_KEYS
-        ]
+        return table_columns.column_choices(self.bookmark_table_columns)
 
     def get_bookmark_table_config(self) -> list[dict]:
-        """前端往返用的完整配置：全部列带 on 标志，可见列按展示序在前。
-        on 语义由 get_bookmark_table_columns 消费，缺省视为展示。"""
-        config, seen = [], set()
-
-        def add(key, entry, on):
-            column = self.build_bookmark_table_column(key, entry)
-            column["on"] = on
-            config.append(column)
-
-        for entry in self.bookmark_table_columns or []:
-            key = entry.get("key") if isinstance(entry, dict) else None
-            if key not in self.BOOKMARK_TABLE_COLUMN_KEYS or key in seen:
-                continue
-            seen.add(key)
-            add(key, entry, entry.get("on", True) is not False)
-        for entry in self.BOOKMARK_TABLE_DEFAULT_COLUMNS:
-            if entry["key"] not in seen:
-                seen.add(entry["key"])
-                add(entry["key"], entry, True)
-        for key in self.BOOKMARK_TABLE_COLUMN_KEYS:
-            if key not in seen:
-                add(key, {}, False)
-        if not any(c["key"] == "title" and c["on"] for c in config):
-            config.insert(
-                0, {**self.build_bookmark_table_column("title", {}), "on": True}
-            )
-        return config
+        """前端往返用的完整配置：全部列带 on 标志，可见列按展示序在前。"""
+        return table_columns.column_config(self.bookmark_table_columns)
 
     def get_sidebar_module_items(self) -> list[dict]:
         return [
@@ -2546,54 +2463,11 @@ class UserProfileQuickSettingsForm(forms.ModelForm):
         value = self.cleaned_data.get("bookmark_table_columns")
         if value in (None, "", []):
             return []
-        # 硬上限只防滥用；列池里已下架的键（如被移除的列）在此静默丢弃，
+        # 硬上限只防滥用；列池里已下架的键（如被移除的列）在 normalize 里静默丢弃，
         # 否则旧版本存下的配置会让之后所有列设置保存 422
         if not isinstance(value, list) or len(value) > 64:
             raise forms.ValidationError(_("Invalid table column configuration."))
-        cleaned = []
-        seen = set()
-        for entry in value:
-            if (
-                not isinstance(entry, dict)
-                or entry.get("key") not in UserProfile.BOOKMARK_TABLE_COLUMN_KEYS
-            ):
-                continue
-            if entry["key"] in seen:
-                continue
-            seen.add(entry["key"])
-            try:
-                w = max(0.35, min(8.0, float(entry.get("w", 1))))
-            except (TypeError, ValueError):
-                w = 1.0
-            cleaned.append(
-                {
-                    "key": entry["key"],
-                    "w": round(w, 2),
-                    # 显式列宽（用户手动拖拽产生）；不设就继续按基准宽 + 权重分配
-                    **(
-                        {"px": px}
-                        if (
-                            px := UserProfile.parse_bookmark_table_column_px(
-                                entry.get("px")
-                            )
-                        )
-                        is not None
-                        else {}
-                    ),
-                    "on": entry.get("on", True) is not False
-                    or entry["key"] == "actions",
-                }
-            )
-        if not any(c["key"] == "title" for c in cleaned):
-            # 标题列是行选择与悬停操作的锚点，不可移除
-            cleaned.insert(
-                0,
-                {
-                    "key": "title",
-                    "w": UserProfile.BOOKMARK_TABLE_DEFAULT_COLUMNS[0]["w"],
-                },
-            )
-        return cleaned
+        return table_columns.normalize(value)
 
     class Meta:
         model = UserProfile

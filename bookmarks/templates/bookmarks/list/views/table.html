@@ -1,8 +1,10 @@
 {% load i18n static shared %}
 {# 表格视图：列配置工具条 + 吸顶表头 + 三横向轨道（表头/主体/底栏）+ 格子行。 #}
-<div class="table-toolbar" data-header-prefs data-save-url="{% url 'linkding:settings.save' %}">
+<div class="table-toolbar" data-header-prefs data-save-url="{% url 'linkding:settings.save' %}"
+     {% if bookmark_list.columns_bundle_id %}data-bundle-columns-id="{{ bookmark_list.columns_bundle_id }}"{% endif %}
+     {% if bookmark_list.is_preview %}data-columns-draft data-columns-input="bundle-table-columns-input"{% endif %}>
   <div class="header-table-col-list" data-table-columns>
-    {% for choice in request.user_profile.get_bookmark_table_column_choices %}
+    {% for choice in bookmark_list.column_choices %}
     <label class="header-table-col">
       <input type="checkbox" data-table-col="{{ choice.key }}"
              {% if choice.on %}checked{% endif %} {% if choice.fixed %}disabled{% endif %}>

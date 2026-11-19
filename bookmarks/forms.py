@@ -6,6 +6,7 @@ from django.forms.utils import ErrorList
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from bookmarks import table_columns
 from bookmarks.models import (
     Bookmark,
     BookmarkBundle,
@@ -202,6 +203,22 @@ BUNDLE_ASSET_CHOICES = [
 
 
 class BookmarkBundleForm(forms.ModelForm):
+    view_mode = forms.ChoiceField(
+        choices=[
+            ("", _("Follow global")),
+            (UserProfile.BOOKMARK_VIEW_MODE_LIST, _("Default")),
+            (UserProfile.BOOKMARK_VIEW_MODE_COMPACT, _("Compact")),
+            (UserProfile.BOOKMARK_VIEW_MODE_TABLE, _("Table")),
+        ],
+        label=_("List view"),
+        required=False,
+    )
+    # 表格视图列配置（顺序/显隐/列宽）：隐藏字段，由预览里的列工具条就地修改
+    table_columns = forms.JSONField(
+        required=False,
+        initial=list,
+        widget=forms.HiddenInput(attrs={"id": "bundle-table-columns-input"}),
+    )
     sort = forms.ChoiceField(
         choices=BookmarkSearchForm.SORT_CHOICES, label=_("Sort"), required=False
     )
@@ -333,6 +350,8 @@ class BookmarkBundleForm(forms.ModelForm):
             "excluded_tags",
             "show_count",
             "filters_enabled",
+            "view_mode",
+            "table_columns",
             "sort",
             "shared",
             "unread",
@@ -442,6 +461,12 @@ class BookmarkBundleForm(forms.ModelForm):
         if icon_name and not re.fullmatch(r"[a-z0-9-]+:[a-z0-9-]+", icon_name):
             raise forms.ValidationError(_("Invalid icon."))
         return icon_name
+
+    def clean_table_columns(self):
+        # 字段缺席（脚本/API 之外的旧调用）时保留原配置；空值表示跟随全局
+        if "table_columns" not in self.data:
+            return self.instance.table_columns or []
+        return table_columns.normalize(self.cleaned_data.get("table_columns"))
 
     def clean_name(self):
         name = (self.cleaned_data.get("name") or "").strip()

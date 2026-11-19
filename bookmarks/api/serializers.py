@@ -61,12 +61,19 @@ class BookmarkBundleSerializer(serializers.ModelSerializer):
             "date_created",
             "date_modified",
             "search_params",
+            "table_columns",
+            "view_mode",
         ]
         read_only_fields = [
             "id",
             "date_created",
             "date_modified",
         ]
+
+    def validate_table_columns(self, value):
+        from bookmarks import table_columns
+
+        return table_columns.normalize(value)
 
     def validate(self, attrs):
         parent = attrs.get("parent")

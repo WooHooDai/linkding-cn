@@ -5134,3 +5134,14 @@ msgstr "跟随全局"
 
 msgid "Clear filter"
 msgstr "清空筛选"
+
+msgid "Table columns"
+msgstr "表格列"
+
+msgid "Restore global table columns"
+msgstr "恢复全局表格列"
+
+msgid ""
+"This filter has custom table columns, column widths and so on. Click to "
+"reset to the global settings."
+msgstr "此过滤器对表格列、列宽等进行了自定义，点击重置为跟随全局设置"

@@ -102,8 +102,51 @@ function saveUrl() {
     ?.dataset.saveUrl;
 }
 
+/** 过滤器自己的列配置：列表页在该过滤器下改列，写回过滤器而不是全局 profile。 */
+function bundleColumnsId() {
+  return (
+    document.querySelector("[data-bundle-columns-id]")?.dataset
+      .bundleColumnsId || ""
+  );
+}
+
+async function saveBundleColumns(id, config) {
+  const base = (document.documentElement.dataset.apiBaseUrl || "/api/").replace(
+    /\/$/,
+    "",
+  );
+  const response = await fetch(`${base}/bundles/${id}/`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRFToken": getCSRFToken(),
+    },
+    body: JSON.stringify({ table_columns: config }),
+  });
+  return response.ok;
+}
+
+/** 表单预览里的列工具条只改隐藏字段（草稿随表单保存），不回写、不重载。 */
+function draftColumnsInput(element) {
+  const draft =
+    element.closest("[data-columns-draft]") ||
+    element.closest("turbo-frame")?.querySelector("[data-columns-draft]") ||
+    null;
+  const id = draft?.dataset.columnsInput;
+  return id ? document.getElementById(id) : null;
+}
+
+function writeDraftColumns(element, config) {
+  const input = draftColumnsInput(element);
+  if (!input) return false;
+  input.value = JSON.stringify(config);
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  return true;
+}
+
 /** 列配置保存：显隐变化需要服务端重渲染，故调用方决定是否重载 */
 export async function saveTableConfig(config) {
+  if (bundleColumnsId()) return saveBundleColumns(bundleColumnsId(), config);
   const url = saveUrl();
   if (!url) return false;
   const body = new FormData();
@@ -125,8 +168,10 @@ export async function saveTableConfig(config) {
 /** 就地保存（宽/序）：界面已由前端更新，无需重载页面。
     同载荷在短窗口内只发一次——拖拽可能因重复事件回调多次触发。 */
 let lastSave = { key: "", at: 0 };
-function saveQuiet(config) {
+function saveQuiet(config, element) {
   if (!Array.isArray(config) || !config.length) return;
+  // 预览里的宽/序也只进草稿，随表单一起提交
+  if (element && writeDraftColumns(element, config)) return;
   const key = JSON.stringify(config);
   const now = Date.now();
   if (key === lastSave.key && now - lastSave.at < 800) return;
@@ -155,6 +200,8 @@ export function saveColumnsFromPanel(panel) {
     on: checked.has(c.key) || c.key === "title",
   }));
   if (!config.length) return;
+  // 表单预览：只更新草稿字段并刷新预览，不写设置、不重载（否则表单内容全丢）
+  if (writeDraftColumns(panel, config)) return;
   saveTableConfig(config).then((ok) => {
     if (ok) {
       window.location.reload();
@@ -436,7 +483,7 @@ class BookmarkTable extends Behavior {
       const merged = fullConfig.map(
         (c) => visible.find((v) => v.key === c.key) || c,
       );
-      saveQuiet(merged);
+      saveQuiet(merged, this.element);
     };
     handle.addEventListener("pointermove", onMove);
     handle.addEventListener("pointerup", onUp);
@@ -467,7 +514,7 @@ class BookmarkTable extends Behavior {
         this.element.dataset.tableConfig = JSON.stringify(next);
         this.applyColumnOrder(reordered.map((c) => c.key));
         this.syncColumnWidth();
-        saveQuiet(next);
+        saveQuiet(next, this.element);
       },
     });
   }
@@ -787,7 +834,9 @@ class BookmarkTable extends Behavior {
 
   onClick(event) {
     // 编辑器（含标签补全菜单）是独立交互区：点它不折叠/展开整行
-    if (event.target.closest(".table-cell-editor, .quick-edit-tags-container")) {
+    if (
+      event.target.closest(".table-cell-editor, .quick-edit-tags-container")
+    ) {
       return;
     }
 
