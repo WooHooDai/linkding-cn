@@ -120,7 +120,7 @@
     align-items: center;
     flex-wrap: wrap;
     /* 窄屏触摸下三枚图标按钮容易误触，间距比常规行内按钮更松 */
-    gap: var(--unit-2);
+    gap: var(--unit-3);
 
     /* 文字按钮按内容高度走，别用 .btn 的 32px 把整行撑高 */
     .btn-link {

@@ -40,6 +40,16 @@ def action(request: HttpRequest):
     if "remove_bundle" in request.POST:
         remove_bundle_id = request.POST.get("remove_bundle")
         bundle = access.bundle_write(request, remove_bundle_id)
+        if bundle.children.exists():
+            messages.error(
+                request,
+                _(
+                    "Bundle '%(bundle_name)s' has sub-items and cannot be deleted "
+                    "directly. Delete its sub-items first."
+                )
+                % {"bundle_name": bundle.name},
+            )
+            return HttpResponseRedirect(reverse("linkding:bundles.index"))
         bundle_name = bundle.name
         bundles.delete_bundle(bundle)
         messages.success(

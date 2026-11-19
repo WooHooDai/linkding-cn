@@ -26,22 +26,32 @@
       <button type="submit" name="check_bundle" value="{{ bundle.id }}"
               class="btn btn-link bundle-icon-action"
               title="{% translate 'Check health' %}" aria-label="{% translate 'Check health' %}">
-        <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-refresh"></use></svg>
+        <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-health"></use></svg>
       </button>
       <a class="btn btn-link bundle-icon-action" href="{% url 'linkding:bundles.edit' bundle.id %}"
          title="{% translate 'Edit' %}" aria-label="{% translate 'Edit' %}">
         <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-edit"></use></svg>
       </a>
+      {% if bundle.child_nodes %}
+        <span class="bundle-disabled-action"
+              title="{% translate 'This bundle has sub-items. Delete or move its sub-items first, otherwise the whole tree would be removed.' %}">
+          <button type="button" class="btn btn-link bundle-icon-action" disabled
+                  aria-label="{% translate 'Delete' %}">
+            <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-delete"></use></svg>
+          </button>
+        </span>
+      {% else %}
         <button ld-confirm-button ld-confirm-danger type="submit" name="remove_bundle" value="{{ bundle.id }}"
                 ld-confirm-question="{% translate 'This cannot be undone after deletion.' %}"
                 class="btn btn-link bundle-icon-action"
                 title="{% translate 'Delete' %}" aria-label="{% translate 'Delete' %}">
           <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-delete"></use></svg>
         </button>
+      {% endif %}
     </div>
   </div>
 
-  {% if bundle.child_nodes %}
+  {% if bundle.can_accept_children %}
     <ul class="bundle-tree-children" data-parent-id="{{ bundle.id }}">
       {% for child in bundle.child_nodes %}
         {% include "bundles/tree_node.html" with bundle=child %}

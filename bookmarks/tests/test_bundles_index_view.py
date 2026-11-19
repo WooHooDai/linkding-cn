@@ -80,6 +80,43 @@ class BundleIndexViewTestCase(TestCase, BookmarkFactoryMixin):
             str(parent.id),
         )
 
+    def test_delete_button_disabled_for_bundles_with_children(self):
+        parent = self.setup_bundle(name="Life", order=0)
+        self.setup_bundle(name="Music", order=0, parent=parent)
+        leaf = self.setup_bundle(name="Jazz", order=0, icon="🎷")
+
+        response = self.client.get(reverse("linkding:bundles.index"))
+        soup = self.soup(response)
+
+        # 必须用子选择器：父节点的行里嵌套着子节点的行，后代选择器会误命中子节点按钮
+        parent_row = soup.select_one(
+            f'.bundle-tree-item[data-bundle-id="{parent.id}"] > .bundle-tree-row'
+        )
+        # 按钮仍在（位置不塌），但禁用且不带 remove_bundle 语义，hover 由外层 title 解释
+        parent_delete = parent_row.select_one(".bundle-disabled-action button")
+        self.assertIsNotNone(parent_delete)
+        self.assertTrue(parent_delete.has_attr("disabled"))
+        self.assertIsNone(parent_row.select_one('button[name="remove_bundle"]'))
+        self.assertIsNotNone(
+            parent_row.select_one(".bundle-disabled-action")["title"]
+        )
+
+        leaf_form = soup.select_one(
+            f'.bundle-tree-item[data-bundle-id="{leaf.id}"] '
+            '> .bundle-tree-row button[name="remove_bundle"]'
+        )
+        self.assertIsNotNone(leaf_form)
+
+    def test_remove_action_refuses_bundles_with_children(self):
+        parent = self.setup_bundle(name="Life", order=0)
+        self.setup_bundle(name="Music", order=0, parent=parent)
+
+        self.client.post(
+            reverse("linkding:bundles.action"), {"remove_bundle": parent.id}
+        )
+
+        self.assertTrue(BookmarkBundle.objects.filter(pk=parent.pk).exists())
+
     def test_renders_custom_icon(self):
         self.setup_bundle(name="Music", icon="🎷")
         without_icon = self.setup_bundle(name="Reading", order=1)
@@ -139,6 +176,21 @@ class BundleIndexViewTestCase(TestCase, BookmarkFactoryMixin):
 
         self.assertRedirects(response, reverse("linkding:bundles.index"))
         self.assertBundleOrder([bundle1, bundle3])
+
+    def test_remove_bundle_with_children_is_refused(self):
+        parent = self.setup_bundle(name="Life", order=0)
+        child = self.setup_bundle(name="Music", order=0, parent=parent)
+        sibling = self.setup_bundle(name="Work", order=1)
+
+        self.client.post(
+            reverse("linkding:bundles.action"),
+            {"remove_bundle": str(parent.id)},
+        )
+
+        # 有子项的过滤器不允许直接删除，避免误删整棵子树
+        self.assertTrue(BookmarkBundle.objects.filter(id=parent.id).exists())
+        self.assertTrue(BookmarkBundle.objects.filter(id=child.id).exists())
+        self.assertBundleOrder([parent, sibling])
 
     def test_remove_other_user_bundle(self):
         other_user = self.setup_user(name="otheruser")
