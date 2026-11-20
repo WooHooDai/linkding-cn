@@ -7,7 +7,8 @@ def manifest(request):
         "short_name": "linkding",
         "name": "linkding",
         "description": "Self-hosted bookmark service",
-        "start_url": "bookmarks",
+        # 从根路径起步，PWA 启动时同样走自定义主页的跳转
+        "start_url": "/" + settings.LD_CONTEXT_PATH,
         "display": "standalone",
         "scope": "/" + settings.LD_CONTEXT_PATH,
         "theme_color": "#5856e0",

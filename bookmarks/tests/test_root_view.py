@@ -3,7 +3,7 @@ from urllib.parse import urlencode
 from django.test import TestCase
 from django.urls import reverse
 
-from bookmarks.models import GlobalSettings
+from bookmarks.models import GlobalSettings, UserProfile
 from bookmarks.tests.helpers import BookmarkFactoryMixin
 
 
@@ -73,5 +73,80 @@ class RootViewTestCase(TestCase, BookmarkFactoryMixin):
         query = urlencode({"q": "#china"})
         response = self.client.get(reverse("linkding:root") + "?" + query, follow=True)
         self.assertRedirectsToLogin(
+            response, reverse("linkding:bookmarks.index") + "?" + query
+        )
+
+    def set_home_target(self, user, target):
+        user.profile.home_target = target
+        user.profile.save(update_fields=["home_target"])
+
+    def test_authenticated_user_redirected_to_shared_home_page(self):
+        user = self.setup_user(enable_sharing=True)
+        self.set_home_target(user, UserProfile.HOME_TARGET_SHARED)
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("linkding:root"))
+        self.assertRedirects(response, reverse("linkding:bookmarks.shared"))
+
+    def test_shared_home_page_falls_back_when_sharing_is_disabled(self):
+        user = self.setup_user()
+        self.set_home_target(user, UserProfile.HOME_TARGET_SHARED)
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("linkding:root"))
+        self.assertRedirects(response, reverse("linkding:bookmarks.index"))
+
+    def test_authenticated_user_redirected_to_highlights_home_page(self):
+        user = self.setup_user()
+        self.set_home_target(user, UserProfile.HOME_TARGET_HIGHLIGHTS)
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("linkding:root"))
+        self.assertRedirects(response, reverse("linkding:bookmarks.highlights"))
+
+    def test_authenticated_user_redirected_to_bundle_home_page(self):
+        user = self.setup_user()
+        bundle = self.setup_bundle(user=user, name="Reading")
+        self.set_home_target(
+            user, f"{UserProfile.HOME_TARGET_BUNDLE_PREFIX}{bundle.pk}"
+        )
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("linkding:root"))
+        self.assertRedirects(
+            response, f"{reverse('linkding:bookmarks.index')}?bundle={bundle.pk}"
+        )
+
+    def test_bundle_home_page_falls_back_when_bundle_is_deleted(self):
+        user = self.setup_user()
+        self.set_home_target(user, f"{UserProfile.HOME_TARGET_BUNDLE_PREFIX}999999")
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("linkding:root"))
+        self.assertRedirects(response, reverse("linkding:bookmarks.index"))
+
+    def test_bundle_home_page_falls_back_for_other_users_bundle(self):
+        user = self.setup_user()
+        other_user = self.setup_user()
+        bundle = self.setup_bundle(user=other_user, name="Reading")
+        self.set_home_target(
+            user, f"{UserProfile.HOME_TARGET_BUNDLE_PREFIX}{bundle.pk}"
+        )
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("linkding:root"))
+        self.assertRedirects(response, reverse("linkding:bookmarks.index"))
+
+    def test_query_string_takes_precedence_over_home_page(self):
+        user = self.setup_user()
+        bundle = self.setup_bundle(user=user, name="Reading")
+        self.set_home_target(
+            user, f"{UserProfile.HOME_TARGET_BUNDLE_PREFIX}{bundle.pk}"
+        )
+        self.client.force_login(user)
+
+        query = urlencode({"q": "#china"})
+        response = self.client.get(reverse("linkding:root") + "?" + query)
+        self.assertRedirects(
             response, reverse("linkding:bookmarks.index") + "?" + query
         )

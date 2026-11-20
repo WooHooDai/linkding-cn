@@ -5145,3 +5145,33 @@ msgid ""
 "This filter has custom table columns, column widths and so on. Click to "
 "reset to the global settings."
 msgstr "此过滤器对表格列、列宽等进行了自定义，点击重置为跟随全局设置"
+
+
+msgid "Custom home page"
+msgstr "自定义主页"
+
+msgid "Visiting the instance root URL automatically opens the page set here."
+msgstr "访问实例根路径时，将自动跳转到此处设定的页面"
+
+msgid "Bundle"
+msgstr "过滤器"
+
+msgctxt "home_target"
+msgid "Shared bookmarks"
+msgstr "分享书签"
+
+msgid "No filters yet"
+msgstr "暂无过滤器"
+
+msgid ""
+"Sharing is turned off, so the shared bookmarks option falls back to all "
+"bookmarks."
+msgstr "分享已关闭，选择分享书签会回落到全部书签。"
+
+msgid ""
+"A filter brings its own filter conditions, so the default filters saved on "
+"the bookmarks page are not applied here. Adjust the filter's conditions if "
+"needed."
+msgstr ""
+"由于智能过滤器自身拥有筛选项，因此书签页的默认筛选项不会被应用到过滤器界面，"
+"有需要可以修改过滤器的筛选条件。"

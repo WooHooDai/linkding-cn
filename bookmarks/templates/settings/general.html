@@ -260,6 +260,96 @@
               </div>
             </form>
           </div>
+
+          {# 自定义主页：只决定裸根路径落到哪个既有页面，不新增任何路由 #}
+          <div class="settings-subsection" id="settings-home-page">
+            <form action="{% url 'linkding:settings.save' %}" method="post"
+                  class="settings-card settings-card-stack" data-settings-save-mode="instant">
+              {% csrf_token %}
+              <input type="hidden" name="form_id" value="profile_home">
+              <div class="settings-row">
+                <div class="settings-copy">
+                  <label for="settings-home-target" class="settings-label">{% translate "Custom home page" %}</label>
+                  <div class="form-input-hint">
+                    {% translate "Visiting the instance root URL automatically opens the page set here." %}
+                  </div>
+                </div>
+                <div class="settings-control">
+                  <select id="settings-home-target" name="home_target"
+                          class="form-select settings-select-input">
+                    {% for value, label in home_target_form.home_target.field.choices %}
+                      <option value="{{ value }}"
+                              {% if home_target_form.home_target.value == value %}selected{% endif %}
+                              {% if value == 'shared' and not request.user_profile.enable_sharing and not request.user_profile.enable_public_sharing and home_target_form.home_target.value != value %}disabled{% endif %}
+                              {% if value == 'bundle' and not home_target_form.has_bundles and home_target_form.home_target.value != value %}disabled{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                  {% if not request.user_profile.enable_sharing and not request.user_profile.enable_public_sharing %}
+                    <div class="form-input-hint">
+                      {% translate "Sharing is turned off, so the shared bookmarks option falls back to all bookmarks." %}
+                    </div>
+                  {% endif %}
+                  <div class="field-errors" data-field-error-for="home_target"></div>
+                </div>
+              </div>
+              <div class="settings-row{% if home_target_form.home_target.value != 'bundle' %} is-hidden{% endif %}"
+                   data-setting-row="home_bundle_id"
+                   {% if home_target_form.home_target.value != 'bundle' %}hidden aria-hidden="true"{% else %}aria-hidden="false"{% endif %}>
+                <div class="settings-copy">
+                  <label class="settings-label">{% translate "Bundle" %}</label>
+                  <div class="form-input-hint">
+                    {% translate "A filter brings its own filter conditions, so the default filters saved on the bookmarks page are not applied here. Adjust the filter's conditions if needed." %}
+                  </div>
+                </div>
+                <div class="settings-control">
+                  <div class="settings-bundle-picker" data-home-bundle-picker>
+                    <button type="button" class="form-input settings-bundle-picker-toggle"
+                            data-home-bundle-toggle aria-expanded="false">
+                      {% if home_target_form.display_bundle %}
+                        {% include "bundles/icon.html" with bundle=home_target_form.display_bundle %}
+                      {% else %}
+                        <span class="bundle-icon-slot is-placeholder">
+                          <svg class="bundle-icon-glyph" width="14" height="14" aria-hidden="true"><use href="#ld-icon-filter"></use></svg>
+                        </span>
+                      {% endif %}
+                      <span class="settings-bundle-picker-label" data-home-bundle-label>
+                        {% if home_target_form.display_bundle %}{{ home_target_form.display_bundle.name }}{% else %}{% translate "No filters yet" %}{% endif %}
+                      </span>
+                      <svg class="settings-bundle-picker-chevron" width="14" height="14" aria-hidden="true"><use href="#ld-icon-chevron-down"></use></svg>
+                    </button>
+                    <input type="hidden" name="home_bundle_id"
+                           value="{% if home_target_form.display_bundle %}{{ home_target_form.display_bundle.id }}{% endif %}"
+                           data-home-bundle-input>
+                    <ul class="menu bundle-parent-menu scrollbar" role="list" hidden data-home-bundle-menu>
+                      <li class="menu-item">
+                        <a class="btn btn-link menu-link" href="{% url 'linkding:bundles.new' %}">
+                          <span class="bundle-icon-slot is-placeholder">
+                            <svg class="bundle-icon-glyph" width="14" height="14" aria-hidden="true"><use href="#ld-icon-plus"></use></svg>
+                          </span>
+                          <span>{% translate "New filter" %}</span>
+                        </a>
+                      </li>
+                      {% for item in home_target_form.bundle_options %}
+                        <li class="menu-item">
+                          <button type="button" class="btn btn-link menu-link"
+                                  data-home-bundle-id="{{ item.id }}"
+                                  data-home-bundle-name="{{ item.name }}"
+                                  data-icon="{{ item.icon }}"
+                                  data-icon-name="{{ item.icon_name }}"
+                                  data-has-children="{{ item.has_children|yesno:'1,0' }}"
+                                  style="padding-left: calc(var(--unit-4) + {{ item.depth }} * 12px)">
+                            {% include "bundles/icon.html" with bundle=item %}
+                            <span>{{ item.name }}</span>
+                          </button>
+                        </li>
+                      {% endfor %}
+                    </ul>
+                  </div>
+                  <div class="field-errors" data-field-error-for="home_bundle_id"></div>
+                </div>
+              </div>
+            </form>
+          </div>
         </section>
 
         <section id="settings-bookmarks" class="settings-section" aria-labelledby="settings-bookmarks-heading">

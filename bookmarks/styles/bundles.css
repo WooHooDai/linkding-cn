@@ -683,6 +683,13 @@ body:has(.bundles-editor-page) > .content.container {
     line-height: 1.4;
   }
 
+  /* 菜单项挂在 .btn 系上，主题里的 `.btn svg { color: var(--btn-icon-color) }`
+     会把线条图标统一改涂成主题色；这里让图标回到图标位自己的颜色 */
+  & .bundle-icon-slot > svg,
+  & .bundle-icon-slot > svg use {
+    color: inherit;
+  }
+
   /* 文字的行盒压到和图标位一样高，两者的中心才会真正对齐 */
   & .menu-link > span:last-child {
     align-self: center;

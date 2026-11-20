@@ -34,6 +34,7 @@ from bookmarks.models import (
     UserProfileCustomDomainRootForm,
     UserProfileHealthForm,
     UserProfileHighlightCopyFormatForm,
+    UserProfileHomeTargetForm,
     UserProfileQuickSettingsForm,
     UserProfileShortcutsForm,
 )
@@ -141,6 +142,9 @@ def general(request: HttpRequest, status=200, context_overrides=None):
     version_info = get_version_info(get_ttl_hash())
 
     profile_quick_form = UserProfileQuickSettingsForm(instance=request.user_profile)
+    home_target_form = UserProfileHomeTargetForm(
+        instance=request.user_profile, user=request.user
+    )
     custom_css_form = UserProfileCustomCssForm(instance=request.user_profile)
     # 全局默认值（环境变量），供设置页帮助文案动态展示
     health_defaults = {
@@ -195,6 +199,7 @@ def general(request: HttpRequest, status=200, context_overrides=None):
         "settings/general.html",
         {
             "profile_quick_form": profile_quick_form,
+            "home_target_form": home_target_form,
             "custom_css_form": custom_css_form,
             "health_form": health_form,
             "health_defaults": health_defaults,
@@ -304,6 +309,7 @@ def _prefers_json_response(request: HttpRequest) -> bool:
 def _form_context_key(form_id: str) -> str | None:
     return {
         "profile_quick": "profile_quick_form",
+        "profile_home": "home_target_form",
         "profile_custom_css": "custom_css_form",
         "profile_highlight_copy_format": "highlight_copy_format_form",
         "profile_hl_item_format": "highlight_copy_format_form",
@@ -542,6 +548,10 @@ def save(request: HttpRequest):
         )
     elif form_id == "profile_custom_css":
         form = UserProfileCustomCssForm(request.POST, instance=profile)
+    elif form_id == "profile_home":
+        form = UserProfileHomeTargetForm(
+            request.POST, instance=profile, user=request.user
+        )
     elif form_id == "profile_health":
         form = UserProfileHealthForm(request.POST, instance=profile)
     elif form_id == "profile_auto_tagging_rules":

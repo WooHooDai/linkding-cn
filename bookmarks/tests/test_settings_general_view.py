@@ -902,6 +902,124 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
             version_info = get_version_info(random.random())
             self.assertEqual(version_info, app_version)
 
+    def test_profile_home_save_stores_bundle_target(self):
+        bundle = self.setup_bundle(user=self.user, name="Reading")
+
+        response = self.client.post(
+            reverse("linkding:settings.save"),
+            {
+                "form_id": "profile_home",
+                "home_target": "bundle",
+                "home_bundle_id": str(bundle.pk),
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.home_target, f"bundle:{bundle.pk}")
+
+    def test_profile_home_save_stores_static_target(self):
+        response = self.client.post(
+            reverse("linkding:settings.save"),
+            {"form_id": "profile_home", "home_target": "highlights"},
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.user.profile.refresh_from_db()
+        self.assertEqual(
+            self.user.profile.home_target, UserProfile.HOME_TARGET_HIGHLIGHTS
+        )
+
+    def test_profile_home_bundle_without_id_uses_first_bundle(self):
+        first = self.setup_bundle(user=self.user, name="Inbox", order=0)
+        self.setup_bundle(user=self.user, name="Reading", order=1)
+
+        self.client.post(
+            reverse("linkding:settings.save"),
+            {"form_id": "profile_home", "home_target": "bundle"},
+        )
+
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.home_target, f"bundle:{first.pk}")
+
+    def test_profile_home_bundle_with_stale_id_uses_first_bundle(self):
+        first = self.setup_bundle(user=self.user, name="Inbox", order=0)
+
+        self.client.post(
+            reverse("linkding:settings.save"),
+            {
+                "form_id": "profile_home",
+                "home_target": "bundle",
+                "home_bundle_id": "999999",
+            },
+        )
+
+        self.user.profile.refresh_from_db()
+        self.assertEqual(self.user.profile.home_target, f"bundle:{first.pk}")
+
+    def test_profile_home_bundle_without_any_bundle_falls_back_to_bookmarks(self):
+        self.user.profile.home_target = UserProfile.HOME_TARGET_HIGHLIGHTS
+        self.user.profile.save(update_fields=["home_target"])
+
+        response = self.client.post(
+            reverse("linkding:settings.save"),
+            {"form_id": "profile_home", "home_target": "bundle"},
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.user.profile.refresh_from_db()
+        self.assertEqual(
+            self.user.profile.home_target, UserProfile.HOME_TARGET_BOOKMARKS
+        )
+
+    def test_profile_home_form_reflects_stored_bundle_target(self):
+        bundle = self.setup_bundle(user=self.user, name="Reading")
+        self.user.profile.home_target = f"bundle:{bundle.pk}"
+        self.user.profile.save(update_fields=["home_target"])
+
+        response = self.client.get(reverse("linkding:settings.general"))
+        soup = self.make_soup(response.content.decode())
+
+        target_select = soup.find("select", {"name": "home_target"})
+        selected = target_select.find("option", {"selected": True})
+        self.assertEqual(selected.get("value"), "bundle")
+
+        hidden = soup.find("input", {"name": "home_bundle_id", "type": "hidden"})
+        self.assertEqual(hidden.get("value"), str(bundle.pk))
+
+        label = soup.find(attrs={"data-home-bundle-label": True})
+        self.assertEqual(label.text.strip(), "Reading")
+
+    def test_profile_home_form_falls_back_to_bookmarks_when_bundle_is_gone(self):
+        self.user.profile.home_target = f"{UserProfile.HOME_TARGET_BUNDLE_PREFIX}999999"
+        self.user.profile.save(update_fields=["home_target"])
+
+        response = self.client.get(reverse("linkding:settings.general"))
+        soup = self.make_soup(response.content.decode())
+
+        selected = soup.find("select", {"name": "home_target"}).find(
+            "option", {"selected": True}
+        )
+        self.assertEqual(selected.get("value"), UserProfile.HOME_TARGET_BOOKMARKS)
+
+    def test_profile_home_picker_lists_bundles_with_new_filter_entry(self):
+        self.setup_bundle(user=self.user, name="Reading")
+
+        response = self.client.get(reverse("linkding:settings.general"))
+        soup = self.make_soup(response.content.decode())
+
+        menu = soup.find(attrs={"data-home-bundle-menu": True})
+        create_link = menu.find("a", href=reverse("linkding:bundles.new"))
+        self.assertIsNotNone(create_link)
+        self.assertIn("New filter", create_link.text)
+
+        entries = menu.find_all(attrs={"data-home-bundle-id": True})
+        self.assertEqual([e.get("data-home-bundle-name") for e in entries], ["Reading"])
+
+
 class BookmarkTableColumnsCleanTest(TestCase):
     """列配置清洗：已下架的键静默丢弃，而不是整包 422。"""
 

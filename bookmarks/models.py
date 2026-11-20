@@ -1590,8 +1590,34 @@ class UserProfile(models.Model):
         (ACTION_DISPLAY_MODE_TEXT, _("Text")),
         (ACTION_DISPLAY_MODE_ICON, _("Icon")),
     ]
+
+    # 自定义首页：决定访问站点根路径时落到哪里。bundle 目标形如
+    # "bundle:<id>"，只用一个字段存，不再额外挂外键（悬挂引用在读取时归一到
+    # 全部书签，见 views.root）。
+    HOME_TARGET_BOOKMARKS = "bookmarks"
+    HOME_TARGET_SHARED = "shared"
+    HOME_TARGET_HIGHLIGHTS = "highlights"
+    HOME_TARGET_BUNDLE = "bundle"
+    HOME_TARGET_BUNDLE_PREFIX = "bundle:"
+    HOME_TARGET_CHOICES = [
+        (HOME_TARGET_BOOKMARKS, _("All bookmarks")),
+        # 与侧边栏「已分享」共用同一个英文文案，冠词场景的译法单独给
+        (HOME_TARGET_SHARED, pgettext_lazy("home_target", "Shared bookmarks")),
+        (HOME_TARGET_HIGHLIGHTS, _("Highlights")),
+    ]
+    # 表单里比上面多一档 "bundle"，存储时再展开成 "bundle:<id>"
+    HOME_TARGET_FORM_CHOICES = HOME_TARGET_CHOICES + [
+        (HOME_TARGET_BUNDLE, _("Bundle")),
+    ]
+
     user = models.OneToOneField(User, related_name="profile", on_delete=models.CASCADE)
     language = models.CharField(max_length=20, blank=False, default=LANGUAGE_EN)
+    home_target = models.CharField(
+        max_length=64,
+        blank=True,
+        default=HOME_TARGET_BOOKMARKS,
+        verbose_name=_("Custom home page"),
+    )
     theme = models.CharField(
         max_length=10, choices=THEME_CHOICES, blank=False, default=THEME_AUTO
     )
@@ -1917,6 +1943,15 @@ class UserProfile(models.Model):
             if key in stored:
                 merged[key] = stored[key] if isinstance(stored[key], str) else ""
         return merged
+
+    def get_home_bundle_id(self) -> int | None:
+        """home_target 为 "bundle:<id>" 时返回 id，其它目标返回 None。"""
+        value = (self.home_target or "").strip()
+        prefix = self.HOME_TARGET_BUNDLE_PREFIX
+        if not value.startswith(prefix):
+            return None
+        raw = value[len(prefix) :]
+        return int(raw) if raw.isdigit() else None
 
     @classmethod
     def normalize_quick_tag(cls, qt: dict) -> dict:
@@ -2875,6 +2910,83 @@ class UserProfileCustomDomainRootForm(forms.ModelForm):
     class Meta:
         model = UserProfile
         fields = ["custom_domain_root"]
+
+
+class UserProfileHomeTargetForm(forms.ModelForm):
+    """自定义主页。
+
+    下拉里「过滤器」一档在存储时展开成 ``bundle:<id>``：具体是哪个过滤器由
+    自定义选择面板写进隐藏字段 home_bundle_id，保存前再合回 home_target。
+    """
+
+    home_target = forms.ChoiceField(
+        choices=UserProfile.HOME_TARGET_FORM_CHOICES,
+        required=True,
+        widget=forms.Select,
+        label=_("Custom home page"),
+    )
+    home_bundle_id = forms.CharField(required=False, widget=forms.HiddenInput)
+
+    class Meta:
+        model = UserProfile
+        fields = ["home_target"]
+
+    def __init__(self, *args, **kwargs):
+        user = kwargs.pop("user", None)
+        super().__init__(*args, **kwargs)
+        if user is None and self.instance and self.instance.pk:
+            user = self.instance.user
+        # 过滤器候选只取当前用户自己的节点，权限面与侧边栏一致
+        self.bundle_user = user
+
+        from bookmarks.services.bundles import bundle_paths
+
+        self.bundle_options = bundle_paths(user) if user is not None else []
+        self.has_bundles = bool(self.bundle_options)
+
+        bundle_id = (
+            self.instance.get_home_bundle_id()
+            if self.instance and self.instance.pk
+            else None
+        )
+        self.selected_bundle = next(
+            (item for item in self.bundle_options if item["id"] == bundle_id), None
+        )
+        # 选择面板展示的节点：已存的那个，否则顺序第一个（切到「过滤器」时的默认值）
+        self.display_bundle = self.selected_bundle or (
+            self.bundle_options[0] if self.bundle_options else None
+        )
+
+        if self.instance and self.instance.pk:
+            if bundle_id and self.has_bundles:
+                self.initial["home_target"] = UserProfile.HOME_TARGET_BUNDLE
+            elif bundle_id or not self.initial.get("home_target"):
+                # 过滤器全被删掉时，界面上就按实际生效的兜底显示「全部书签」
+                self.initial["home_target"] = UserProfile.HOME_TARGET_BOOKMARKS
+
+    def clean(self):
+        cleaned = super().clean()
+        target = cleaned.get("home_target")
+        if target != UserProfile.HOME_TARGET_BUNDLE:
+            return cleaned
+
+        # 「过滤器」这一档始终落在一个可用节点上：提交的 id 失效（过滤器被删、
+        # 换了账号）就用顺序第一个，一个过滤器都没有则退回全部书签
+        bundle_id = str(cleaned.get("home_bundle_id") or "").strip()
+        valid_id = None
+        if bundle_id.isdigit() and BookmarkBundle.objects.filter(
+            pk=int(bundle_id), owner=self.bundle_user
+        ).exists():
+            valid_id = int(bundle_id)
+        elif self.bundle_options:
+            valid_id = self.bundle_options[0]["id"]
+
+        cleaned["home_target"] = (
+            f"{UserProfile.HOME_TARGET_BUNDLE_PREFIX}{valid_id}"
+            if valid_id
+            else UserProfile.HOME_TARGET_BOOKMARKS
+        )
+        return cleaned
 
 
 class UserProfileHighlightCopyFormatForm(forms.ModelForm):

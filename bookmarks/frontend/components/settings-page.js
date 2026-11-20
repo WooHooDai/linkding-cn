@@ -1,4 +1,5 @@
 import { Behavior, registerBehavior } from "./runtime.js";
+import { renderBundleIcon } from "./bundle-page.js";
 import { showToast } from "./toast.js";
 import { gettext } from "../utils/i18n.js";
 import { hashIconSvg } from "../utils/svg.js";
@@ -100,6 +101,14 @@ const DEPENDENT_STATE_RULES = [
     },
     apply(behavior, form) {
       behavior.updateRandomModeState(form);
+    },
+  },
+  {
+    matches(form, hasField) {
+      return hasField("home_target");
+    },
+    apply(behavior, form) {
+      behavior.updateHomeTargetState(form);
     },
   },
 ];
@@ -324,6 +333,7 @@ class SettingsPageBehavior extends Behavior {
       });
 
     this.initializeHelpPopovers();
+    this.initHomeBundlePicker();
     this.initializeLanguageControls();
     this.initializeDirectoryLinks();
     this.initializePanelToggles();
@@ -340,6 +350,7 @@ class SettingsPageBehavior extends Behavior {
   destroy() {
     this.element.removeEventListener("change", this.onChange);
     this.element.removeEventListener("submit", this.onSubmit);
+    this.closeHomeBundlePicker?.();
     if (this._onQuickTagClick) {
       this.element.removeEventListener("click", this._onQuickTagClick);
     }
@@ -944,6 +955,151 @@ class SettingsPageBehavior extends Behavior {
         input.checked = false;
       }
     }
+  }
+
+  updateHomeTargetState(form = null) {
+    if (!(form instanceof HTMLFormElement)) {
+      form = this.element.querySelector('form select[name="home_target"]')?.form;
+    }
+    if (!form) {
+      return;
+    }
+
+    const row = form.querySelector('[data-setting-row="home_bundle_id"]');
+    const target = form.querySelector('[name="home_target"]')?.value;
+    this.setRowVisibility(row, target === "bundle");
+  }
+
+  // 自定义主页的过滤器选择：触发按钮 + 下拉面板，面板样式与过滤器表单的
+  // 父级选择一致；整块面板挂 body + fixed 定位，避免被卡片/滚动容器裁掉
+  initHomeBundlePicker() {
+    const picker = this.element.querySelector("[data-home-bundle-picker]");
+    if (!picker) {
+      return;
+    }
+
+    const toggle = picker.querySelector("[data-home-bundle-toggle]");
+    const menu = picker.querySelector("[data-home-bundle-menu]");
+    const input = picker.querySelector("[data-home-bundle-input]");
+    const label = picker.querySelector("[data-home-bundle-label]");
+    if (!toggle || !menu || !input) {
+      return;
+    }
+
+    const iconSlot = toggle.querySelector(".bundle-icon-slot");
+    let opened = false;
+
+    const close = () => {
+      if (!opened) {
+        return;
+      }
+      opened = false;
+      menu.hidden = true;
+      toggle.setAttribute("aria-expanded", "false");
+      document.removeEventListener("click", onOutside, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("wheel", onWheel, { capture: true });
+    };
+
+    const onOutside = (event) => {
+      if (!menu.contains(event.target) && !picker.contains(event.target)) {
+        close();
+      }
+    };
+
+    // 面板自己滚动时不要跟着关掉
+    const onScroll = (event) => {
+      if (menu.contains(event.target)) {
+        return;
+      }
+      close();
+    };
+
+    // 滚轮落在面板上时只滚面板，别把页面滚走（页面一滚面板就和按钮错位）
+    const onWheel = (event) => {
+      if (!menu.contains(event.target)) {
+        return;
+      }
+      event.preventDefault();
+      menu.scrollTop += event.deltaY;
+    };
+
+    const open = () => {
+      if (opened) {
+        return;
+      }
+      opened = true;
+      document.body.appendChild(menu);
+      menu.hidden = false;
+
+      // 面板挪到 body 后 iconify 图标偶发丢渲染，每次打开按数据重画一遍
+      menu.querySelectorAll("[data-home-bundle-id]").forEach((item) => {
+        const slot = item.querySelector(".bundle-icon-slot");
+        if (!slot) {
+          return;
+        }
+        renderBundleIcon(slot, {
+          icon: item.dataset.icon || "",
+          iconName: item.dataset.iconName || "",
+          hasChildren: item.dataset.hasChildren === "1",
+        });
+      });
+
+      menu.style.position = "fixed";
+      const rect = toggle.getBoundingClientRect();
+      // 面板比触发器宽：中文过滤器名加上层级缩进需要横向空间
+      menu.style.width = `${Math.min(320, Math.max(300, rect.width))}px`;
+      const menuHeight = Math.min(menu.offsetHeight, 260);
+      const below = rect.bottom + 4 + menuHeight;
+      menu.style.top =
+        below > window.innerHeight - 8
+          ? `${Math.max(8, rect.top - menuHeight - 4)}px`
+          : `${rect.bottom + 4}px`;
+      // 面板比触发器宽，靠右对齐到触发器的右边缘，免得往右溢出卡片和目录列
+      const menuLeft = Math.min(
+        Math.max(8, rect.right - menu.offsetWidth),
+        window.innerWidth - menu.offsetWidth - 12,
+      );
+      menu.style.left = `${menuLeft}px`;
+      toggle.setAttribute("aria-expanded", "true");
+      document.addEventListener("click", onOutside, true);
+      window.addEventListener("resize", close);
+      window.addEventListener("scroll", onScroll, true);
+      window.addEventListener("wheel", onWheel, {
+        capture: true,
+        passive: false,
+      });
+    };
+
+    toggle.addEventListener("click", (event) => {
+      event.preventDefault();
+      opened ? close() : open();
+    });
+
+    menu.addEventListener("click", (event) => {
+      const item = event.target.closest("[data-home-bundle-id]");
+      if (!item) {
+        return;
+      }
+      event.preventDefault();
+      input.value = item.dataset.homeBundleId || "";
+      if (label) {
+        label.textContent = item.dataset.homeBundleName || "";
+      }
+      renderBundleIcon(iconSlot, {
+        icon: item.dataset.icon || "",
+        iconName: item.dataset.iconName || "",
+        hasChildren: item.dataset.hasChildren === "1",
+      });
+      // change 冒泡到表单，触发即时保存
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      close();
+      picker.appendChild(menu);
+      menu.hidden = true;
+    });
+
+    this.closeHomeBundlePicker = close;
   }
 
   updateFaviconState(form = null) {
