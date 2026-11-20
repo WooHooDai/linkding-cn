@@ -290,6 +290,25 @@ class BookmarkIndexViewTestCase(
         self.assertVisibleTags(response, unread_tags)
         self.assertInvisibleTags(response, read_tags)
 
+    def test_should_show_empty_list_for_bare_field_prefix(self):
+        bookmark = self.setup_bookmark(title="hello world")
+
+        response = self.client.get(
+            reverse("linkding:bookmarks.index") + "?q=title:"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, bookmark.title)
+        self.assertNotContains(response, "Invalid search query")
+
+    def test_should_show_invalid_query_message_for_unclosed_field_value(self):
+        response = self.client.get(
+            reverse("linkding:bookmarks.index") + "?q=title%3A%28foo"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Invalid search query")
+
     def test_should_display_selected_tags_from_query(self):
         tags = [
             self.setup_tag(),

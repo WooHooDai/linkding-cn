@@ -82,6 +82,28 @@ test("tokenizeQuery: 字段值带空格的引号写法整体成段", () => {
   assert.equal(tokens[0].type, "field");
 });
 
+test("tokenizeQuery: field:(...) 里整段是字段值", () => {
+  const tokens = tokenizeQuery("title:(hello world) 关键词");
+  assert.deepEqual(texts(tokens), ["title:(hello world)", "关键词"]);
+  assert.equal(tokens[0].type, "field");
+});
+
+test("tokenizeQuery: field:(...) 支持嵌套与转义括号", () => {
+  assert.deepEqual(texts(tokenizeQuery("title:(a (b) c)")), ["title:(a (b) c)"]);
+  assert.deepEqual(texts(tokenizeQuery("title:(a\\)b)")), ["title:(a\\)b)"]);
+});
+
+test("tokenizeQuery: 未闭合的 field:( 不切段，按普通词处理", () => {
+  const tokens = tokenizeQuery("title:(hello");
+  assert.deepEqual(texts(tokens), ["title:", "(", "hello"]);
+  assert.equal(tokens[0].type, "term");
+});
+
+test("tokenizeQuery: 空括号不切段", () => {
+  const tokens = tokenizeQuery("title:()");
+  assert.deepEqual(texts(tokens), ["title:", "(", ")"]);
+});
+
 test("tokenizeQuery: 未闭合引号不切段，且不算完整", () => {
   const tokens = tokenizeQuery('"hello world');
   assert.deepEqual(texts(tokens), ['"hello world']);

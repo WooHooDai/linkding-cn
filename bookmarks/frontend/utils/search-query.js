@@ -84,6 +84,43 @@ function readPlain(text, start, stopChars) {
   return { text: value, end: index };
 }
 
+// field:(...) 里是一整段字面值，允许空格和转义的括号，不按布尔分组切
+function readParenthesized(text, start) {
+  let index = start;
+  let depth = 0;
+  let value = "";
+
+  while (index < text.length) {
+    const char = text[index];
+
+    if (char === "\\" && index + 1 < text.length && "()\\".includes(text[index + 1])) {
+      value += text[index + 1];
+      index += 2;
+      continue;
+    }
+
+    if (char === "(") {
+      depth += 1;
+      index += 1;
+      if (depth > 1) value += char;
+      continue;
+    }
+
+    if (char === ")") {
+      depth -= 1;
+      index += 1;
+      if (depth === 0) return { value, end: index, closed: true };
+      value += char;
+      continue;
+    }
+
+    value += char;
+    index += 1;
+  }
+
+  return { value, end: index, closed: false };
+}
+
 // 字段名区分大小写：后端是 startswith("author:")，Author: 只是普通词
 function tryReadField(text, start) {
   for (const name of fieldNames()) {
@@ -108,6 +145,20 @@ function tryReadField(text, start) {
     }
 
     const plain = readPlain(text, valueStart, TERM_STOP);
+
+    // field:(...) 与新引擎一致：括号里整段是字段值
+    if (!plain.text && text[valueStart] === "(") {
+      const group = readParenthesized(text, valueStart);
+      if (!group.closed || !group.value.trim()) return null;
+      return {
+        type: "field",
+        text: text.slice(start, group.end),
+        start,
+        end: group.end,
+        complete: group.end < text.length,
+      };
+    }
+
     if (!plain.text) return null;
     return {
       type: "field",

@@ -1,5 +1,6 @@
 import contextlib
 import datetime
+import logging
 import random
 import time
 
@@ -43,6 +44,8 @@ from bookmarks.services.search_query_parser import (
 )
 from bookmarks.services.search_syntax import KEYWORD_NAMES
 from bookmarks.utils import unique
+
+logger = logging.getLogger(__name__)
 
 # 关键词的生效条件按名字索引，名字本身来自 search_syntax（唯一来源）。
 # 少写一个不会报错、只会静默变成「匹配全部」，所以用断言把两处钉死。
@@ -97,7 +100,15 @@ def query_trashed_bookmarks(
     return _base_bookmarks_query(user, profile, search).filter(is_deleted=True)
 
 
+def _match_nothing() -> Q:
+    """空条件不生成 icontains=""（那会匹配全部）：明确表达「什么都不匹配」."""
+    return Q(pk__in=[])
+
+
 def _build_term_search_condition(term: str, profile: UserProfile) -> Q:
+    if not term:
+        return _match_nothing()
+
     conditions = (
         Q(title__icontains=term)
         | Q(description__icontains=term)
@@ -198,6 +209,9 @@ def _build_domain_group_condition(raw_group: str) -> Q:
 
 
 def _field_term_expression_to_q(field_name: str, term: str) -> Q:
+    if not term:
+        return _match_nothing()
+
     if field_name == "title":
         # Match resolved_title logic: fall back to url when title is empty
         return Q(title__icontains=term) | (
@@ -345,6 +359,11 @@ def _filter_search_query(
     except SearchQueryParseError:
         # If the query cannot be parsed, return zero results
         return query_set.none()
+    except Exception:
+        # 解析器不该抛别的异常：语法边界输入不能把整个页面打成 500，
+        # 这里兜底成空结果并留日志，方便定位解析器自身的缺陷
+        logger.exception("Failed to parse search query: %r", query_string)
+        return query_set.none()
 
     return query_set
 
@@ -360,6 +379,9 @@ def _filter_annotation_search_query(
             search_query = _convert_annotation_ast_to_q_object(ast, profile)
             query_set = query_set.filter(search_query)
     except SearchQueryParseError:
+        return query_set.none()
+    except Exception:
+        logger.exception("Failed to parse search query: %r", query_string)
         return query_set.none()
 
     return query_set
@@ -402,23 +424,20 @@ def _filter_search_query_legacy(
     return query_set
 
 
-def _filter_bundle(query_set: QuerySet, bundle: BookmarkBundle) -> QuerySet:
-    parsed = parse_query_string(bundle.search)
-    search_terms = parsed["search_terms"]
-    field_terms = parsed.get("field_terms", {})
+def _filter_bundle(
+    query_set: QuerySet, bundle: BookmarkBundle, profile: UserProfile
+) -> QuerySet:
+    """智能过滤器里的搜索串：和新引擎共用同一套语法解析，不再走旧 tokenizer."""
+    try:
+        ast = parse_search_query(bundle.search)
+    except SearchQueryParseError:
+        return query_set.none()
+    except Exception:
+        logger.exception("Failed to parse bundle search: %r", bundle.search)
+        return query_set.none()
 
-    # 在所有位置查找关键词 (title/description/notes/url)
-    for term in search_terms:
-        conditions = (
-            Q(title__icontains=term)
-            | Q(description__icontains=term)
-            | Q(notes__icontains=term)
-            | Q(url__icontains=term)
-        )
-        query_set = query_set.filter(conditions)
-
-    # 筛选field_term
-    query_set = _apply_field_terms_filters(query_set, field_terms)
+    if ast:
+        query_set = query_set.filter(_convert_ast_to_q_object(ast, profile))
 
     # Any tags - at least one tag must match
     any_tags = parse_tag_string(bundle.any_tags, " ")
@@ -575,7 +594,7 @@ def _apply_filters(
 
     # Filter by bundle
     if search.bundle:
-        query_set = _filter_bundle(query_set, search.bundle)
+        query_set = _filter_bundle(query_set, search.bundle, profile)
 
     # 日期筛选逻辑
     if search.date_filter_by in ("added", "modified", "deleted"):

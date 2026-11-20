@@ -14,8 +14,10 @@ from bookmarks.services.search_query_parser import (
     TermExpression,
     TokenType,
     expression_to_string,
+    extract_field_terms_from_query,
     extract_tag_names_from_query,
     parse_search_query,
+    replace_field_terms_in_query,
     strip_tag_from_query,
 )
 
@@ -378,6 +380,64 @@ class SearchQueryTokenizerTest(TestCase):
         self.assertEqual(tokens[2].type, TokenType.FIELD_TERM)
         self.assertEqual(tokens[2].value, ("hl", "乡村"))
         self.assertEqual(tokens[3].type, TokenType.EOF)
+
+    def test_field_prefix_without_value_falls_back_to_term(self):
+        for field_name in (
+            "title",
+            "desc",
+            "notes",
+            "url",
+            "domain",
+            "author",
+            "hl",
+            "ann",
+        ):
+            with self.subTest(field=field_name):
+                tokens = SearchQueryTokenizer(f"{field_name}:").tokenize()
+                self.assertEqual(len(tokens), 2)
+                self.assertEqual(tokens[0].type, TokenType.TERM)
+                self.assertEqual(tokens[0].value, f"{field_name}:")
+
+    def test_trailing_field_prefix_after_other_token(self):
+        tokens = SearchQueryTokenizer("#tag title:").tokenize()
+        self.assertEqual(len(tokens), 3)
+        self.assertEqual(tokens[0].type, TokenType.TAG)
+        self.assertEqual(tokens[1].type, TokenType.TERM)
+        self.assertEqual(tokens[1].value, "title:")
+
+    def test_field_prefix_with_empty_quotes(self):
+        tokens = SearchQueryTokenizer('title:"" and foo').tokenize()
+        self.assertEqual(len(tokens), 4)
+        self.assertEqual(tokens[0].type, TokenType.TERM)
+        self.assertEqual(tokens[0].value, "title:")
+        self.assertEqual(tokens[1].type, TokenType.AND)
+        self.assertEqual(tokens[2].type, TokenType.TERM)
+        self.assertEqual(tokens[2].value, "foo")
+
+    def test_field_parenthesized_value(self):
+        tokens = SearchQueryTokenizer("title:(hello world)").tokenize()
+        self.assertEqual(len(tokens), 2)
+        self.assertEqual(tokens[0].type, TokenType.FIELD_TERM)
+        self.assertEqual(tokens[0].value, ("title", "hello world"))
+
+    def test_field_parenthesized_value_with_nested_parentheses(self):
+        tokens = SearchQueryTokenizer("title:(a (b) c)").tokenize()
+        self.assertEqual(tokens[0].type, TokenType.FIELD_TERM)
+        self.assertEqual(tokens[0].value, ("title", "a (b) c"))
+
+    def test_field_parenthesized_value_with_escaped_parentheses(self):
+        tokens = SearchQueryTokenizer(r"title:(a\)b)").tokenize()
+        self.assertEqual(tokens[0].type, TokenType.FIELD_TERM)
+        self.assertEqual(tokens[0].value, ("title", "a)b"))
+
+        tokens = SearchQueryTokenizer(r"title:(a\\b)").tokenize()
+        self.assertEqual(tokens[0].value, ("title", "a\\b"))
+
+    def test_field_parenthesized_value_with_boolean_inside(self):
+        # 括号里是字面值，不按布尔表达式解析
+        tokens = SearchQueryTokenizer("title:(foo or bar)").tokenize()
+        self.assertEqual(len(tokens), 2)
+        self.assertEqual(tokens[0].value, ("title", "foo or bar"))
 
 
 class SearchQueryParserTest(TestCase):
@@ -899,6 +959,16 @@ class SearchQueryParserErrorTest(TestCase):
             parse_search_query("not")
         self.assertIn("Unexpected token EOF", str(cm.exception))
 
+    def test_field_value_with_unclosed_parenthesis(self):
+        with self.assertRaises(SearchQueryParseError) as cm:
+            parse_search_query("title:(foo")
+        self.assertIn('Unclosed "("', str(cm.exception))
+
+    def test_field_value_with_empty_parenthesis(self):
+        with self.assertRaises(SearchQueryParseError) as cm:
+            parse_search_query("title:()")
+        self.assertIn("has no value", str(cm.exception))
+
 
 class ExpressionToStringTest(TestCase):
     def test_simple_term(self):
@@ -1352,3 +1422,69 @@ class ExtractTagNamesFromQueryLaxSearchTest(TestCase):
     def test_no_profile_defaults_to_strict(self):
         result = extract_tag_names_from_query("python #django", None)
         self.assertEqual(result, ["django"])
+
+
+class ExtractFieldTermsFromQueryTest(TestCase):
+    def test_empty_query(self):
+        self.assertEqual(extract_field_terms_from_query("", "domain"), [])
+
+    def test_single_field_term(self):
+        self.assertEqual(
+            extract_field_terms_from_query("domain:example.com", "domain"),
+            ["example.com"],
+        )
+
+    def test_field_terms_in_complex_query(self):
+        query = "domain:(a.com) or domain:b.com and not title:x"
+        self.assertEqual(
+            extract_field_terms_from_query(query, "domain"), ["a.com", "b.com"]
+        )
+
+    def test_only_matching_field_is_collected(self):
+        self.assertEqual(
+            extract_field_terms_from_query("title:x domain:y", "title"), ["x"]
+        )
+
+    def test_bare_field_prefix_is_not_a_field_term(self):
+        self.assertEqual(extract_field_terms_from_query("title:", "title"), [])
+
+    def test_invalid_query_returns_empty(self):
+        self.assertEqual(extract_field_terms_from_query("title:(foo", "title"), [])
+
+
+class ReplaceFieldTermsInQueryTest(TestCase):
+    def test_adds_field_term(self):
+        self.assertEqual(
+            replace_field_terms_in_query("foo", "author", ["张 三"]),
+            'foo author:"张 三"',
+        )
+
+    def test_replaces_existing_terms(self):
+        self.assertEqual(
+            replace_field_terms_in_query("author:old title:x", "author", ["new"]),
+            "title:x author:new",
+        )
+
+    def test_removes_terms(self):
+        self.assertEqual(
+            replace_field_terms_in_query("author:old title:x", "author", []),
+            "title:x",
+        )
+
+    def test_wraps_or_expression_in_parentheses(self):
+        self.assertEqual(
+            replace_field_terms_in_query("a or b", "domain", ["x.com"]),
+            "(a or b) domain:x.com",
+        )
+
+    def test_bare_field_prefix_stays_untouched(self):
+        self.assertEqual(
+            replace_field_terms_in_query("title:", "domain", ["a.com"]),
+            "title: domain:a.com",
+        )
+
+    def test_invalid_query_keeps_original_text(self):
+        self.assertEqual(
+            replace_field_terms_in_query("title:(foo", "domain", ["a.com"]),
+            "title:(foo domain:a.com",
+        )

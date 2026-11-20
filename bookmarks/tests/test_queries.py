@@ -244,6 +244,56 @@ class QueriesTestCase(TestCase, BookmarkFactoryMixin):
 
         self.assertQueryResult(query, [self.term1_tag1_bookmarks])
 
+    def test_query_bookmarks_with_bare_field_prefix_should_not_crash(self):
+        self.setup_bookmark(title="hello world")
+
+        for field_name in (
+            "title",
+            "desc",
+            "notes",
+            "url",
+            "domain",
+            "author",
+            "hl",
+            "ann",
+        ):
+            with self.subTest(field=field_name):
+                query = queries.query_bookmarks(
+                    self.user, self.profile, BookmarkSearch(q=f"{field_name}:")
+                )
+                self.assertQueryResult(query, [])
+
+    def test_query_bookmarks_should_treat_bare_field_prefix_as_literal_term(self):
+        matching_bookmark = self.setup_bookmark(title="title: 前缀示例")
+        self.setup_bookmark(title="hello world")
+
+        query = queries.query_bookmarks(
+            self.user, self.profile, BookmarkSearch(q="title:")
+        )
+        self.assertQueryResult(query, [[matching_bookmark]])
+
+    def test_query_bookmarks_with_parenthesized_field_value(self):
+        matching_bookmark = self.setup_bookmark(title="hello world")
+        self.setup_bookmark(description="hello world")
+
+        query = queries.query_bookmarks(
+            self.user, self.profile, BookmarkSearch(q="title:(hello world)")
+        )
+        self.assertQueryResult(query, [[matching_bookmark]])
+
+    def test_query_bookmarks_with_bundle_search_or_expression(self):
+        bundle = self.setup_bundle(search="term_A or term_B")
+        matching_bookmarks = [
+            self.setup_bookmark(title="term_A content"),
+            self.setup_bookmark(description="term_B content"),
+        ]
+        self.setup_bookmark(title="unrelated content")
+
+        query = queries.query_bookmarks(
+            self.user, self.profile, BookmarkSearch(q="", bundle=bundle)
+        )
+        self.assertQueryResult(query, [matching_bookmarks])
+
     def test_query_bookmarks_in_strict_mode_should_not_search_tags_as_terms(self):
         self.setup_bookmark_search_data()
 
