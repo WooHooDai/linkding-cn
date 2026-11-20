@@ -39,8 +39,10 @@ from bookmarks.models import (
 from bookmarks.services.search_query_parser import (
     OrExpression,
     SearchQueryParseError,
+    extract_field_terms_from_query,
     extract_tag_names_from_query,
     parse_search_query,
+    replace_field_terms_in_query,
     strip_tag_from_query,
 )
 from bookmarks.services.wayback import generate_fallback_webarchive_url
@@ -2596,7 +2598,7 @@ class DomainItem:
                 if self.filter_value in selected_domain_filters
                 else [self.filter_value]
             )
-            query_string = queries.replace_field_terms(
+            query_string = replace_field_terms_in_query(
                 search_query, "domain", next_domain_terms
             )
             query_params = request_context.query_params.copy()
@@ -2645,10 +2647,9 @@ class DomainsContext:
         config = utils.parse_domain_roots(request.user_profile.custom_domain_root)
         self._init_toggle_state(request)
 
-        parsed_query = queries.parse_query_string(search.q)
         selected_domain_terms = [
             utils.canonicalize_domain_filter_value(value)
-            for value in parsed_query["field_terms"]["domain"]
+            for value in extract_field_terms_from_query(search.q, "domain")
             if value
         ]
 
@@ -3046,13 +3047,12 @@ class AuthorItem:
 
         params = context.query_params.copy()
         query = params.get("q", "")
-        parsed = queries.parse_query_string(query)
-        author_terms = parsed.get("field_terms", {}).get("author", [])
+        author_terms = extract_field_terms_from_query(query, "author")
         self.is_selected = name in author_terms
 
         # 已选中 → 移除该 author 条件（取消筛选）；未选中 → 替换为当前作者
         next_terms = [] if self.is_selected else [name]
-        params["q"] = queries.replace_field_terms(query, "author", next_terms)
+        params["q"] = replace_field_terms_in_query(query, "author", next_terms)
         params.pop("details", None)
         params.pop("page", None)
 
@@ -3376,10 +3376,9 @@ class HighlightDomainsContext(DomainsContext):
             root_nodes = self._compact_root_nodes(root_nodes)
 
         # Parse selected domains from search query for DomainItem.is_selected
-        parsed_query = queries.parse_query_string(search.q or "")
         selected_domain_terms = [
             utils.canonicalize_domain_filter_value(value)
-            for value in parsed_query["field_terms"]["domain"]
+            for value in extract_field_terms_from_query(search.q or "", "domain")
             if value
         ]
 

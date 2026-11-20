@@ -9,8 +9,12 @@ from bs4 import BeautifulSoup
 from django import template
 from django.utils.safestring import mark_safe
 
-from bookmarks import queries, utils
+from bookmarks import utils
 from bookmarks.models import UserProfile
+from bookmarks.services.search_query_parser import (
+    extract_tag_names_from_query,
+    replace_field_terms_in_query,
+)
 from bookmarks.widgets import FormCheckbox
 
 register = template.Library()
@@ -32,14 +36,11 @@ def add_tag_to_query(context, tag_name: str):
     params = context.request.GET.copy()
 
     query_string = params.get("q", "")
-    parsed_query = queries.parse_query_string(query_string)
-    selected_tags = parsed_query["tag_names"]
-
-    # Lax tag search also treats unprefixed search terms as selected tags.
-    if context.request.user_profile.tag_search == UserProfile.TAG_SEARCH_LAX:
-        selected_tags = selected_tags + parsed_query["search_terms"]
-
-    selected_tags = [selected_tag.lower() for selected_tag in selected_tags]
+    # Lax tag search also treats unprefixed search terms as selected tags,
+    # 这层判断在 extract_tag_names_from_query 内部统一处理
+    selected_tags = extract_tag_names_from_query(
+        query_string, context.request.user_profile
+    )
     if tag_name.lower() not in selected_tags:
         query_string = (query_string + " #" + tag_name).strip()
 
@@ -58,7 +59,7 @@ def add_author_to_query(context, author: str):
 
     # 替换已有的 author 条件（点击另一作者时切换而非叠加），保留其他查询
     query_string = params.get("q", "")
-    query_string = queries.replace_field_terms(query_string, "author", [author])
+    query_string = replace_field_terms_in_query(query_string, "author", [author])
 
     params.setlist("q", [query_string])
 

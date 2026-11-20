@@ -143,7 +143,7 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertEqual(search_field.get("value"), "machine learning")
         self.assertEqual(all_tags_field.get("input-value"), "python ai")
 
-    def test_should_ignore_special_search_commands(self):
+    def test_should_keep_untagged_in_search_and_map_unread_to_filter(self):
         query = "python tutorial !untagged !unread"
         url = reverse("linkding:bundles.new") + "?" + urlencode({"q": query})
         response = self.client.get(url)
@@ -151,9 +151,12 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         soup = self.make_soup(response.content.decode())
         search_field = soup.select_one('input[name="search"]')
         all_tags_field = soup.select_one('ld-tag-autocomplete[input-name="all_tags"]')
+        unread_field = soup.select_one('input[name="unread"][value="yes"]')
 
-        self.assertEqual(search_field.get("value"), "python tutorial")
+        # 过滤器搜索与新引擎同语法，!untagged 这类条件不再被丢掉
+        self.assertEqual(search_field.get("value"), "python tutorial !untagged")
         self.assertEqual(all_tags_field.get("input-value"), "")
+        self.assertTrue(unread_field.has_attr("checked"))
 
     def test_should_not_prefill_when_no_query_parameter(self):
         response = self.client.get(reverse("linkding:bundles.new"))

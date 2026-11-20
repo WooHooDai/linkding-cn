@@ -11,11 +11,18 @@ from django.utils.translation import ngettext
 
 from bookmarks.forms import BookmarkBundleForm
 from bookmarks.models import BookmarkBundle, BookmarkSearch, CheckJob
-from bookmarks.queries import parse_query_string
 from bookmarks import table_columns
 from bookmarks.services import bundles
 from bookmarks.services.bundles import BundleMoveError
 from bookmarks.services.icon_loader import PRESET_ICON_NAMES
+from bookmarks.services.search_query_parser import (
+    AndExpression,
+    SearchQueryParseError,
+    SpecialKeywordExpression,
+    TagExpression,
+    TermExpression,
+    parse_search_query,
+)
 from bookmarks.utils import parse_relative_date_string
 from bookmarks.views import access
 from bookmarks.views import health_check as health_check_views
@@ -115,6 +122,60 @@ def action(request: HttpRequest):
     return HttpResponseRedirect(reverse("linkding:bundles.index"))
 
 
+def _flatten_and_expression(expr) -> list:
+    if isinstance(expr, AndExpression):
+        return _flatten_and_expression(expr.left) + _flatten_and_expression(expr.right)
+    return [expr]
+
+
+def _prefill_from_query(query: str) -> dict:
+    """把「从当前筛选新建过滤器」的 ?q= 拆成表单字段。
+
+    只有 AND 串起来的普通词、标签、!unread 能分别落到 search / all_tags / unread
+    三个表单项；出现字段条件、or、not 或括号时整条原文塞进 search，交给和新引擎
+    共用语法的过滤器解析，避免拆解时丢条件。
+    """
+    try:
+        ast = parse_search_query(query)
+    except SearchQueryParseError:
+        return {"search": query.strip()}
+
+    if ast is None:
+        return {}
+
+    terms = []
+    tags = []
+    keywords = []
+    unread = False
+
+    for expr in _flatten_and_expression(ast):
+        if isinstance(expr, TermExpression):
+            terms.append(expr.term)
+        elif isinstance(expr, TagExpression):
+            tags.append(expr.tag)
+        elif isinstance(expr, SpecialKeywordExpression):
+            if expr.keyword.lower() == "unread":
+                unread = True
+            else:
+                keywords.append(f"!{expr.keyword}")
+        else:
+            return {"search": query.strip()}
+
+    # 带空格或断词的普通词去掉引号后会变回几个词，只能保留原文
+    if any(char.isspace() or char in "()\"'#!" for term in terms for char in term):
+        return {"search": query.strip()}
+
+    data = {}
+    search_terms = terms + keywords
+    if search_terms:
+        data["search"] = " ".join(search_terms)
+    if tags:
+        data["all_tags"] = " ".join(tags)
+    if unread:
+        data["unread"] = BookmarkSearch.FILTER_UNREAD_YES
+    return data
+
+
 def _handle_edit(request: HttpRequest, template: str, bundle: BookmarkBundle = None):
     form_data = request.POST if request.method == "POST" else None
     initial_data = {}
@@ -133,13 +194,7 @@ def _handle_edit(request: HttpRequest, template: str, bundle: BookmarkBundle = N
         # Prefill from query parameters
         query_param = request.GET.get("q")
         if query_param:
-            parsed = parse_query_string(query_param)
-            if parsed["search_terms"]:
-                initial_data["search"] = " ".join(parsed["search_terms"])
-            if parsed["tag_names"]:
-                initial_data["all_tags"] = " ".join(parsed["tag_names"])
-            if parsed["unread"]:
-                initial_data["unread"] = BookmarkSearch.FILTER_UNREAD_YES
+            initial_data.update(_prefill_from_query(query_param))
 
         # Prefill sort
         sort_param = request.GET.get("sort")
