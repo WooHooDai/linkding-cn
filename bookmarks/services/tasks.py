@@ -37,7 +37,9 @@ from bookmarks.services import (
     assets,
     favicon_loader,
     preview_image_loader,
+    singlefile,
     task_dispatch,
+    task_lease,
     task_reapers,
     task_runs,
 )
@@ -162,8 +164,20 @@ def task(
                         worker=_worker_id(),
                     )
 
-                result = fn(*args, **kwargs)
-                task_runs.record_finished(run_id, TaskRun.STATUS_SUCCESS, started_at)
+                with task_lease.background_scope():
+                    result = fn(*args, **kwargs)
+                if isinstance(result, task_lease.TaskSkipped):
+                    # 任务主动让位（租约被别人持有）：不是失败，也不该重试
+                    task_runs.record_finished(
+                        run_id,
+                        TaskRun.STATUS_SKIPPED,
+                        started_at,
+                        result.reason or "skipped",
+                    )
+                else:
+                    task_runs.record_finished(
+                        run_id, TaskRun.STATUS_SUCCESS, started_at
+                    )
                 return result
             except TaskLockedException:
                 # 任务锁只用于「同类任务串行」的兜底，被占用不算失败，
@@ -424,12 +438,9 @@ def _enqueue_favicon_task(user_id: int, domain: str, priority: int | None = None
     防止因并发请求导致任务队列被 favicon 任务灌满。
     任务内部仍保留分布式锁，保证同一域名同时只有一个任务在执行。
     """
-    from django.core.cache import cache as django_cache
-
-    lock_key = f"favicon_task_lock:{domain}"
-    if django_cache.get(lock_key):
+    if task_lease.is_leased(f"favicon-domain:{domain}"):
         logger.debug(
-            f"Skipping favicon enqueue for domain={domain}, task already running or queued"
+            "Skipping favicon enqueue for domain=%s, task already running", domain
         )
         return
 
@@ -490,20 +501,14 @@ def _set_favicon_pending_for_enqueue(domain: str, force: bool = False) -> bool:
     priority=PRIORITY_FAVICON,
     track_key=lambda user_id, domain: f"domain:{domain}",
 )
+@task_lease.single_flight(lambda user_id, domain: f"favicon-domain:{domain}", ttl=180)
 def _fetch_domain_favicon_task(user_id: int, domain: str):
-    """per-domain 的 favicon 获取任务。
+    """per-domain 的 favicon 获取任务：同域名同时只跑一个。
 
-    全局锁保证同时只有一个 favicon 抓取任务在执行；
-    锁被占用时延迟重排，不消耗 Huey 重试次数。
+    拿不到域名租约说明别人正在抓同一个域名，直接让位（TaskSkipped）——
+    不占线程等待、也不消耗 Huey 重试次数，域名缓存由对方刷新。
     """
-    try:
-        with BACKGROUND_SERIAL_LOCK:
-            return _fetch_domain_favicon_task_unlocked(user_id, domain)
-    except TaskLockedException:
-        logger.debug(
-            "Skipping favicon fetch for domain=%s, global favicon lock is busy", domain
-        )
-        raise RetryTask(delay=random.uniform(5, 15)) from None
+    return _fetch_domain_favicon_task_unlocked(user_id, domain)
 
 
 def _fetch_domain_favicon_task_unlocked(user_id: int, domain: str):
@@ -511,85 +516,72 @@ def _fetch_domain_favicon_task_unlocked(user_id: int, domain: str):
 
     成功后更新 FaviconCache；失败时更新重试计数和下次重试时间。
     """
-    from django.core.cache import cache as django_cache
-
     from bookmarks.models import FaviconCache
 
-    # 分布式锁：任务执行时才加锁（180s 超时覆盖所有 provider 尝试）
-    lock_key = f"favicon_task_lock:{domain}"
-    if not django_cache.add(lock_key, "1", timeout=180):
-        logger.debug(
-            "Skipping favicon fetch for domain=%s, another task is running", domain
-        )
-        return
+    cache, _ = FaviconCache.objects.get_or_create(
+        domain=domain,
+        defaults={"status": FaviconCache.STATUS_PENDING},
+    )
 
-    try:
-        cache, _ = FaviconCache.objects.get_or_create(
-            domain=domain,
-            defaults={"status": FaviconCache.STATUS_PENDING},
-        )
+    # MISSING 状态的重试间隔序列（天），之后以最后值（7天）为间隔无限重试
+    MISSING_RETRY_DELAYS = [1, 1, 1, 2, 2, 3, 3, 4, 5, 6, 7]
 
-        # MISSING 状态的重试间隔序列（天），之后以最后值（7天）为间隔无限重试
-        MISSING_RETRY_DELAYS = [1, 1, 1, 2, 2, 3, 3, 4, 5, 6, 7]
+    logger.info("Fetching favicon for domain=%s", domain)
 
-        logger.info("Fetching favicon for domain=%s", domain)
+    favicon_file = favicon_loader.fetch_and_save_favicon(domain)
 
-        favicon_file = favicon_loader.fetch_and_save_favicon(domain)
+    RETRY_DELAYS = FaviconCache.RETRY_DELAYS
+    MAX_RETRIES = len(RETRY_DELAYS)
 
-        RETRY_DELAYS = FaviconCache.RETRY_DELAYS
-        MAX_RETRIES = len(RETRY_DELAYS)
-
-        if favicon_file:
-            cache.favicon_file = favicon_file
-            cache.status = FaviconCache.STATUS_SUCCESS
-            cache.fetched_at = timezone.now()
-            cache.retry_count = 0
-            cache.next_retry_at = None
-            cache.save()
-            # 旧变体清理已移至 find_cached_favicon_file（读取时触发），
-            # 避免多 worker 并发写入时 _remove_existing_variants 竞态
-        else:
-            # MISSING 状态下的重试失败
-            if cache.status == FaviconCache.STATUS_MISSING:
-                cache.retry_count += 1
-                idx = min(cache.retry_count, len(MISSING_RETRY_DELAYS) - 1)
-                delay_days = MISSING_RETRY_DELAYS[idx]
-                cache.next_retry_at = timezone.now() + timedelta(days=delay_days)
-                logger.info(
-                    "Favicon still missing for domain=%s, will retry in %s day(s) (attempt %s)",
-                    domain,
-                    delay_days,
-                    cache.retry_count,
-                )
-                cache.save()
-                return
+    if favicon_file:
+        cache.favicon_file = favicon_file
+        cache.status = FaviconCache.STATUS_SUCCESS
+        cache.fetched_at = timezone.now()
+        cache.retry_count = 0
+        cache.next_retry_at = None
+        cache.save()
+        # 旧变体清理已移至 find_cached_favicon_file（读取时触发），
+        # 避免多 worker 并发写入时 _remove_existing_variants 竞态
+    else:
+        # MISSING 状态下的重试失败
+        if cache.status == FaviconCache.STATUS_MISSING:
             cache.retry_count += 1
-            if cache.retry_count >= MAX_RETRIES:
-                cache.status = FaviconCache.STATUS_MISSING
-                # 保留旧的 favicon_file，不清空（过期图标仍可使用）
-                cache.retry_count = 0
-                cache.next_retry_at = timezone.now() + timedelta(
-                    days=MISSING_RETRY_DELAYS[0]
-                )
-                logger.info(
-                    "Favicon not found for domain=%s after %s retries, marking as missing (will retry in %s day(s))",
-                    domain,
-                    MAX_RETRIES,
-                    MISSING_RETRY_DELAYS[0],
-                )
-            else:
-                cache.status = FaviconCache.STATUS_FAILED
-                delay_seconds = RETRY_DELAYS[cache.retry_count - 1]
-                cache.next_retry_at = timezone.now() + timedelta(seconds=delay_seconds)
-                logger.info(
-                    "Favicon fetch failed for domain=%s, retry #%s in %ss",
-                    domain,
-                    cache.retry_count,
-                    delay_seconds,
-                )
+            idx = min(cache.retry_count, len(MISSING_RETRY_DELAYS) - 1)
+            delay_days = MISSING_RETRY_DELAYS[idx]
+            cache.next_retry_at = timezone.now() + timedelta(days=delay_days)
+            logger.info(
+                "Favicon still missing for domain=%s, will retry in %s day(s) (attempt %s)",
+                domain,
+                delay_days,
+                cache.retry_count,
+            )
             cache.save()
-    finally:
-        django_cache.delete(lock_key)
+            return
+        cache.retry_count += 1
+        if cache.retry_count >= MAX_RETRIES:
+            cache.status = FaviconCache.STATUS_MISSING
+            # 保留旧的 favicon_file，不清空（过期图标仍可使用）
+            cache.retry_count = 0
+            cache.next_retry_at = timezone.now() + timedelta(
+                days=MISSING_RETRY_DELAYS[0]
+            )
+            logger.info(
+                "Favicon not found for domain=%s after %s retries, marking as missing (will retry in %s day(s))",
+                domain,
+                MAX_RETRIES,
+                MISSING_RETRY_DELAYS[0],
+            )
+        else:
+            cache.status = FaviconCache.STATUS_FAILED
+            delay_seconds = RETRY_DELAYS[cache.retry_count - 1]
+            cache.next_retry_at = timezone.now() + timedelta(seconds=delay_seconds)
+            logger.info(
+                "Favicon fetch failed for domain=%s, retry #%s in %ss",
+                domain,
+                cache.retry_count,
+                delay_seconds,
+            )
+        cache.save()
 
 
 def schedule_bookmarks_without_favicons(user: User):
@@ -856,16 +848,12 @@ def delete_preview_image_temp_file(filepath: str):
     track_key=lambda bookmark_id, force=False: f"bookmark:{bookmark_id}",
     track_bookmark=lambda bookmark_id, force=False: bookmark_id,
 )
+@task_lease.single_flight(
+    lambda bookmark_id, force=False: f"preview-bookmark:{bookmark_id}", ttl=120
+)
 def _load_preview_image_task(bookmark_id: int, force: bool = False):
-    try:
-        with BACKGROUND_SERIAL_LOCK:
-            return _load_preview_image_task_unlocked(bookmark_id, force)
-    except TaskLockedException:
-        logger.debug(
-            "Skipping preview image for bookmark_id=%s, background serial lock is busy",
-            bookmark_id,
-        )
-        raise RetryTask(delay=random.uniform(1, 3)) from None
+    """同一条书签同时只跑一个预览图任务；抢不到就让位（TaskSkipped）。"""
+    return _load_preview_image_task_unlocked(bookmark_id, force)
 
 
 def _load_preview_image_task_unlocked(bookmark_id: int, force: bool = False):
@@ -1477,6 +1465,14 @@ def _create_html_snapshot_task(asset_id: int):
             logger.info(
                 f"Successfully created HTML snapshot for bookmark. url={asset.bookmark.url}"
             )
+    except singlefile.SnapshotBusyError:
+        # 共享 profile 被别的作业占着：本次没开始抓，资产状态与重试计数都不动，
+        # 加一点抖动重排，把等待从线程搬到队列（实测 0s 让位 + 抖动优于任何等待）
+        logger.info(
+            "Snapshot deferred, shared browser profile is busy. url=%s",
+            asset.bookmark.url,
+        )
+        raise RetryTask(delay=random.uniform(1.5, 2.5)) from None
     except Exception as error:
         # 刷新以获取 assets.create_snapshot 设置的最新状态
         asset.refresh_from_db()
@@ -1734,6 +1730,8 @@ def _create_temporary_snapshot(
             else snapshot_extension
         )
         return None, raw_content, content_type
+    except singlefile.SnapshotBusyError:
+        raise
     except Exception:
         logger.warning(
             "Failed to create temporary snapshot for article. url=%s",
@@ -1862,6 +1860,11 @@ def _create_article_task(asset_id: int, reader_priority: int | None = None):
         note_state(bookmark=bookmark, phase="reader", state="ok")
 
         logger.info("Successfully created article for bookmark. url=%s", bookmark.url)
+    except singlefile.SnapshotBusyError:
+        logger.info(
+            "Article deferred, shared browser profile is busy. url=%s", bookmark.url
+        )
+        raise RetryTask(delay=random.uniform(1.5, 2.5)) from None
     except Exception as error:
         if fallback_snapshot:
             try:

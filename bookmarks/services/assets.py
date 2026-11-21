@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from bookmarks.models import Bookmark, BookmarkAsset
-from bookmarks.services import snapshot_processor
+from bookmarks.services import singlefile, snapshot_processor
 from bookmarks.services.website_loader import (
     build_request_cookies,
     build_request_headers,
@@ -55,14 +55,14 @@ def create_snapshot_asset(bookmark: Bookmark) -> BookmarkAsset:
     return asset
 
 
-def create_snapshot(asset: BookmarkAsset, username: str = ''):
+def create_snapshot(asset: BookmarkAsset, username: str = ""):
     # 快照前置守卫：auth 缺失 / 凭据失效 / 站点拦截时跳过，不启动浏览器。
     from bookmarks.services.preflight import PreflightError, snapshot_preflight
     from site_adapters.services import issues
 
     url = asset.bookmark.url
     bookmark = asset.bookmark
-    username = username or (bookmark.owner.username if bookmark.owner else '')
+    username = username or (bookmark.owner.username if bookmark.owner else "")
     try:
         config = get_snapshot_config(url, username=username)
         snapshot_preflight(url, config, username=username)
@@ -113,6 +113,11 @@ def create_snapshot(asset: BookmarkAsset, username: str = ''):
             message=reason,
         )
         return
+    except singlefile.SnapshotBusyError:
+        # 共享浏览器 profile 被占用：任务压根没开始，不是这次抓取的失败。
+        # 不报 issue、不改资产状态，交给任务层让位重排（P0-3）。
+        logger.info("Snapshot deferred, shared browser profile is busy. url=%s", url)
+        raise
     except Exception as exc:
         code, source = issues.code_from_exception(exc, "snapshot")
         issues.report(
@@ -179,9 +184,7 @@ def _delete_asset_file(asset: BookmarkAsset):
     if not asset.file:
         return
     try:
-        path = os.path.join(
-            settings.LD_ASSET_FOLDER, os.path.basename(str(asset.file))
-        )
+        path = os.path.join(settings.LD_ASSET_FOLDER, os.path.basename(str(asset.file)))
         if os.path.isfile(path):
             os.remove(path)
     except OSError as exc:
@@ -229,17 +232,22 @@ def _execution_evidence(url: str) -> dict:
         return {}
 
 
-def _create_html_snapshot(asset: BookmarkAsset, username: str = ''):
+def _create_html_snapshot(asset: BookmarkAsset, username: str = ""):
     # Create snapshot into temporary file
     temp_filename = _generate_asset_filename(asset, asset.bookmark.url, "tmp")
     temp_filepath = os.path.join(settings.LD_ASSET_FOLDER, temp_filename)
     try:
-        snapshot_processor.create_snapshot(asset.bookmark.url, temp_filepath, username=username)
+        snapshot_processor.create_snapshot(
+            asset.bookmark.url, temp_filepath, username=username
+        )
 
         # Store as gzip in asset folder
         filename = _generate_asset_filename(asset, asset.bookmark.url, "html.gz")
         filepath = os.path.join(settings.LD_ASSET_FOLDER, filename)
-        with open(temp_filepath, "rb") as temp_file, gzip.open(filepath, "wb") as gz_file:
+        with (
+            open(temp_filepath, "rb") as temp_file,
+            gzip.open(filepath, "wb") as gz_file,
+        ):
             shutil.copyfileobj(temp_file, gz_file)
 
         # Remove temporary file
@@ -248,7 +256,9 @@ def _create_html_snapshot(asset: BookmarkAsset, username: str = ''):
         timestamp = _format_asset_timestamp(asset.date_created)
 
         if not _asset_row_exists(asset):
-            logger.info("Snapshot asset deleted during capture, discarding. id=%s", asset.pk)
+            logger.info(
+                "Snapshot asset deleted during capture, discarding. id=%s", asset.pk
+            )
             os.remove(filepath)
             return
 
@@ -321,7 +331,9 @@ def _create_pdf_snapshot(asset: BookmarkAsset):
         timestamp = _format_asset_timestamp(asset.date_created)
 
         if not _asset_row_exists(asset):
-            logger.info("Snapshot asset deleted during capture, discarding. id=%s", asset.pk)
+            logger.info(
+                "Snapshot asset deleted during capture, discarding. id=%s", asset.pk
+            )
             os.remove(filepath)
             return
 
@@ -366,7 +378,10 @@ def _create_data_snapshot(
 
         filename = _generate_asset_filename(asset, url, f"{extension}.gz")
         filepath = os.path.join(settings.LD_ASSET_FOLDER, filename)
-        with open(temp_filepath, "rb") as temp_file, gzip.open(filepath, "wb") as gz_file:
+        with (
+            open(temp_filepath, "rb") as temp_file,
+            gzip.open(filepath, "wb") as gz_file,
+        ):
             shutil.copyfileobj(temp_file, gz_file)
         os.remove(temp_filepath)
 
@@ -374,7 +389,9 @@ def _create_data_snapshot(
         label = "JSON" if content_type == "json" else "XML"
 
         if not _asset_row_exists(asset):
-            logger.info("Snapshot asset deleted during capture, discarding. id=%s", asset.pk)
+            logger.info(
+                "Snapshot asset deleted during capture, discarding. id=%s", asset.pk
+            )
             os.remove(filepath)
             return
 
@@ -459,13 +476,15 @@ def upload_asset(bookmark: Bookmark, upload_file: UploadedFile):
 
         logger.info(
             "Successfully uploaded asset file. bookmark=%s file=%s",
-            bookmark, upload_file.name,
+            bookmark,
+            upload_file.name,
         )
         return asset
     except Exception as e:
         logger.error(
             "Failed to upload asset file. bookmark=%s file=%s",
-            bookmark, upload_file.name,
+            bookmark,
+            upload_file.name,
             exc_info=e,
         )
         raise
@@ -503,7 +522,8 @@ def rename_asset(asset: BookmarkAsset, new_display_name: str):
 
     logger.info(
         "Successfully renamed asset. asset_id=%s new_name=%s",
-        asset.id, new_display_name,
+        asset.id,
+        new_display_name,
     )
 
 
@@ -516,7 +536,9 @@ def _generate_asset_filename(
         else:
             return "_"
 
-    formatted_datetime = timezone.localtime(asset.date_created).strftime("%Y-%m-%d_%H%M%S")
+    formatted_datetime = timezone.localtime(asset.date_created).strftime(
+        "%Y-%m-%d_%H%M%S"
+    )
     sanitized_filename = "".join(sanitize_char(char) for char in filename)
 
     # Calculate the length of fixed parts of the final filename

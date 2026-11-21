@@ -23,6 +23,15 @@ class SingleFileError(Exception):
     pass
 
 
+class SnapshotBusyError(RuntimeError):
+    """共享浏览器 profile 正被别的进程/线程占用，本次抓取没有开始。
+
+    不是失败：Chromium 对 profile 目录是单实例锁，同时跑两个只会有一个静默失败。
+    调用方应把「忙」当成让位信号（后台重排、前台提示稍后重试），
+    不要写 issue、不要把资产置成 FAILURE。
+    """
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -32,11 +41,12 @@ def _resolve_browser_path() -> str | None:
     返回 None 表示让 SingleFile 按默认行为从 PATH 寻找 chromium。
     放在 required_options（最低优先级），用户可通过 LD_SINGLEFILE_OPTIONS 显式覆盖。
     """
-    engine = getattr(settings, 'LD_BROWSER_ENGINE', 'chromium')
-    if engine != 'cloakbrowser':
+    engine = getattr(settings, "LD_BROWSER_ENGINE", "chromium")
+    if engine != "cloakbrowser":
         return None
     try:
         from cloakbrowser import ensure_binary
+
         return ensure_binary()
     except ImportError:
         logger.warning(
@@ -62,6 +72,7 @@ def get_custom_options(config: dict):
 
     if isinstance(custom_options, dict):
         from site_adapters.services.config.validator import is_known_singlefile_arg
+
         for arg, value in custom_options.items():
             if not is_known_singlefile_arg(arg):
                 logger.warning("Ignoring unknown SingleFile arg: %s", arg)
@@ -77,7 +88,9 @@ def get_custom_options(config: dict):
             else:
                 args.append(f"{arg}={value}")
     else:
-        logger.error("singlefile_args must be a dict, got %s", type(custom_options).__name__)
+        logger.error(
+            "singlefile_args must be a dict, got %s", type(custom_options).__name__
+        )
         return []
 
     logger.debug("SingleFile custom args: %s", args)
@@ -98,7 +111,7 @@ _BUILTIN_ENGINE_RE = re.compile(
 
 def read_builtin_engine(script_path: str) -> str | None:
     """Read the builtin_engine declaration from a snapshot JS script."""
-    with open(script_path, encoding='utf-8') as f:
+    with open(script_path, encoding="utf-8") as f:
         source = f.read()
     match = _BUILTIN_ENGINE_RE.search(source)
     if not match:
@@ -110,14 +123,14 @@ def read_builtin_engine(script_path: str) -> str | None:
     return match.group(1) if match.group(1) is not None else match.group(2)
 
 
-def uses_builtin_engine(script_path: str, hook_name: str = '') -> bool:
+def uses_builtin_engine(script_path: str, hook_name: str = "") -> bool:
     """Return whether a snapshot JS before/after hook runs inside SingleFile."""
-    if not script_path.endswith('.js') or hook_name not in ('before', 'after'):
+    if not script_path.endswith(".js") or hook_name not in ("before", "after"):
         return False
     engine = read_builtin_engine(script_path)
-    if engine == 'singlefile':
+    if engine == "singlefile":
         return True
-    if engine in ('', None):
+    if engine in ("", None):
         return False
     raise SingleFileError(
         f"Unsupported builtin_engine value {engine!r} in {script_path}"
@@ -202,10 +215,18 @@ def _wrap_user_hook_script(source: str) -> str:
     return "(() => {\n" + source + "\n" + "\n".join(checks) + "\n})();\n"
 
 
-def _build_browser_script(config: dict, url: str = '') -> str | None:
+def _build_browser_script(config: dict, url: str = "") -> str | None:
     if not config:
         # No config at all — still enable default lazy image fix
-        cleanup = {"keep": [], "remove": [], "lazy": True, "removeClasses": {}, "setStyles": {}, "waitElements": [], "waitElementsTimeout": 0}
+        cleanup = {
+            "keep": [],
+            "remove": [],
+            "lazy": True,
+            "removeClasses": {},
+            "setStyles": {},
+            "waitElements": [],
+            "waitElementsTimeout": 0,
+        }
     else:
         lazy = config.get("process_lazy_images")
         # process_lazy_images: true → default attrs; ["data-actualsrc", ...] → custom attrs
@@ -226,16 +247,24 @@ def _build_browser_script(config: dict, url: str = '') -> str | None:
             "waitElements": _as_list(config.get("wait_elements")),
             "waitElementsTimeout": _resolve_wait_elements_timeout(config),
         }
-    import site_adapters.services as _sa_services; vendor_path = os.path.join(os.path.dirname(_sa_services.__file__), 'engine', 'scripts', 'snapshot_browser_script.js')
-    with open(vendor_path, encoding='utf-8') as f:
+    import site_adapters.services as _sa_services
+
+    vendor_path = os.path.join(
+        os.path.dirname(_sa_services.__file__),
+        "engine",
+        "scripts",
+        "snapshot_browser_script.js",
+    )
+    with open(vendor_path, encoding="utf-8") as f:
         script = f.read()
 
     parts = []
-    before_paths = _as_list(config.get('_browser_before_scripts'))
+    before_paths = _as_list(config.get("_browser_before_scripts"))
 
     if before_paths:
         from site_adapters.services.engine.script_runner import _sanitize_config
-        injected_url = url or config.get('_request_url') or config.get('_url') or ''
+
+        injected_url = url or config.get("_request_url") or config.get("_url") or ""
         parts.append(
             "window.__linkding_snapshot_config = "
             + json.dumps(
@@ -246,14 +275,16 @@ def _build_browser_script(config: dict, url: str = '') -> str | None:
         )
         parts.append("window.__linkdingHooks = [];\n")
         for script_path in before_paths:
-            with open(script_path, encoding='utf-8') as f:
+            with open(script_path, encoding="utf-8") as f:
                 source = f.read()
             parts.append(_wrap_user_hook_script(source))
         parts.append(_BROWSER_HOOK_BOILERPLATE)
 
     preamble = "window.__linkding_cleanup_config = " + json.dumps(cleanup) + ";\n"
     parts.append(preamble + script)
-    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tmp:
+    with tempfile.NamedTemporaryFile(
+        "w", suffix=".js", delete=False, encoding="utf-8"
+    ) as tmp:
         tmp.write("".join(parts))
         return tmp.name
 
@@ -285,9 +316,14 @@ def _build_site_adapter_options(url: str, config: dict) -> tuple[list[str], list
     snapshot_scope = config.get("_effective_cookie_scope", "")
     if user_cookie:
         cookie_file = generate_temp_cookies_file(
-            domain_key=(config.get("_credential_domain")
-                        or config.get("_domain_key") or config.get("domain_key", "")),
-            cookie_str=user_cookie, scope=snapshot_scope)
+            domain_key=(
+                config.get("_credential_domain")
+                or config.get("_domain_key")
+                or config.get("domain_key", "")
+            ),
+            cookie_str=user_cookie,
+            scope=snapshot_scope,
+        )
         if cookie_file:
             temp_files.append(cookie_file)
     # Implicit injection for sections without an auth config: only
@@ -300,13 +336,16 @@ def _build_site_adapter_options(url: str, config: dict) -> tuple[list[str], list
         manual_cookie = None
         if not config.get("_auth_disabled"):
             manual_cookie = get_implicit_manual_cookie(
-                hostname=cred_domain, section_scope=snapshot_scope)
+                hostname=cred_domain, section_scope=snapshot_scope
+            )
             if not manual_cookie and cred_domain != domain_key:
                 manual_cookie = get_implicit_manual_cookie(
-                    hostname=domain_key, section_scope=snapshot_scope)
+                    hostname=domain_key, section_scope=snapshot_scope
+                )
         if manual_cookie:
             cookie_file = generate_temp_cookies_file(
-                domain_key=cred_domain, cookie_str=manual_cookie, scope=snapshot_scope)
+                domain_key=cred_domain, cookie_str=manual_cookie, scope=snapshot_scope
+            )
             if cookie_file:
                 temp_files.append(cookie_file)
     if cookie_file:
@@ -431,6 +470,15 @@ def _strip_browser_profile_dir(options: list[str]) -> list[str]:
     return out
 
 
+def _snapshot_timeout_seconds() -> float:
+    """后台任务用更小的浏览器预算：死站点不该占住所有人。"""
+    from bookmarks.services import task_lease
+
+    if task_lease.in_background():
+        return float(getattr(settings, "LD_BACKGROUND_BROWSER_TIMEOUT_SEC", 30))
+    return float(settings.LD_SINGLEFILE_TIMEOUT_SEC)
+
+
 def _terminate_process(process) -> str:
     """超时收尾：先 SIGTERM，必要时杀掉整个进程组，并回收残留输出。"""
     logger.error("Timeout expired while creating snapshot. Terminating process...")
@@ -451,6 +499,29 @@ def _terminate_process(process) -> str:
 
 
 def create_snapshot(url: str, filepath: str, config: dict = None):
+    """抓取快照：用跨进程租约保证同一 profile 只有一个浏览器作业。
+
+    只在后台上下文调用（任务线程里）——拿不到租约就抛 ``SnapshotBusyError``，
+    由任务层让位重排（P0-3）。租约带心跳：单次抓取异常拖长（before-hook +
+    浏览器 + 子进程收尾叠加）时不会先过期，避免第二个作业用同一个 profile 起浏览器。
+    """
+    from bookmarks.services import task_lease
+
+    handle = task_lease.acquire(
+        task_lease.profile_lease_name(),
+        ttl=int(getattr(settings, "LD_SNAPSHOT_CAPTURE_LEASE_TTL_SEC", 300)),
+        timeout=task_lease.profile_wait_seconds(),
+    )
+    if handle is None:
+        raise SnapshotBusyError("shared browser profile is busy")
+    handle.start_heartbeat()
+    try:
+        return _create_snapshot_unlocked(url, filepath, config)
+    finally:
+        handle.release()
+
+
+def _create_snapshot_unlocked(url: str, filepath: str, config: dict = None):
     singlefile_path = settings.LD_SINGLEFILE_PATH
     profile_dir = resolve_profile_dir()
 
@@ -510,7 +581,11 @@ def create_snapshot(url: str, filepath: str, config: dict = None):
 
     # If before hook provided HTML, use it as the capture target
     before_html = config.get("_before_html_path") if config else None
-    snapshot_url = before_html if before_html else (config.get("_request_url", url) if config else url)
+    snapshot_url = (
+        before_html
+        if before_html
+        else (config.get("_request_url", url) if config else url)
+    )
     args = [singlefile_path] + result_options + [snapshot_url, filepath]
 
     logger.debug("SingleFile full args: %s", args)
@@ -533,7 +608,7 @@ def create_snapshot(url: str, filepath: str, config: dict = None):
         try:
             output, _ = process.communicate(
                 timeout=(config.get("timeout") if config else None)
-                or settings.LD_SINGLEFILE_TIMEOUT_SEC
+                or _snapshot_timeout_seconds()
             )
         except subprocess.TimeoutExpired:
             output = _terminate_process(process)
@@ -560,7 +635,9 @@ def create_snapshot(url: str, filepath: str, config: dict = None):
             domain_key=(config or {}).get("_domain_key", ""),
             step="snapshot",
             cmd=args,
-            returncode=process.returncode if process and process.returncode is not None else 0,
+            returncode=process.returncode
+            if process and process.returncode is not None
+            else 0,
             duration_ms=int((time.monotonic() - start) * 1000),
             config_snapshot=config,
         )
@@ -582,7 +659,9 @@ def create_snapshot(url: str, filepath: str, config: dict = None):
             domain_key=(config or {}).get("_domain_key", ""),
             step="snapshot",
             cmd=args,
-            returncode=process.returncode if process and process.returncode is not None else 1,
+            returncode=process.returncode
+            if process and process.returncode is not None
+            else 1,
             stderr=str(error),
             duration_ms=int((time.monotonic() - start) * 1000),
             config_snapshot=config,

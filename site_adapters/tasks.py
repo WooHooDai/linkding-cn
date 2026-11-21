@@ -5,10 +5,8 @@ import logging
 from django.conf import settings
 from huey import crontab
 from huey.contrib.djhuey import HUEY as huey
-from huey.exceptions import TaskLockedException
 
 from bookmarks.services.tasks import (
-    BACKGROUND_SERIAL_LOCK,
     PRIORITY_SUBSCRIPTION,
     acquire_non_urgent_slot,
     release_non_urgent_slot,
@@ -38,15 +36,13 @@ def _scheduled_subscription_refresh():
         logger.debug("Subscription auto-update skipped, no non-urgent slot")
         return
     try:
-        with BACKGROUND_SERIAL_LOCK:
-            try:
-                adapters = _get_adapters_list()
-                paths = fetch_all_subscriptions(adapters)
-                if paths:
-                    logger.info("Subscription auto-update: %d updated", len(paths))
-            except Exception:
-                logger.exception("Subscription auto-update failed")
-    except TaskLockedException:
-        logger.debug("Subscription auto-update skipped, background serial lock is busy")
+        # 订阅拉取是普通 HTTP，不碰浏览器：不需要全局串行锁，只受并发槽约束
+        try:
+            adapters = _get_adapters_list()
+            paths = fetch_all_subscriptions(adapters)
+            if paths:
+                logger.info("Subscription auto-update: %d updated", len(paths))
+        except Exception:
+            logger.exception("Subscription auto-update failed")
     finally:
         release_non_urgent_slot()

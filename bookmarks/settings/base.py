@@ -406,6 +406,21 @@ LD_CHROMIUM_EXTENSION_DIR = os.getenv(
     os.path.join(BASE_DIR, "uBOLite.chromium.mv3"),
 )
 
+# 共享 Chromium profile 的跨进程租约。TTL 是「持有者崩溃后多久别人能接管」，
+# 不是业务耗时上限；长任务由持有方按 TTL/3 心跳续租。
+LD_SNAPSHOT_CAPTURE_LEASE_TTL_SEC = int(
+    os.getenv("LD_SNAPSHOT_CAPTURE_LEASE_TTL_SEC", 300)
+)
+# 后台任务最多等多久：0 = 不占线程，立刻让位回队列（实测 0s + 抖动重排优于任何等待）
+# 快照抓取只在任务线程里发生，所以这是唯一生效的等待预算。
+LD_BACKGROUND_LEASE_WAIT_SEC = float(
+    os.getenv("LD_BACKGROUND_LEASE_WAIT_SEC", 0)
+)
+# 后台浏览器作业的单独预算：直接压掉「一条死链占住所有人」的重尾
+LD_BACKGROUND_BROWSER_TIMEOUT_SEC = float(
+    os.getenv("LD_BACKGROUND_BROWSER_TIMEOUT_SEC", 30)
+)
+
 LD_SINGLEFILE_UBLOCK_OPTIONS = os.getenv(
     "LD_SINGLEFILE_UBLOCK_OPTIONS",
     shlex.join(

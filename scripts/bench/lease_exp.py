@@ -8,7 +8,7 @@
   policy <wait_sec> <offset_sec> <url> [deadline_sec]
                                                占用者 + 竞争者，按给定等待预算跑一轮
 
-等待预算通过 LD_SNAPSHOT_CAPTURE_LEASE_WAIT_SEC 传入子进程；
+等待预算通过 LD_BACKGROUND_LEASE_WAIT_SEC 传入子进程（前台预算已取消）；
 wait_sec=0 时模拟「立刻让位 + 指数退避重试」，退避序列 2/4/8/16s。
 """
 
@@ -92,7 +92,6 @@ def _cookies(url: str, timeout: int = 20) -> dict:
 def _spawn_cookies(url: str, timeout: int, wait_sec: float):
     env = {
         **os.environ,
-        "LD_SNAPSHOT_CAPTURE_LEASE_WAIT_SEC": str(wait_sec),
         "LD_BACKGROUND_LEASE_WAIT_SEC": str(wait_sec),
     }
     return subprocess.Popen(

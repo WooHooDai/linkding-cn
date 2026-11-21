@@ -17,15 +17,16 @@ import threading
 import time
 from urllib.parse import urlparse
 
-from bookmarks.utils import atomic_write
-from site_adapters.services.execution_log import log_execution
-
 from publicsuffixlist import PublicSuffixList
 
+from bookmarks.utils import atomic_write
 from site_adapters.services.auth.credentials import (
-    get_shared_cookie, _mark_cookie_expired,
-    _resolve_credential_domain, _resolve_shared_credential_domain,
+    _mark_cookie_expired,
+    _resolve_credential_domain,
+    _resolve_shared_credential_domain,
+    get_shared_cookie,
 )
+from site_adapters.services.execution_log import log_execution
 
 logger = logging.getLogger(__name__)
 
@@ -44,14 +45,14 @@ COOKIE_DEFAULTS = {
     "refresh": {
         "url": "",
         "wait_cookie": "",
-        "timeout": 30,          # 秒
-        "interval": 14400,      # 秒
+        "timeout": 30,  # 秒
+        "interval": 14400,  # 秒
     },
     "verify": {
         "http_head_probe": {
             "enabled": True,
             "url": "",
-            "timeout": 5,       # 秒
+            "timeout": 5,  # 秒
             "invalid_status": [401, 403],
             "invalid_location_patterns": [],
             "set_cookie_cleared": True,
@@ -95,11 +96,12 @@ def merge_cookie(base: dict, override: dict) -> dict:
 
 # cookie 文件路径不再使用；Cookie 只存在于加密凭据系统（用户 / 共享）中
 
+
 def _load_cookie_data(path: str) -> list | dict | None:
     if not path or not os.path.exists(path):
         return None
     try:
-        with open(path, encoding='utf-8') as f:
+        with open(path, encoding="utf-8") as f:
             return json.load(f)
     except (json.JSONDecodeError, OSError):
         return None
@@ -120,16 +122,50 @@ def _cookie_data_to_string(data) -> str | None:
 
 # 已知公共后缀（启发式排除，不依赖完整 PSL）。cookie.domain 为这些值时
 # 不应匹配任意目标域（如 ".com" 的 cookie 不该被持久化到 example.com）。
-_KNOWN_PUBLIC_SUFFIXES = frozenset({
-    'com', 'net', 'org', 'io', 'cn', 'co', 'edu', 'gov', 'mil', 'biz',
-    'info', 'me', 'us', 'uk', 'de', 'fr', 'jp', 'kr', 'au', 'ca', 'nz',
-    'app', 'dev', 'co.uk', 'com.cn', 'net.cn', 'org.cn', 'gov.cn',
-    'com.hk', 'com.tw', 'co.jp', 'co.kr', 'com.au', 'co.nz', 'co.in',
-})
+_KNOWN_PUBLIC_SUFFIXES = frozenset(
+    {
+        "com",
+        "net",
+        "org",
+        "io",
+        "cn",
+        "co",
+        "edu",
+        "gov",
+        "mil",
+        "biz",
+        "info",
+        "me",
+        "us",
+        "uk",
+        "de",
+        "fr",
+        "jp",
+        "kr",
+        "au",
+        "ca",
+        "nz",
+        "app",
+        "dev",
+        "co.uk",
+        "com.cn",
+        "net.cn",
+        "org.cn",
+        "gov.cn",
+        "com.hk",
+        "com.tw",
+        "co.jp",
+        "co.kr",
+        "com.au",
+        "co.nz",
+        "co.in",
+    }
+)
 
 
-def _filter_cookies_for_domain(cookies: list, domain_key: str,
-                               also_host: str = '') -> list:
+def _filter_cookies_for_domain(
+    cookies: list, domain_key: str, also_host: str = ""
+) -> list:
     """Keep only cookies that apply to the adapter's target domain.
 
     Browser contexts are shared across sites, so a full ``context.cookies()``
@@ -144,10 +180,10 @@ def _filter_cookies_for_domain(cookies: list, domain_key: str,
         return cookies or []
 
     def _applies(cookie_domain: str, key: str) -> bool:
-        host = key.removeprefix('*.').lower()
-        if key.startswith('*.'):
-            return cookie_domain == host or cookie_domain.endswith('.' + host)
-        return cookie_domain == host or host.endswith('.' + cookie_domain)
+        host = key.removeprefix("*.").lower()
+        if key.startswith("*."):
+            return cookie_domain == host or cookie_domain.endswith("." + host)
+        return cookie_domain == host or host.endswith("." + cookie_domain)
 
     keys = [domain_key]
     if also_host and also_host != domain_key:
@@ -157,12 +193,12 @@ def _filter_cookies_for_domain(cookies: list, domain_key: str,
     for cookie in cookies:
         if not isinstance(cookie, dict):
             continue
-        raw_domain = cookie.get('domain')
+        raw_domain = cookie.get("domain")
         if not isinstance(raw_domain, str):
             continue
-        cookie_domain = raw_domain.lstrip('.').lower()
+        cookie_domain = raw_domain.lstrip(".").lower()
         # 公共后缀 / 裸单 label（如 "com"、"localhost"）不匹配任何目标域
-        if '.' not in cookie_domain or cookie_domain in _KNOWN_PUBLIC_SUFFIXES:
+        if "." not in cookie_domain or cookie_domain in _KNOWN_PUBLIC_SUFFIXES:
             continue
         if any(_applies(cookie_domain, k) for k in keys):
             filtered.append(cookie)
@@ -171,7 +207,6 @@ def _filter_cookies_for_domain(cookies: list, domain_key: str,
 
 def _save_cookie_data(path: str, data):
     atomic_write(path, json.dumps(data, indent=2, ensure_ascii=False))
-
 
 
 def _filter_expired(cookies: list) -> list:
@@ -186,13 +221,13 @@ def _filter_expired(cookies: list) -> list:
     result = []
     expired = 0
     for c in cookies:
-        exp = c.get('expires')
+        exp = c.get("expires")
         if exp is not None and isinstance(exp, (int, float)) and exp <= now:
             expired += 1
             continue
         result.append(c)
     if expired:
-        logger.debug('Filtered %d expired cookies', expired)
+        logger.debug("Filtered %d expired cookies", expired)
     return result
 
 
@@ -203,19 +238,18 @@ def _derive_cookie_domain(domain_key: str) -> str:
     而非精确的子域名（如 www.zhihu.com）。
     使用 publicsuffixlist 精确推导公共后缀，回退到取最后两级。
     """
-    host = domain_key.removeprefix('*.')
+    host = domain_key.removeprefix("*.")
     try:
         psl = PublicSuffixList()
         registrable = psl.privatesuffix(host)
         if registrable:
-            return f'.{registrable}'
+            return f".{registrable}"
     except Exception:
-        logger.debug('publicsuffixlist failed for %s, falling back', domain_key)
+        logger.debug("publicsuffixlist failed for %s, falling back", domain_key)
     # 回退：取最后两级
-    parts = host.split('.')
-    parent = '.'.join(parts[-2:]) if len(parts) >= 2 else host
-    return f'.{parent}'
-
+    parts = host.split(".")
+    parent = ".".join(parts[-2:]) if len(parts) >= 2 else host
+    return f".{parent}"
 
 
 def cookie_string_to_playwright_list(cookie_str: str, domain_key: str) -> list[dict]:
@@ -233,27 +267,32 @@ def cookie_string_to_playwright_list(cookie_str: str, domain_key: str) -> list[d
     explicit_domain = None
     remaining = cookie_str
     import re as _re
-    m = _re.search(r'(?:^|;\s*)domain=([^;]+)', cookie_str, _re.IGNORECASE)
+
+    m = _re.search(r"(?:^|;\s*)domain=([^;]+)", cookie_str, _re.IGNORECASE)
     if m:
         explicit_domain = m.group(1).strip()
-        remaining = _re.sub(r'(?:^|;\s*)domain=[^;]+;?\s*', '', cookie_str, flags=_re.IGNORECASE).strip()
+        remaining = _re.sub(
+            r"(?:^|;\s*)domain=[^;]+;?\s*", "", cookie_str, flags=_re.IGNORECASE
+        ).strip()
     cookie_domain = explicit_domain or _derive_cookie_domain(domain_key)
-    for pair in remaining.split(';'):
+    for pair in remaining.split(";"):
         pair = pair.strip()
-        if '=' in pair:
-            name, value = pair.split('=', 1)
-            cookies_list.append({
-                "name": name.strip(),
-                "value": value.strip(),
-                "domain": cookie_domain,
-                "path": "/",
-            })
+        if "=" in pair:
+            name, value = pair.split("=", 1)
+            cookies_list.append(
+                {
+                    "name": name.strip(),
+                    "value": value.strip(),
+                    "domain": cookie_domain,
+                    "path": "/",
+                }
+            )
     return cookies_list
 
 
 def load_cookie_file(path: str) -> str | None:
     """加载 cookie 文件（仅用于临时文件读取，不再作为持久存储）。
-    
+
     仅供 refresh_cookie_declarative 内部使用，不应在外部调用。
     """
     data = _load_cookie_data(path)
@@ -266,10 +305,10 @@ def load_cookie_file(path: str) -> str | None:
     return _cookie_data_to_string(data)
 
 
-
 # ---------------------------------------------------------------------------
 # Cooldown (in-memory)
 # ---------------------------------------------------------------------------
+
 
 def _is_in_cooldown(domain_key: str) -> bool:
     return time.monotonic() < _cooldowns.get(domain_key, 0)
@@ -311,7 +350,7 @@ def _default_user_data_dir() -> str:
     """``user_data_dir="default"`` 指向的 profile 目录，与快照共用同一来源。"""
     from django.conf import settings as django_settings
 
-    return getattr(django_settings, 'LD_CHROMIUM_PROFILE_DIR', '') or ''
+    return getattr(django_settings, "LD_CHROMIUM_PROFILE_DIR", "") or ""
 
 
 def _profile_key_for_refresh(refresh_config: dict) -> str:
@@ -321,18 +360,19 @@ def _profile_key_for_refresh(refresh_config: dict) -> str:
     目录（Playwright 持久化 profile 是单实例锁），必须按 profile 维度互斥；
     不同 user_data_dir 的域各自独立 profile，可并行。
     """
-    raw = (refresh_config or {}).get('user_data_dir', '')
+    raw = (refresh_config or {}).get("user_data_dir", "")
     if not raw:
-        return 'default'
-    if raw == 'default':
-        return _default_user_data_dir() or 'default'
+        return "default"
+    if raw == "default":
+        return _default_user_data_dir() or "default"
     if os.path.isabs(raw):
         return raw
     try:
         from django.conf import settings as django_settings
-        base_dir = getattr(django_settings, 'BASE_DIR', '')
+
+        base_dir = getattr(django_settings, "BASE_DIR", "")
     except Exception:
-        base_dir = ''
+        base_dir = ""
     return os.path.join(base_dir, raw) if base_dir else raw
 
 
@@ -360,10 +400,14 @@ def _domain_refresh_lock(domain_key: str) -> threading.Lock:
 _HEAD_UNRELIABLE_STATUS = frozenset({405, 406, 501})
 
 
-def _verify_cookie_l1_probe(verify_config: dict, url: str,
-                              cookie_str: str, domain_key: str,
-                              timeout: int = 5,
-                              http_config: dict | None = None) -> dict:
+def _verify_cookie_l1_probe(
+    verify_config: dict,
+    url: str,
+    cookie_str: str,
+    domain_key: str,
+    timeout: int = 5,
+    http_config: dict | None = None,
+) -> dict:
     """L1 HTTP HEAD 探针：HEAD 请求检测 Cookie 有效性。
 
     检查项：
@@ -376,21 +420,22 @@ def _verify_cookie_l1_probe(verify_config: dict, url: str,
     （405/406/501），HEAD 结果不可信，由调用方放行到 L2 内容校验定夺。
     网络错误时返回 {"valid": True, "reason": "http_head_probe_error"}，不阻塞后续 L2 检查。
     """
-    probe_cfg = verify_config.get('http_head_probe', {})
-    if not probe_cfg or not probe_cfg.get('enabled', True):
+    probe_cfg = verify_config.get("http_head_probe", {})
+    if not probe_cfg or not probe_cfg.get("enabled", True):
         return {"valid": True, "reason": "http_head_probe_disabled"}
 
-    invalid_status = probe_cfg.get('invalid_status', [401, 403])
+    invalid_status = probe_cfg.get("invalid_status", [401, 403])
     import re as _l1_re
-    raw_patterns = probe_cfg.get('invalid_location_patterns', [])
+
+    raw_patterns = probe_cfg.get("invalid_location_patterns", [])
     invalid_location = [_l1_re.compile(p, _l1_re.IGNORECASE) for p in raw_patterns]
-    check_set_cookie = probe_cfg.get('set_cookie_cleared', True)
-    probe_timeout = probe_cfg.get('timeout', timeout)
+    check_set_cookie = probe_cfg.get("set_cookie_cleared", True)
+    probe_timeout = probe_cfg.get("timeout", timeout)
     # verify.http_head_probe.url：覆盖探针 URL（探轻量端点代替重型正文页）。
     # method：HEAD（默认，405 时结果不可信交由 L2）；GET（探测页面本身不鉴权、
     # 而 API 端点才校验 token 的站点——HEAD 对这类端点通常是 405）。
-    probe_url = probe_cfg.get('url') or url
-    probe_method = str(probe_cfg.get('method') or 'HEAD').upper()
+    probe_url = probe_cfg.get("url") or url
+    probe_method = str(probe_cfg.get("method") or "HEAD").upper()
 
     if not invalid_status and not invalid_location and not check_set_cookie:
         return {"valid": True, "reason": "no_http_head_probe_checks"}
@@ -401,7 +446,8 @@ def _verify_cookie_l1_probe(verify_config: dict, url: str,
         # 避免裸 requests 的 python-requests 指纹被风控站点拦截 403 而误判
         # cookie 失效。函数内懒加载：website_loader 已 import 本模块。
         from bookmarks.services.website_loader import _open_http_stream
-        headers = {'Cookie': cookie_str} if cookie_str else {}
+
+        headers = {"Cookie": cookie_str} if cookie_str else {}
         resp = _open_http_stream(
             probe_url,
             timeout=probe_timeout,
@@ -417,8 +463,7 @@ def _verify_cookie_l1_probe(verify_config: dict, url: str,
 
     # 1. 检查状态码
     if resp.status_code in invalid_status:
-        return {"valid": False,
-                "reason": f"L1: invalid status {resp.status_code}"}
+        return {"valid": False, "reason": f"L1: invalid status {resp.status_code}"}
 
     # HEAD 方法不被服务端支持（405/406/501）：HEAD 结果不可信，
     # 既不判 valid 也不判 invalid，交由 L2 内容校验定夺。
@@ -429,30 +474,35 @@ def _verify_cookie_l1_probe(verify_config: dict, url: str,
     #    终址 resp.url 与未跟随时的即时 Location 头）
     if invalid_location:
         candidates = []
-        if 'Location' in resp.headers:
-            candidates.append(resp.headers['Location'])
-        final_url = getattr(resp, 'url', None)
+        if "Location" in resp.headers:
+            candidates.append(resp.headers["Location"])
+        final_url = getattr(resp, "url", None)
         if final_url:
             candidates.append(final_url)
         for location in candidates:
             matched = next((p for p in invalid_location if p.search(location)), None)
             if matched:
-                return {"valid": False,
-                        "reason": f'L1: redirect to "{matched}"'}
+                return {"valid": False, "reason": f'L1: redirect to "{matched}"'}
 
     # 3. 检查 Set-Cookie 是否在清空已有 cookie
-    if check_set_cookie and 'Set-Cookie' in resp.headers:
-        set_cookie_val = resp.headers['Set-Cookie']
+    if check_set_cookie and "Set-Cookie" in resp.headers:
+        set_cookie_val = resp.headers["Set-Cookie"]
         if _is_cookie_being_cleared(set_cookie_val, cookie_str):
-            return {"valid": False,
-                    "reason": "L1: Set-Cookie clearing detected"}
+            return {"valid": False, "reason": "L1: Set-Cookie clearing detected"}
 
-    logger.debug("L1 http_head_probe passed for %s (status=%d)", domain_key, resp.status_code)
+    logger.debug(
+        "L1 http_head_probe passed for %s (status=%d)", domain_key, resp.status_code
+    )
     return {"valid": True, "reason": f"L1: status={resp.status_code}"}
 
 
-def _l1_get_recheck(verify_config: dict, url: str, cookie_str: str,
-                    domain_key: str, http_config: dict | None = None) -> dict:
+def _l1_get_recheck(
+    verify_config: dict,
+    url: str,
+    cookie_str: str,
+    domain_key: str,
+    http_config: dict | None = None,
+) -> dict:
     """HEAD 不可信（405/406/501）且 L2 无内容判定时，发一次 GET 复核。
 
     与 health_checker 的 HEAD→GET 复核对齐：默认 content_check 无 patterns
@@ -461,51 +511,68 @@ def _l1_get_recheck(verify_config: dict, url: str, cookie_str: str,
     判定：GET 状态 ∈ invalid_status（403 即失效语义保留）或终址命中
     invalid_location_patterns → invalid；否则 valid。网络错误保守判 valid。
     """
-    probe_cfg = verify_config.get('http_head_probe', {})
-    invalid_status = probe_cfg.get('invalid_status', [401, 403])
+    probe_cfg = verify_config.get("http_head_probe", {})
+    invalid_status = probe_cfg.get("invalid_status", [401, 403])
     import re as _re
-    invalid_location = [_re.compile(p, _re.IGNORECASE)
-                        for p in probe_cfg.get('invalid_location_patterns', [])]
-    probe_url = probe_cfg.get('url') or url
-    probe_timeout = probe_cfg.get('timeout', 5)
+
+    invalid_location = [
+        _re.compile(p, _re.IGNORECASE)
+        for p in probe_cfg.get("invalid_location_patterns", [])
+    ]
+    probe_url = probe_cfg.get("url") or url
+    probe_timeout = probe_cfg.get("timeout", 5)
 
     try:
         from bookmarks.services.website_loader import _open_http_stream
-        headers = {'Cookie': cookie_str} if cookie_str else {}
+
+        headers = {"Cookie": cookie_str} if cookie_str else {}
         resp = _open_http_stream(
-            probe_url, timeout=probe_timeout, headers=headers,
-            cookies=None, proxies=None, config=http_config, method="GET",
+            probe_url,
+            timeout=probe_timeout,
+            headers=headers,
+            cookies=None,
+            proxies=None,
+            config=http_config,
+            method="GET",
         )
     except Exception as e:
         logger.debug("L1 GET recheck network error for %s: %s", domain_key, e)
         return {"valid": True, "reason": "L1 GET recheck network error"}
 
     if resp.status_code in invalid_status:
-        return {"valid": False,
-                "reason": f"L1 GET: invalid status {resp.status_code}"}
+        return {"valid": False, "reason": f"L1 GET: invalid status {resp.status_code}"}
 
     if invalid_location:
         candidates = []
-        if 'Location' in resp.headers:
-            candidates.append(resp.headers['Location'])
-        final_url = getattr(resp, 'url', None)
+        if "Location" in resp.headers:
+            candidates.append(resp.headers["Location"])
+        final_url = getattr(resp, "url", None)
         if final_url:
             candidates.append(final_url)
         for location in candidates:
             matched = next((p for p in invalid_location if p.search(location)), None)
             if matched:
-                return {"valid": False,
-                        "reason": f'L1 GET: redirect to "{matched}"'}
+                return {"valid": False, "reason": f'L1 GET: redirect to "{matched}"'}
 
-    return {"valid": True,
-            "reason": f"L1 head unreliable, GET confirmed (status={resp.status_code})"}
+    return {
+        "valid": True,
+        "reason": f"L1 head unreliable, GET confirmed (status={resp.status_code})",
+    }
 
 
 # Set-Cookie 已知属性名：逗号后跟这些 token 属于上一条 cookie 的属性，
 # 不是新条目开始（Expires 的值本身含逗号，如 "Wed, 21 Oct 2015 ..."）
-_SET_COOKIE_ATTR_NAMES = frozenset({
-    'expires', 'domain', 'path', 'max-age', 'secure', 'httponly', 'samesite',
-})
+_SET_COOKIE_ATTR_NAMES = frozenset(
+    {
+        "expires",
+        "domain",
+        "path",
+        "max-age",
+        "secure",
+        "httponly",
+        "samesite",
+    }
+)
 
 
 def _split_set_cookie_entries(header: str) -> list[str]:
@@ -518,16 +585,17 @@ def _split_set_cookie_entries(header: str) -> list[str]:
     if not header:
         return []
     import re as _re
+
     entries = []
-    current = ''
-    for part in header.split(','):
+    current = ""
+    for part in header.split(","):
         stripped = part.strip()
-        m = _re.match(r'^([^=\s;]+)=', stripped) if stripped else None
+        m = _re.match(r"^([^=\s;]+)=", stripped) if stripped else None
         if current and m and m.group(1).lower() not in _SET_COOKIE_ATTR_NAMES:
             entries.append(current.strip())
             current = part
         else:
-            current = f'{current},{part}' if current else part
+            current = f"{current},{part}" if current else part
     if current.strip():
         entries.append(current.strip())
     return entries
@@ -548,35 +616,37 @@ def _is_cookie_being_cleared(set_cookie_header: str, current_cookie_str: str) ->
         return False
 
     current_names = set()
-    for pair in current_cookie_str.split(';'):
+    for pair in current_cookie_str.split(";"):
         pair = pair.strip()
-        if '=' in pair:
-            current_names.add(pair.split('=', 1)[0].strip().lower())
+        if "=" in pair:
+            current_names.add(pair.split("=", 1)[0].strip().lower())
     if not current_names:
         return False
 
     import re as _re
+
     cleared = False
     for entry in _split_set_cookie_entries(set_cookie_header):
-        m = _re.match(r'^\s*([^=;\s]+)=', entry)
+        m = _re.match(r"^\s*([^=;\s]+)=", entry)
         if not m:
             continue
         name = m.group(1).strip().lower()
         if name not in current_names:
             continue
         # 该条的值部分（第一个 '=' 之后、第一个 ';' 之前）
-        value = entry.split(';', 1)[0].split('=', 1)[1].strip()
+        value = entry.split(";", 1)[0].split("=", 1)[1].strip()
         low = entry.lower()
         is_clear = (
-            value == ''
-            or value.lower() == 'deleted'
-            or _re.search(r'max-age=\s*0\b', low) is not None
+            value == ""
+            or value.lower() == "deleted"
+            or _re.search(r"max-age=\s*0\b", low) is not None
         )
         if not is_clear:
-            exp_match = _re.search(r'expires=([^;]+)', low)
+            exp_match = _re.search(r"expires=([^;]+)", low)
             if exp_match:
                 try:
                     from email.utils import parsedate_to_datetime
+
                     exp_dt = parsedate_to_datetime(exp_match.group(1).strip())
                     if exp_dt.tzinfo is not None and exp_dt.timestamp() <= time.time():
                         is_clear = True
@@ -614,12 +684,12 @@ def verify_cookie_declarative(verify_config: dict, context: dict) -> dict:
     if valid_selectors and context.get("html_path"):
         try:
             from bs4 import BeautifulSoup
+
             with open(context["html_path"], encoding="utf-8") as f:
                 soup = BeautifulSoup(f.read(), "html.parser")
             for sel in valid_selectors:
                 if soup.select_one(sel):
-                    return {"valid": True,
-                            "reason": f'valid selector matched: "{sel}"'}
+                    return {"valid": True, "reason": f'valid selector matched: "{sel}"'}
         except Exception:
             pass
 
@@ -639,8 +709,10 @@ def verify_cookie_declarative(verify_config: dict, context: dict) -> dict:
             combined = " ".join(text_parts)
             matched = next((p for p in vpatterns if p.search(combined)), None)
             if matched:
-                return {"valid": True,
-                        "reason": f'valid pattern matched: "{matched.pattern}"'}
+                return {
+                    "valid": True,
+                    "reason": f'valid pattern matched: "{matched.pattern}"',
+                }
 
     # ---- 反向验证：命中 → 失效 ----
 
@@ -648,12 +720,15 @@ def verify_cookie_declarative(verify_config: dict, context: dict) -> dict:
     if invalid_selectors and context.get("html_path"):
         try:
             from bs4 import BeautifulSoup
+
             with open(context["html_path"], encoding="utf-8") as f:
                 soup = BeautifulSoup(f.read(), "html.parser")
             for sel in invalid_selectors:
                 if soup.select_one(sel):
-                    return {"valid": False,
-                            "reason": f'invalid selector matched: "{sel}"'}
+                    return {
+                        "valid": False,
+                        "reason": f'invalid selector matched: "{sel}"',
+                    }
         except Exception:
             pass
 
@@ -671,15 +746,13 @@ def verify_cookie_declarative(verify_config: dict, context: dict) -> dict:
         title_text = context["title"]
         matched = next((p for p in ipatterns if p.search(title_text)), None)
         if matched:
-            return {"valid": False,
-                    "reason": f'title matches "{matched.pattern}"'}
+            return {"valid": False, "reason": f'title matches "{matched.pattern}"'}
 
     if "body" in check_selectors:
         text = _load_full_body_text(context)
         matched = next((p for p in ipatterns if p.search(text)), None)
         if matched:
-            return {"valid": False,
-                    "reason": f'body matches "{matched.pattern}"'}
+            return {"valid": False, "reason": f'body matches "{matched.pattern}"'}
 
     return {"valid": True, "reason": "ok"}
 
@@ -705,6 +778,7 @@ def _load_full_body_text(context: dict) -> str:
 # Refresh
 # ---------------------------------------------------------------------------
 
+
 def _should_refresh_cookie(cookie_config: dict) -> bool:
     """Return whether browser-based cookie refresh is allowed.
 
@@ -713,14 +787,15 @@ def _should_refresh_cookie(cookie_config: dict) -> bool:
     otherwise the default empty refresh block must not overwrite a
     user-supplied login session with anonymous cookies.
     """
-    refresh = cookie_config.get('refresh') or {}
-    if cookie_config.get('type', 'auto') == 'login':
-        return bool(refresh.get('url') or refresh.get('wait_cookie'))
+    refresh = cookie_config.get("refresh") or {}
+    if cookie_config.get("type", "auto") == "login":
+        return bool(refresh.get("url") or refresh.get("wait_cookie"))
     return bool(refresh)
 
 
-def refresh_cookie_declarative(refresh_config: dict, url: str,
-                                domain_key: str) -> list | None:
+def refresh_cookie_declarative(
+    refresh_config: dict, url: str, domain_key: str
+) -> list | None:
     """
     声明式 cookie 刷新。使用内置 refresh_cookies.js。
     通过临时文件与 Node 子进程交换数据，返回 Playwright 格式 cookie 列表。
@@ -731,7 +806,9 @@ def refresh_cookie_declarative(refresh_config: dict, url: str,
     """
     script_path = os.path.join(
         os.path.dirname(os.path.dirname(__file__)),
-        'engine', 'scripts', 'refresh_cookies.js',
+        "engine",
+        "scripts",
+        "refresh_cookies.js",
     )
     if not os.path.exists(script_path):
         logger.error("Built-in refresh script not found: %s", script_path)
@@ -742,72 +819,108 @@ def refresh_cookie_declarative(refresh_config: dict, url: str,
         return None
 
     from django.conf import settings as django_settings
+
     # 优先使用配置的路径，其次尝试系统发现
-    chromium_path = getattr(django_settings, 'LD_BROWSER_CHROMIUM_PATH', '') or os.getenv('CHROMIUM_PATH', '')
+    chromium_path = getattr(
+        django_settings, "LD_BROWSER_CHROMIUM_PATH", ""
+    ) or os.getenv("CHROMIUM_PATH", "")
     if not chromium_path:
         try:
-            from site_adapters.services.engine.browser_provider import _find_chromium_path
+            from site_adapters.services.engine.browser_provider import (
+                _find_chromium_path,
+            )
+
             chromium_path = _find_chromium_path()
         except Exception:
             pass
-    refresh_url = refresh_config.get('url') or url
-    raw_wait = refresh_config.get('wait_cookie', '')
-    wait_cookie = raw_wait if isinstance(raw_wait, list) else ([raw_wait] if raw_wait else [])
-    timeout = int(refresh_config.get('timeout', 30) * 1000)  # s → ms for Playwright
-    license_key = getattr(django_settings, 'LD_BROWSER_CLOAKBROWSER_LICENSE_KEY', '')
+    refresh_url = refresh_config.get("url") or url
+    raw_wait = refresh_config.get("wait_cookie", "")
+    wait_cookie = (
+        raw_wait if isinstance(raw_wait, list) else ([raw_wait] if raw_wait else [])
+    )
+    timeout = int(refresh_config.get("timeout", 30) * 1000)  # s → ms for Playwright
+    license_key = getattr(django_settings, "LD_BROWSER_CLOAKBROWSER_LICENSE_KEY", "")
 
     # "default" → settings.LD_CHROMIUM_PROFILE_DIR; relative paths against BASE_DIR.
-    raw_profile = refresh_config.get('user_data_dir', '')
-    user_data_dir = ''
+    raw_profile = refresh_config.get("user_data_dir", "")
+    user_data_dir = ""
     if raw_profile:
-        if raw_profile == 'default':
+        if raw_profile == "default":
             user_data_dir = _default_user_data_dir()
         elif os.path.isabs(raw_profile):
             user_data_dir = raw_profile
         else:
-            base_dir = getattr(django_settings, 'BASE_DIR', '')
-            user_data_dir = os.path.join(base_dir, raw_profile) if base_dir else raw_profile
+            base_dir = getattr(django_settings, "BASE_DIR", "")
+            user_data_dir = (
+                os.path.join(base_dir, raw_profile) if base_dir else raw_profile
+            )
 
     # 使用临时文件作为 Node 子进程的 I/O 载体
     tmp_path = None
+    lease_handle = None
     try:
-        tmp_file = tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False, encoding='utf-8')
+        # 共享浏览器 profile 对 Chromium 是单实例锁：跨进程用 DB 租约串行化。
+        # 后台任务 0 秒让位（用旧 cookie 继续），前台最多等 10 秒。
+        from bookmarks.services import task_lease
+
+        lease_handle = task_lease.acquire(
+            task_lease.profile_lease_name(_profile_key_for_refresh(refresh_config)),
+            ttl=int(getattr(django_settings, "LD_SNAPSHOT_CAPTURE_LEASE_TTL_SEC", 300)),
+            timeout=task_lease.profile_wait_seconds(),
+        )
+        if lease_handle is None:
+            logger.info(
+                "Cookie refresh skipped, shared browser profile is busy: %s",
+                domain_key,
+            )
+            return None
+
+        tmp_file = tempfile.NamedTemporaryFile(
+            mode="w", suffix=".json", delete=False, encoding="utf-8"
+        )
         tmp_path = tmp_file.name
         json.dump([], tmp_file)
         tmp_file.close()
 
         start = time.monotonic()
         input_data = {
-            'url': refresh_url,
-            'cookie_file': tmp_path,
-            'outputPath': tmp_path,
-            'wait_cookie': wait_cookie,
-            'waitCookie': wait_cookie,
-            'chromium_path': chromium_path,
-            'timeout': timeout,
-            'licenseKey': license_key,
-            'user_data_dir': user_data_dir,
+            "url": refresh_url,
+            "cookie_file": tmp_path,
+            "outputPath": tmp_path,
+            "wait_cookie": wait_cookie,
+            "waitCookie": wait_cookie,
+            "chromium_path": chromium_path,
+            "timeout": timeout,
+            "licenseKey": license_key,
+            "user_data_dir": user_data_dir,
         }
-        cmd = ['node', script_path]
+        cmd = ["node", script_path]
         subprocess_timeout = max(timeout / 1000 + 30, 60)
         result = subprocess.run(
             cmd,
             input=json.dumps(input_data),
-            capture_output=True, text=True, timeout=subprocess_timeout,
-            env={**os.environ, 'LD_BROWSER_ENGINE': getattr(django_settings, 'LD_BROWSER_ENGINE', 'cloakbrowser'),
-                 'CLOAKBROWSER_LICENSE_KEY': license_key},
+            capture_output=True,
+            text=True,
+            timeout=subprocess_timeout,
+            env={
+                **os.environ,
+                "LD_BROWSER_ENGINE": getattr(
+                    django_settings, "LD_BROWSER_ENGINE", "cloakbrowser"
+                ),
+                "CLOAKBROWSER_LICENSE_KEY": license_key,
+            },
         )
         duration_ms = int((time.monotonic() - start) * 1000)
         log_execution(
             url=url,
             domain_key=domain_key,
-            step='cookie_refresh',
+            step="cookie_refresh",
             cmd=cmd,
             returncode=result.returncode,
             stdout=result.stdout,
             stderr=result.stderr,
             duration_ms=duration_ms,
-            config_snapshot={'wait_cookie': raw_wait},
+            config_snapshot={"wait_cookie": raw_wait},
         )
 
         if result.returncode == 0:
@@ -815,13 +928,21 @@ def refresh_cookie_declarative(refresh_config: dict, url: str,
             data = _load_cookie_data(tmp_path)
             if data and isinstance(data, list):
                 data = _filter_expired(data)
-                login_host = (urlparse(url).hostname or '') if url else ''
-                data = _filter_cookies_for_domain(data, domain_key, also_host=login_host)
-            logger.info("Cookie refresh succeeded: %s (%d cookies)", domain_key, len(data) if data else 0)
+                login_host = (urlparse(url).hostname or "") if url else ""
+                data = _filter_cookies_for_domain(
+                    data, domain_key, also_host=login_host
+                )
+            logger.info(
+                "Cookie refresh succeeded: %s (%d cookies)",
+                domain_key,
+                len(data) if data else 0,
+            )
             return data if data else []
         else:
             _set_cooldown(domain_key)
-            logger.error("Cookie refresh failed: %s: %s", domain_key, result.stderr[:200])
+            logger.error(
+                "Cookie refresh failed: %s: %s", domain_key, result.stderr[:200]
+            )
             return None
     except Exception as e:
         _set_cooldown(domain_key)
@@ -829,13 +950,15 @@ def refresh_cookie_declarative(refresh_config: dict, url: str,
         log_execution(
             url=url,
             domain_key=domain_key,
-            step='cookie_refresh',
-            cmd=['node', script_path],
+            step="cookie_refresh",
+            cmd=["node", script_path],
             returncode=1,
             stderr=str(e),
         )
         return None
     finally:
+        if lease_handle is not None:
+            lease_handle.release()
         if tmp_path is not None and os.path.exists(tmp_path):
             try:
                 os.unlink(tmp_path)
@@ -847,8 +970,10 @@ def refresh_cookie_declarative(refresh_config: dict, url: str,
 # Verify + refresh flow (declarative)
 # ---------------------------------------------------------------------------
 
-def _mark_login_cookie_expired(source: str | None, username: str,
-                                 domain_key: str, scope: str):
+
+def _mark_login_cookie_expired(
+    source: str | None, username: str, domain_key: str, scope: str
+):
     """Mark a login-type cookie as expired in credential metadata.
 
     Only applies to login-type cookies (auto cookies auto-refresh, so they
@@ -862,27 +987,38 @@ def _mark_login_cookie_expired(source: str | None, username: str,
     # source is only set when a cookie was actually loaded; skip if None
     if not source:
         return
-    if source == 'user' and username:
+    if source == "user" and username:
         cred_source = username
         matched = _resolve_credential_domain(username, domain_key)
     else:
-        cred_source = 'shared'
+        cred_source = "shared"
         matched = _resolve_shared_credential_domain(domain_key)
     if not matched:
         matched = domain_key
     try:
         _mark_cookie_expired(cred_source=cred_source, domain=matched, scope=scope)
-        logger.info("Cookie marked as expired for %s (source=%s, scope=%s)",
-                    matched, cred_source, scope or 'domain')
+        logger.info(
+            "Cookie marked as expired for %s (source=%s, scope=%s)",
+            matched,
+            cred_source,
+            scope or "domain",
+        )
     except Exception as e:
         logger.error("Failed to mark cookie expired for %s: %s", domain_key, e)
 
 
-def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
-                       verify_context: dict, username: str = '',
-                       scope: str = '', force_refresh: bool = False,
-                       dry_run: bool = False,
-                       credential_domain: str = '') -> str | None:
+def verify_and_refresh(
+    *,
+    cookie_config: dict,
+    url: str,
+    domain_key: str,
+    verify_context: dict,
+    username: str = "",
+    scope: str = "",
+    force_refresh: bool = False,
+    dry_run: bool = False,
+    credential_domain: str = "",
+) -> str | None:
     """
     完整的 cookie 验证 + 刷新流程。
 
@@ -901,11 +1037,15 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
     不把现有 cookie 标记过期；仅执行只读的 L1/L2（含 GET 复核）探测，
     按探测结果返回 cookie 字符串或 None。
     """
-    from site_adapters.services.auth.credentials import (
-        get_best_cookie, save_user_cookie, save_shared_cookie,
-        get_user_cookie, get_shared_cookie,
-    )
     from urllib.parse import urlparse
+
+    from site_adapters.services.auth.credentials import (
+        get_best_cookie,
+        get_shared_cookie,
+        get_user_cookie,
+        save_shared_cookie,
+        save_user_cookie,
+    )
 
     # Credentials are stored per concrete host (DNS fallback resolves wildcard
     # directories), so lookup with the request hostname instead of the
@@ -922,9 +1062,12 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
     # 继承来的 auth 若无显式 refresh.url，登录入口用归属站点的根，避免把
     # 公开文章页当登录入口导致空刷新。
     entry_url = url
-    if (credential_domain and not cookie_config.get('refresh', {}).get('url')
-            and save_domain != lookup_hostname):
-        entry_url = f'https://{save_domain}/'
+    if (
+        credential_domain
+        and not cookie_config.get("refresh", {}).get("url")
+        and save_domain != lookup_hostname
+    ):
+        entry_url = f"https://{save_domain}/"
 
     # 判断凭据来源
     cookie_str = None
@@ -933,17 +1076,18 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
     if username:
         for _host in lookup_hosts:
             cookie_str, status = get_user_cookie(
-                username=username, hostname=_host, scope=scope)
-            if cookie_str and status == 'ok':
-                source = 'user'
+                username=username, hostname=_host, scope=scope
+            )
+            if cookie_str and status == "ok":
+                source = "user"
                 break
             cookie_str = None
 
     if not cookie_str:
         for _host in lookup_hosts:
             cookie_str, status = get_shared_cookie(hostname=_host, scope=scope)
-            if cookie_str and status == 'ok':
-                source = 'shared'
+            if cookie_str and status == "ok":
+                source = "shared"
                 break
             cookie_str = None
 
@@ -954,16 +1098,25 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
         cookie_str_save = _cookie_data_to_string(cookie_list)
         if not cookie_str_save:
             return
-        if source == 'user' and username:
-            save_user_cookie(username=username, domain=save_domain,
-                             cookie_str=cookie_str_save, scope=scope, source='auto')
+        if source == "user" and username:
+            save_user_cookie(
+                username=username,
+                domain=save_domain,
+                cookie_str=cookie_str_save,
+                scope=scope,
+                source="auto",
+            )
         else:
-            save_shared_cookie(domain=save_domain, cookie_str=cookie_str_save,
-                               scope=scope, source='auto')
+            save_shared_cookie(
+                domain=save_domain,
+                cookie_str=cookie_str_save,
+                scope=scope,
+                source="auto",
+            )
 
     def _peek_cookie() -> str | None:
         """锁内复查当前 scope 凭据（等待锁期间其他线程可能已刷新）。"""
-        if source == 'user' and username:
+        if source == "user" and username:
             for _host in lookup_hosts:
                 c, _ = get_user_cookie(username=username, hostname=_host, scope=scope)
                 if c:
@@ -984,14 +1137,19 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
         空刷新结果（浏览器跑了但没拿到 cookie）也打复用窗口 + 短冷却，
         避免下一轮立即再开浏览器（death loop）。
         """
-        profile_key = _profile_key_for_refresh(cookie_config.get('refresh', {}))
+        profile_key = _profile_key_for_refresh(cookie_config.get("refresh", {}))
         key = f"{profile_key}:{save_domain or lookup_hostname}"
         with _domain_refresh_lock(key):
             now = time.monotonic()
             existing = _peek_cookie()
-            if existing and (now - _last_refresh_time.get(key, 0)) < REFRESH_REUSE_WINDOW_SEC:
+            if (
+                existing
+                and (now - _last_refresh_time.get(key, 0)) < REFRESH_REUSE_WINDOW_SEC
+            ):
                 return existing
-            data = refresh_cookie_declarative(cookie_config['refresh'], entry_url, save_domain)
+            data = refresh_cookie_declarative(
+                cookie_config["refresh"], entry_url, save_domain
+            )
             if not data:
                 # 空结果 / 失败：打复用窗口让等待线程复用旧 cookie，同时
                 # set_cooldown 让 refresh_cookie_declarative 内的 60s 冷却生效，
@@ -1002,7 +1160,9 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
             try:
                 _save_cookies(data)
             except Exception as e:
-                logger.error("Failed to save cookies to credentials for %s: %s", save_domain, e)
+                logger.error(
+                    "Failed to save cookies to credentials for %s: %s", save_domain, e
+                )
                 return None
             _last_refresh_time[key] = time.monotonic()
             return _cookie_data_to_string(data)
@@ -1010,8 +1170,7 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
     def _refresh_or_dry_run(reason: str) -> str | None:
         """dry_run 模式下跳过浏览器刷新与一切写副作用，仅记录。"""
         if dry_run:
-            logger.info("dry_run: skip browser refresh for %s (%s)",
-                        domain_key, reason)
+            logger.info("dry_run: skip browser refresh for %s (%s)", domain_key, reason)
             return None
         return _refresh_locked()
 
@@ -1023,33 +1182,42 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
     # Force refresh: replace hooks may return empty metadata even though a
     # cookie exists (e.g. the server rejected a just-acquired token).
     if force_refresh and _should_refresh_cookie(cookie_config):
-        logger.info("Forcing cookie refresh for %s (scope=%s)",
-                    domain_key, scope or 'domain')
+        logger.info(
+            "Forcing cookie refresh for %s (scope=%s)", domain_key, scope or "domain"
+        )
         return _refresh_or_dry_run("force_refresh")
 
     # 没有 cookie 且有 refresh 配置 → 尝试刷新
     if not cookie_str and _should_refresh_cookie(cookie_config):
-        logger.info("No cookie for %s (%s, scope=%s), attempting browser refresh",
-                     domain_key, source or 'auto', scope or 'domain')
+        logger.info(
+            "No cookie for %s (%s, scope=%s), attempting browser refresh",
+            domain_key,
+            source or "auto",
+            scope or "domain",
+        )
         refreshed = _refresh_or_dry_run("no_cookie")
         if refreshed:
             cookie_str = refreshed
             if not source:
-                source = 'shared'
+                source = "shared"
             return refreshed
         else:
-            logger.warning("Cookie refresh failed for %s, no cookies acquired", domain_key)
+            logger.warning(
+                "Cookie refresh failed for %s, no cookies acquired", domain_key
+            )
 
-    verify_cfg = cookie_config.get('verify', {})
-    content_check_cfg = verify_cfg.get('content_check', {})
-    invalid_patterns = content_check_cfg.get('invalid_patterns', content_check_cfg.get('invalid_selectors', []))
+    verify_cfg = cookie_config.get("verify", {})
+    content_check_cfg = verify_cfg.get("content_check", {})
+    invalid_patterns = content_check_cfg.get(
+        "invalid_patterns", content_check_cfg.get("invalid_selectors", [])
+    )
 
     # L0 已过（有 cookie 字符串），进入 L1 探针
     l1_unreliable = False
     http_config = None
     if cookie_str:
-        probe_cfg = verify_cfg.get('http_head_probe', {})
-        if probe_cfg and probe_cfg.get('enabled', True):
+        probe_cfg = verify_cfg.get("http_head_probe", {})
+        if probe_cfg and probe_cfg.get("enabled", True):
             # 域名级 http_engine 经 verify_context 透传（cookie 子块本身不含该键），
             # 使 L1 与 metadata/health 走同一引擎分发（curl_cffi + impersonate）；
             # verify_context 无该键时 http_config 不带 http_engine，回落 env→requests。
@@ -1058,41 +1226,51 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
             if ctx_http_engine:
                 http_config["http_engine"] = ctx_http_engine
             l1_result = _verify_cookie_l1_probe(
-                verify_cfg, url, cookie_str, domain_key, http_config=http_config)
-            if l1_result.get('valid') is False:
-                logger.info("Cookie invalid (L1): %s: %s",
-                            domain_key, l1_result.get("reason"))
+                verify_cfg, url, cookie_str, domain_key, http_config=http_config
+            )
+            if l1_result.get("valid") is False:
+                logger.info(
+                    "Cookie invalid (L1): %s: %s", domain_key, l1_result.get("reason")
+                )
                 # L1 判定失效 → 如果配置了 refresh 就直接刷新，不再走 L2
                 if _should_refresh_cookie(cookie_config):
-                    logger.info("L1 invalid for %s, attempting browser refresh",
-                                domain_key)
+                    logger.info(
+                        "L1 invalid for %s, attempting browser refresh", domain_key
+                    )
                     refreshed = _refresh_or_dry_run("l1_invalid")
                     if refreshed:
-                        logger.info("Cookie refreshed after L1 for %s (scope=%s)",
-                                    domain_key, scope or 'domain')
+                        logger.info(
+                            "Cookie refreshed after L1 for %s (scope=%s)",
+                            domain_key,
+                            scope or "domain",
+                        )
                         return refreshed
                     else:
-                        logger.warning("Cookie refresh (after L1) failed for %s",
-                                       domain_key)
+                        logger.warning(
+                            "Cookie refresh (after L1) failed for %s", domain_key
+                        )
                         _mark_expired_if_needed()
                 else:
                     _mark_expired_if_needed()
                 return None
             # HEAD 不可信（405/406/501）：不判 valid 也不判 invalid，放行到 L2 定夺
-            l1_unreliable = l1_result.get('valid') is None
+            l1_unreliable = l1_result.get("valid") is None
 
     # L2 content_check: skip if disabled or no checks configured
-    l2_disabled = content_check_cfg.get('enabled', True) is False
+    l2_disabled = content_check_cfg.get("enabled", True) is False
     if l2_disabled:
         logger.debug("L2 content_check disabled for %s", domain_key)
 
-    invalid_selectors = content_check_cfg.get('invalid_selectors',
-                          content_check_cfg.get('invalid_selector', []))
-    valid_patterns = content_check_cfg.get('valid_patterns', [])
-    valid_selectors = content_check_cfg.get('valid_selectors',
-                        content_check_cfg.get('valid_selector', []))
+    invalid_selectors = content_check_cfg.get(
+        "invalid_selectors", content_check_cfg.get("invalid_selector", [])
+    )
+    valid_patterns = content_check_cfg.get("valid_patterns", [])
+    valid_selectors = content_check_cfg.get(
+        "valid_selectors", content_check_cfg.get("valid_selector", [])
+    )
     l2_skipped = l2_disabled or not (
-        valid_patterns or valid_selectors or invalid_patterns or invalid_selectors)
+        valid_patterns or valid_selectors or invalid_patterns or invalid_selectors
+    )
 
     if l2_skipped:
         if not l1_unreliable:
@@ -1100,13 +1278,14 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
         # L1 HEAD 不可信（405/406/501）且 L2 无内容判定 → 发一次 GET 复核
         # （与 health 的 HEAD→GET 对齐），避免默认配置下 HEAD-405 站点每 300s
         # 复用窗口无谓开浏览器。403 即失效语义在 GET 复核中仍成立。
-        result = _l1_get_recheck(verify_cfg, url, cookie_str, domain_key,
-                                 http_config=http_config)
+        result = _l1_get_recheck(
+            verify_cfg, url, cookie_str, domain_key, http_config=http_config
+        )
     else:
         # L2 页面内容验证
-        verify_context.setdefault('domain_key', domain_key)
+        verify_context.setdefault("domain_key", domain_key)
         result = verify_cookie_declarative(verify_cfg, verify_context)
-    if result.get('valid'):
+    if result.get("valid"):
         return cookie_str
 
     logger.info("Cookie invalid: %s: %s", domain_key, result.get("reason"))
@@ -1116,11 +1295,16 @@ def verify_and_refresh(*, cookie_config: dict, url: str, domain_key: str,
         logger.info("Cookie invalid for %s, attempting browser refresh", domain_key)
         refreshed = _refresh_or_dry_run("l2_invalid")
         if refreshed:
-            logger.info("Cookie refreshed after L2 for %s (scope=%s)",
-                        domain_key, scope or 'domain')
+            logger.info(
+                "Cookie refreshed after L2 for %s (scope=%s)",
+                domain_key,
+                scope or "domain",
+            )
             return refreshed
         else:
-            logger.warning("Cookie refresh (after verification) failed for %s", domain_key)
+            logger.warning(
+                "Cookie refresh (after verification) failed for %s", domain_key
+            )
             _mark_expired_if_needed()
     else:
         _mark_expired_if_needed()
@@ -1136,13 +1320,16 @@ def copy_cookie_data_to_temp(data) -> str | None:
     """
     if not data:
         return None
-    with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False, encoding='utf-8') as tmp:
+    with tempfile.NamedTemporaryFile(
+        mode="w", suffix=".json", delete=False, encoding="utf-8"
+    ) as tmp:
         json.dump(data, tmp)
         return tmp.name
 
 
-def generate_temp_cookies_file(*, domain_key: str, cookie_str: str = None,
-                               scope: str = '') -> str | None:
+def generate_temp_cookies_file(
+    *, domain_key: str, cookie_str: str = None, scope: str = ""
+) -> str | None:
     """Generate a temporary Playwright cookies file.
 
     When a raw cookie string is given (e.g. user-pasted), it is converted
@@ -1153,13 +1340,14 @@ def generate_temp_cookies_file(*, domain_key: str, cookie_str: str = None,
     """
     if cookie_str is None:
         shared, status = get_shared_cookie(hostname=domain_key, scope=scope)
-        if shared and status == 'ok':
+        if shared and status == "ok":
             cookies_list = cookie_string_to_playwright_list(shared, domain_key)
             return copy_cookie_data_to_temp(cookies_list)
         return None
     # User-provided raw string → convert to Playwright format
     cookies_list = cookie_string_to_playwright_list(cookie_str, domain_key)
     return copy_cookie_data_to_temp(cookies_list)
+
 
 def copy_cookie_file_to_temp(path: str) -> str | None:
     """Copy a stored Playwright cookie file directly to a temp file."""

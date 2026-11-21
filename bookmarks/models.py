@@ -3342,3 +3342,23 @@ class TaskRun(models.Model):
 
     def __str__(self):
         return f"{self.task_name} {self.key} {self.status}"
+
+
+class TaskLease(models.Model):
+    """带过期时间的跨进程互斥租约（L0 原语层的落地表）。
+
+    一行 = 一个具名资源当前被谁占着。 ``expires_at`` 是「持有者崩溃后多久能接管」，
+    不是业务超时；长任务由持有方按 TTL/3 心跳续租。
+    """
+
+    name = models.CharField(max_length=255, unique=True)
+    owner = models.CharField(max_length=64)
+    expires_at = models.DateTimeField(db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} @ {self.owner}"
+
