@@ -277,6 +277,10 @@ class BookmarkAsset(models.Model):
     retry_count = models.IntegerField(default=0)
     next_retry_at = models.DateTimeField(null=True, blank=True)
     scheduling_priority = models.IntegerField(default=0)
+    # 阅读续延（L3）：文章资产在等哪一张快照。null = 不在等，因此无需回填；
+    # waiting_since 记录开始等待的时刻，供 reaper 判「900s 未果」。
+    waiting_snapshot_id = models.IntegerField(null=True, blank=True)
+    waiting_since = models.DateTimeField(null=True, blank=True)
 
     @property
     def download_name(self):

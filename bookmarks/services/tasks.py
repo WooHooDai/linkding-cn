@@ -17,7 +17,6 @@ import logging
 import os
 import random
 import threading
-import time
 from collections.abc import Callable
 from datetime import timedelta
 
@@ -100,8 +99,6 @@ def release_non_urgent_slot():
 
 PREVIEW_IMAGE_MAX_RETRIES = 3
 PREVIEW_IMAGE_RETRY_DELAYS = [60, 240, 960]
-READER_SNAPSHOT_WAIT_TIMEOUT = 60
-
 
 # ---------------------------------------------------------------------------
 # 通用任务工具
@@ -1208,7 +1205,9 @@ def is_html_snapshot_feature_active() -> bool:
 
 def _trigger_html_snapshot_dispatcher(priority: int | None = None):
     """点一次派发：tick 立刻跑（delay=0），后续由 tick 自己续（自续 + 兜底）。"""
-    task_dispatch.enqueue_with_delay(_html_snapshot_tick_task, delay=0, priority=priority)
+    task_dispatch.enqueue_with_delay(
+        _html_snapshot_tick_task, delay=0, priority=priority
+    )
 
 
 def _is_snapshot_disabled_by_adapter(url: str, username: str = "") -> bool:
@@ -1313,6 +1312,7 @@ _snapshot_domain_eligible_at: dict[str, object] = {}
 def reset_snapshot_tick_state() -> None:
     """清空进程内的单域冷却状态（测试与维护用）。"""
     _snapshot_domain_eligible_at.clear()
+
 
 SNAPSHOT_TICK_LEASE = "snapshot-tick"
 
@@ -1461,6 +1461,16 @@ def reap_favicon_pending():
         logger.info("Re-enqueued %d stale favicon tasks", requeued)
 
 
+@huey.periodic_task(crontab(minute="*"))
+def reap_articles_waiting_for_snapshot():
+    """每分钟回收「等快照等到超时」的文章：回调可能丢（worker 重启 / 队列被清）。"""
+    recovered = task_reapers.reap_articles_waiting_for_snapshot(
+        defer_timeout_seconds=settings.READER_SNAPSHOT_DEFER_TIMEOUT_SEC
+    )
+    if recovered:
+        logger.info("Reaped %d article(s) waiting for snapshot", recovered)
+
+
 @huey.periodic_task(crontab(minute="7"))
 def reap_abandoned_task_runs():
     """每小时把没收尾的执行记录标成 abandoned，避免 running 行永远挂着。"""
@@ -1484,6 +1494,20 @@ def _schedule_html_snapshots_task():
         _trigger_html_snapshot_dispatcher()
 
 
+def _resume_articles_after_snapshot(asset: BookmarkAsset) -> None:
+    """快照到达终态后唤醒等待中的文章；观测/续延不能把抓取任务带崩。"""
+    if asset.status == BookmarkAsset.STATUS_PENDING:
+        return
+    try:
+        resume_articles_waiting_for_snapshot(asset)
+    except Exception:
+        logger.warning(
+            "Failed to resume articles waiting for snapshot. asset=%s",
+            asset.id,
+            exc_info=True,
+        )
+
+
 def _create_html_snapshot_task(asset_id: int):
     try:
         asset = BookmarkAsset.objects.get(id=asset_id)
@@ -1505,6 +1529,7 @@ def _create_html_snapshot_task(asset_id: int):
             logger.info(
                 f"Successfully created HTML snapshot for bookmark. url={asset.bookmark.url}"
             )
+        _resume_articles_after_snapshot(asset)
     except singlefile.SnapshotBusyError:
         # 共享 profile 被别的作业占着：本次没开始抓，资产状态与重试计数都不动，
         # 加一点抖动重排，把等待从线程搬到队列（实测 0s 让位 + 抖动优于任何等待）
@@ -1538,6 +1563,7 @@ def _create_html_snapshot_task(asset_id: int):
                 f"url={asset.bookmark.url}",
                 exc_info=error,
             )
+        _resume_articles_after_snapshot(asset)
 
 
 def create_missing_html_snapshots(user: User) -> int:
@@ -1670,6 +1696,17 @@ def _requires_snapshot_before_article(url: str) -> bool:
     )
 
 
+class _ArticleWaitingForSnapshot(Exception):
+    """文章解析需要一张还没有的快照：登记等待后立即返回，不占线程。
+
+    L3 的续延协议用异常表达「要么给我内容，要么告诉我等谁」，不打返回哨兵。
+    """
+
+    def __init__(self, snapshot_asset_id: int):
+        super().__init__(f"waiting for snapshot asset {snapshot_asset_id}")
+        self.snapshot_asset_id = snapshot_asset_id
+
+
 def _is_reader_use_async(url: str, username: str = "") -> bool:
     """Check whether the reader config enables defuddle async extractors.
 
@@ -1691,50 +1728,118 @@ def _is_reader_use_async(url: str, username: str = "") -> bool:
         return False
 
 
+def _pending_snapshot_asset_for_article(bookmark: Bookmark) -> BookmarkAsset:
+    """建/取一张 pending 快照：同一书签已有排队中的快照就复用，不重复抓。"""
+    existing = (
+        BookmarkAsset.objects.filter(
+            bookmark=bookmark,
+            asset_type=BookmarkAsset.TYPE_SNAPSHOT,
+            status=BookmarkAsset.STATUS_PENDING,
+        )
+        .order_by("-date_created")
+        .first()
+    )
+    if existing is not None:
+        return existing
+    return assets.create_snapshot_asset(bookmark)
+
+
 def _create_snapshot_for_article(
-    bookmark: Bookmark,
+    article_asset: BookmarkAsset,
     priority: int = PRIORITY_CORE,
-) -> tuple[BookmarkAsset | None, str | None, str | None]:
-    """为文章解析生成快照，等待完成后返回内容。
+) -> tuple[str, str]:
+    """给文章解析准备快照内容。
 
-    根据 ``snapshot.enabled`` 配置决定生成方式：
-    - ``snapshot.enabled: true``（默认）→ 永久快照（走 dispatcher，创建 BookmarkAsset）
-    - ``snapshot.enabled: false`` → 临时快照（直接调用 create_snapshot，不创建 BookmarkAsset）
+    ``snapshot.enabled: true``（默认）→ 建/取一张 pending 快照，登记等待后抛
+    ``_ArticleWaitingForSnapshot`` 立即返回；快照完成时由 ``resume_articles_
+    waiting_for_snapshot`` 续延文章任务。
+    ``snapshot.enabled: false`` → 临时快照，不创建 BookmarkAsset，直接返回内容。
 
-    返回 (asset, content, content_type)；临时快照时 asset 为 None。
+    返回 ``(content, content_type)``；拿不到内容抛 ``_ArticleWaitingForSnapshot``
+    或返回 ``(None, None)``（临时快照失败）。
     """
+    bookmark = article_asset.bookmark
     url = bookmark.url
     username = _bookmark_username(bookmark)
 
     if _is_snapshot_disabled_by_adapter(url, username=username):
         # snapshot.enabled=false → 临时快照，不创建 BookmarkAsset
-        return _create_temporary_snapshot(bookmark, url, username)
+        _, raw_content, snapshot_content_type = _create_temporary_snapshot(
+            bookmark, url, username
+        )
+        return raw_content, snapshot_content_type
 
-    # snapshot.enabled=true → 永久快照，走 dispatcher
-    asset = assets.create_snapshot_asset(bookmark)
-    asset.scheduling_priority = priority
-    asset.save()
+    snapshot_asset = _pending_snapshot_asset_for_article(bookmark)
+    snapshot_asset.scheduling_priority = priority
+    snapshot_asset.save()
+
+    write_article_waiting(article_asset, snapshot_asset.id)
     _trigger_html_snapshot_dispatcher(priority=priority)
+    raise _ArticleWaitingForSnapshot(snapshot_asset.id)
 
-    deadline = timezone.now() + timedelta(seconds=READER_SNAPSHOT_WAIT_TIMEOUT)
-    while timezone.now() < deadline:
-        asset.refresh_from_db()
-        if asset.status == BookmarkAsset.STATUS_COMPLETE:
-            content, content_type = _load_snapshot_asset_content(asset)
-            return asset, content, content_type
-        if asset.status == BookmarkAsset.STATUS_FAILURE:
-            logger.warning(
-                "Snapshot failed while preparing article. url=%s",
-                bookmark.url,
-            )
-            return asset, None, None
-        time.sleep(0.5)
 
-    logger.warning(
-        "Timed out waiting for snapshot before article. url=%s",
-        bookmark.url,
+def write_article_waiting(article_asset: BookmarkAsset, snapshot_asset_id: int) -> None:
+    """把文章资产标成「等某张快照」；null 才是「不等」，所以写入必须显式。"""
+    article_asset.waiting_snapshot_id = snapshot_asset_id
+    article_asset.waiting_since = timezone.now()
+    article_asset.status = BookmarkAsset.STATUS_PENDING
+    article_asset.save(update_fields=["waiting_snapshot_id", "waiting_since", "status"])
+
+
+def _clear_article_waiting(article_asset: BookmarkAsset) -> None:
+    article_asset.waiting_snapshot_id = None
+    article_asset.waiting_since = None
+
+
+def resume_articles_waiting_for_snapshot(snapshot_asset: BookmarkAsset) -> int:
+    """快照到达终态后的续延：complete 重排文章，failure/skipped 让文章失败。
+
+    幂等：没有等待者时什么都不做；同一张快照重复回调不会重复入队
+    （第二次查不到 waiting_snapshot_id 的行）。
+    """
+    waiting = BookmarkAsset.objects.filter(
+        asset_type=BookmarkAsset.TYPE_ARTICLE,
+        status=BookmarkAsset.STATUS_PENDING,
+        waiting_snapshot_id=snapshot_asset.id,
     )
-    return asset, None, None
+    if not waiting.exists():
+        return 0
+
+    if snapshot_asset.status == BookmarkAsset.STATUS_COMPLETE:
+        count = 0
+        for article in waiting:
+            _clear_article_waiting(article)
+            article.save(update_fields=["waiting_snapshot_id", "waiting_since"])
+            task_dispatch.enqueue(
+                _create_article_task,
+                article.id,
+                reader_priority=PRIORITY_READING,
+                priority=PRIORITY_READING,
+            )
+            count += 1
+        logger.info(
+            "Resumed %d article(s) after snapshot complete. snapshot_asset=%s",
+            count,
+            snapshot_asset.id,
+        )
+        return count
+
+    for article in waiting:
+        _clear_article_waiting(article)
+        article.status = BookmarkAsset.STATUS_FAILURE
+        article.save(
+            update_fields=[
+                "waiting_snapshot_id",
+                "waiting_since",
+                "status",
+            ]
+        )
+    logger.info(
+        "Failed %d waiting article(s): snapshot status=%s",
+        waiting.count(),
+        snapshot_asset.status,
+    )
+    return 0
 
 
 def _create_temporary_snapshot(
@@ -1744,6 +1849,7 @@ def _create_temporary_snapshot(
 ) -> tuple[None, str | None, str | None]:
     """生成临时快照 HTML，不创建 BookmarkAsset，用完即删。"""
     import tempfile
+
     from bookmarks.services.snapshot_processor import create_snapshot
     from site_adapters.services.config.resolver import get_snapshot_config
 
@@ -1754,6 +1860,7 @@ def _create_temporary_snapshot(
         if ct in ("json", "xml"):
             snapshot_extension = ct
 
+    tmp_path = None
     try:
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=f".{snapshot_extension}", delete=False
@@ -1780,10 +1887,17 @@ def _create_temporary_snapshot(
         )
         return None, None, None
     finally:
-        try:
-            os.unlink(tmp_path)
-        except Exception:
-            pass
+        # tmp_path 为 None 说明临时文件都没建起来（例如 NamedTemporaryFile 自己失败），
+        # 原来这里会抛 UnboundLocalError 把真正的错误盖掉（P0-1）
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except FileNotFoundError:
+                pass
+            except Exception:
+                logger.debug(
+                    "Failed to remove temp snapshot %s", tmp_path, exc_info=True
+                )
 
 
 def _parse_snapshot_for_reader(
@@ -1835,7 +1949,6 @@ def _create_article_task(asset_id: int, reader_priority: int | None = None):
     bookmark = asset.bookmark
     logger.info("Create article for bookmark. url=%s", bookmark.url)
 
-    fallback_snapshot = None
     try:
         from bookmarks.services import reader_processor
 
@@ -1859,14 +1972,13 @@ def _create_article_task(asset_id: int, reader_priority: int | None = None):
                     raw_content, snapshot_content_type, bookmark
                 )
             else:
-                # 2b. 无快照 → 生成快照再解析
-                # _create_snapshot_for_article 内部判断 snapshot.enabled
-                # 来决定生成永久快照（走 dispatcher）还是临时快照
+                # 2b. 无快照 → 需要一张新快照
+                # snapshot.enabled=true：登记等待后立即返回（不在这里轮询 60s），
+                # 快照完成由 resume_articles_waiting_for_snapshot 续延；
+                # snapshot.enabled=false：临时快照，拿不到内容就直接失败。
                 logger.info("Creating snapshot for article. url=%s", url)
-                fallback_snapshot, raw_content, snapshot_content_type = (
-                    _create_snapshot_for_article(
-                        bookmark, priority=reader_priority or PRIORITY_CORE
-                    )
+                raw_content, snapshot_content_type = _create_snapshot_for_article(
+                    asset, priority=reader_priority or PRIORITY_CORE
                 )
                 if not raw_content:
                     raise Exception("Failed to create snapshot for article")
@@ -1900,20 +2012,20 @@ def _create_article_task(asset_id: int, reader_priority: int | None = None):
         note_state(bookmark=bookmark, phase="reader", state="ok")
 
         logger.info("Successfully created article for bookmark. url=%s", bookmark.url)
+    except _ArticleWaitingForSnapshot as waiting:
+        # 等待不占线程：登记完就走，快照完成时由续延回调重新入队
+        logger.info(
+            "Article waiting for snapshot %s. url=%s",
+            waiting.snapshot_asset_id,
+            bookmark.url,
+        )
+        return
     except singlefile.SnapshotBusyError:
         logger.info(
             "Article deferred, shared browser profile is busy. url=%s", bookmark.url
         )
         raise RetryTask(delay=random.uniform(1.5, 2.5)) from None
     except Exception as error:
-        if fallback_snapshot:
-            try:
-                assets.remove_asset(fallback_snapshot)
-            except Exception:
-                logger.warning(
-                    f"Failed to clean up generated snapshot after article failure. url={bookmark.url}",
-                    exc_info=True,
-                )
         try:
             remove_article(asset)
         except Exception:

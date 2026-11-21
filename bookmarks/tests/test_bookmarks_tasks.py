@@ -1886,16 +1886,31 @@ class ArticleTasksTestCase(TestCase, BookmarkFactoryMixin):
             self.snapshot_html, url=bookmark.url, username="testuser"
         )
 
-    def test_create_article_task_cleans_generated_snapshot_when_parse_fails(self):
-        """useAsync=false + snapshot generated but parse_html fails → clean up snapshot asset."""
+    def test_create_article_task_keeps_snapshot_when_parse_fails(self):
+        """L3：解析失败只清理自己的文章资产，快照是用户可见资产，必须留着（P0-1）。"""
         bookmark = self.setup_bookmark(url="https://example.com/article")
         article_asset = create_article_asset_pending(bookmark)
+        snapshot_asset = BookmarkAsset.objects.create(
+            bookmark=bookmark,
+            asset_type=BookmarkAsset.TYPE_SNAPSHOT,
+            content_type=BookmarkAsset.CONTENT_TYPE_HTML,
+            display_name="Snapshot",
+            status=BookmarkAsset.STATUS_COMPLETE,
+            file="snapshot.html",
+        )
 
         with (
             mock.patch(
                 "bookmarks.services.reader_processor.parse_html",
                 side_effect=RuntimeError("snapshot parse failed"),
-            ) as mock_parse_html,
+            ),
+            mock.patch(
+                "bookmarks.services.tasks._load_snapshot_content",
+                return_value=(
+                    "<html><body><main>Snapshot article</main></body></html>",
+                    BookmarkAsset.CONTENT_TYPE_HTML,
+                ),
+            ),
             mock.patch(
                 "bookmarks.services.tasks._requires_snapshot_before_article",
                 return_value=False,
@@ -1904,29 +1919,11 @@ class ArticleTasksTestCase(TestCase, BookmarkFactoryMixin):
                 "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
                 return_value=False,
             ),
-            mock.patch(
-                "bookmarks.services.assets.detect_content_type",
-                return_value="text/html",
-            ),
-            mock.patch(
-                "bookmarks.services.snapshot_processor.create_snapshot",
-                side_effect=self._write_html_snapshot,
-            ),
         ):
             tasks._create_article_task.call_local(article_asset.id)
 
         self.assertFalse(BookmarkAsset.objects.filter(id=article_asset.id).exists())
-        self.assertFalse(
-            BookmarkAsset.objects.filter(
-                asset_type=BookmarkAsset.TYPE_SNAPSHOT
-            ).exists()
-        )
-        bookmark.refresh_from_db()
-        self.assertIsNone(bookmark.latest_article)
-        self.assertIsNone(bookmark.latest_snapshot)
-        mock_parse_html.assert_called_once_with(
-            self.snapshot_html, url=bookmark.url, username="testuser"
-        )
+        self.assertTrue(BookmarkAsset.objects.filter(id=snapshot_asset.id).exists())
 
     def test_create_article_task_parses_raw_xml_snapshot(self):
         bookmark = self.setup_bookmark(url="https://example.com/feed.xml")

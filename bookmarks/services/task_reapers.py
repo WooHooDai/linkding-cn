@@ -16,7 +16,7 @@ from datetime import timedelta
 from django.db.models import Q
 from django.utils import timezone
 
-from bookmarks.models import FaviconCache, TaskRun
+from bookmarks.models import BookmarkAsset, FaviconCache, TaskRun
 from bookmarks.services import task_dispatch
 
 logger = logging.getLogger(__name__)
@@ -37,7 +37,9 @@ def _favicon_is_live(domain: str, now, running_grace_seconds: int) -> bool:
 
 
 def reap_stale_favicon_pending(
-    now=None, limit: int = 200, pending_timeout_seconds: int = 600,
+    now=None,
+    limit: int = 200,
+    pending_timeout_seconds: int = 600,
     running_grace_seconds: int = 7200,
 ) -> int:
     """回收「pending 太久且不在队列里」的域名，重新入队并补写 queued_at。
@@ -77,9 +79,7 @@ def reap_stuck_task_runs(now=None, stuck_seconds: int = 7200, limit: int = 500) 
     """
     now = now or timezone.now()
     cutoff = now - timedelta(seconds=stuck_seconds)
-    stale = TaskRun.objects.filter(
-        status=TaskRun.STATUS_RUNNING, started_at__lt=cutoff
-    )
+    stale = TaskRun.objects.filter(status=TaskRun.STATUS_RUNNING, started_at__lt=cutoff)
 
     stale_ids = list(stale.values_list("id", flat=True)[:limit])
     if not stale_ids:
@@ -92,3 +92,47 @@ def reap_stuck_task_runs(now=None, stuck_seconds: int = 7200, limit: int = 500) 
     )
     logger.info("Abandoned %d stuck task runs", updated)
     return updated
+
+
+def reap_articles_waiting_for_snapshot(
+    now=None, defer_timeout_seconds: int = 900, limit: int = 100
+) -> int:
+    """回收「等快照等到超时」的文章（回调丢了 / worker 重启）。
+
+    判据是 ``waiting_since`` 超过 ``READER_SNAPSHOT_DEFER_TIMEOUT_SEC``：
+    快照已经 complete 就把文章重排，否则把文章置 failure——这里不重排抓取，
+    快照自己的状态机（tick + next_retry_at）负责收敛，避免 reaper 误杀在跑的抓取。
+    """
+    from bookmarks.services import tasks
+
+    now = now or timezone.now()
+    cutoff = now - timedelta(seconds=defer_timeout_seconds)
+    waiting = BookmarkAsset.objects.filter(
+        asset_type=BookmarkAsset.TYPE_ARTICLE,
+        status=BookmarkAsset.STATUS_PENDING,
+        waiting_snapshot_id__isnull=False,
+    ).filter(Q(waiting_since__isnull=True) | Q(waiting_since__lt=cutoff))[:limit]
+
+    recovered = 0
+    for article in waiting:
+        snapshot = BookmarkAsset.objects.filter(
+            id=article.waiting_snapshot_id, asset_type=BookmarkAsset.TYPE_SNAPSHOT
+        ).first()
+        if snapshot is None:
+            article.waiting_snapshot_id = None
+            article.waiting_since = None
+            article.status = BookmarkAsset.STATUS_FAILURE
+            article.save(
+                update_fields=["waiting_snapshot_id", "waiting_since", "status"]
+            )
+            continue
+        logger.info(
+            "Reap article waiting for snapshot. article=%s snapshot=%s status=%s",
+            article.id,
+            snapshot.id,
+            snapshot.status,
+        )
+        tasks.resume_articles_waiting_for_snapshot(snapshot)
+        recovered += 1
+
+    return recovered
