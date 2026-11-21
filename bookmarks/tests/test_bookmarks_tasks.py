@@ -1385,6 +1385,40 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
             self.assertEqual(new_assets.count(), 0)
 
     @override_settings(LD_ENABLE_SNAPSHOTS=True)
+    def test_create_missing_html_snapshots_should_batch_and_skip_disabled(self):
+        """P2-1：单 exclude + iterator 分批，且不入队被适配器禁用的书签。"""
+        for i in range(5):
+            self.setup_bookmark(url=f"https://example.com/{i}")
+
+        batches = []
+
+        def fake_disabled(url, username=""):
+            return url == "https://example.com/3"
+
+        def fake_create(bookmarks):
+            batches.append([bm.url for bm in bookmarks])
+
+        with (
+            mock.patch(
+                "bookmarks.services.tasks.snapshot._is_snapshot_disabled_by_adapter",
+                side_effect=fake_disabled,
+            ),
+            mock.patch(
+                "bookmarks.services.tasks.snapshot.create_html_snapshots",
+                side_effect=fake_create,
+            ),
+        ):
+            count = tasks.create_missing_html_snapshots(
+                self.get_or_create_test_user(), batch_size=2
+            )
+
+        self.assertEqual(count, 4)
+        self.assertEqual([len(batch) for batch in batches], [2, 2])
+        queued_urls = [url for batch in batches for url in batch]
+        self.assertNotIn("https://example.com/3", queued_urls)
+        self.assertEqual(BookmarkAsset.objects.count(), 0)
+
+    @override_settings(LD_ENABLE_SNAPSHOTS=True)
     def test_create_missing_html_snapshots_respects_current_user(self):
         self.setup_bookmark()
         self.setup_bookmark()
@@ -1788,6 +1822,29 @@ class ArticleTasksTestCase(TestCase, BookmarkFactoryMixin):
             self.assertTrue(
                 tasks._requires_snapshot_before_article("https://example.com/article")
             )
+
+    def test_requires_snapshot_before_article_forwards_username(self):
+        """P2-2：用户级适配器覆盖要能看到 username，否则会被全局配置盖回。"""
+        with (
+            mock.patch(
+                "site_adapters.services.config.resolver.get_snapshot_config",
+                return_value=None,
+            ) as get_snapshot_config,
+            mock.patch(
+                "site_adapters.services.config.resolver.get_reader_config",
+                return_value={},
+            ) as get_reader_config,
+        ):
+            tasks._requires_snapshot_before_article(
+                "https://example.com/article", username="woohoodai"
+            )
+
+        get_snapshot_config.assert_called_once_with(
+            "https://example.com/article", username="woohoodai"
+        )
+        get_reader_config.assert_called_once_with(
+            "https://example.com/article", username="woohoodai"
+        )
 
     def test_requires_snapshot_before_article_detects_reader_structured_selector(self):
         with (

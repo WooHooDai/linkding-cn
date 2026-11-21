@@ -86,6 +86,44 @@ docker compose up -d
 docker compose pull && docker compose up -d
 ```
 
+**4. 后台任务与 SQLite**
+
+后台任务（图标、快照、预览图、文章解析、订阅刷新）每次执行都会写一条执行记录，
+在管理后台「Background → History」可见入队时间、排队等待、耗时与失败原因，
+「Background → Leases」可看当前谁占着浏览器/域名这些共享资源；
+「Background → Queue」看队列里还压着多少消息。
+
+如果用内置 SQLite（默认），后台任务的写入需要 WAL，否则并发写会互相阻塞。
+进程启动时会自动检查并切到 WAL（`bookmarks.W002` 只在这种自动切换失败时才出现，
+例如数据库只读挂载或放在网络文件系统上）；想关掉自动切换可设
+`LD_AUTO_ENABLE_WAL=False`，再手动执行：
+
+```bash
+docker compose exec linkding python manage.py enable_wal
+```
+
+后台 consumer 的线程数最少 3 个（`LD_HUEY_WORKERS` 可调大，设更小的值会被夹到 3）：
+批量任务最多跑 `workers−1` 个，再少就没有线程留给用户可感知的任务（阅读解析、
+手动快照）。`bookmarks.W003` 只在配置被绕过（例如 settings 二次覆盖）时兜底提示。
+
+升级或重启 consumer 前，先让队列排空（或至少确认没压着任务）。Huey 的任务名是
+「模块路径 + 函数名」，代码里任务函数一旦换了模块位置，数据目录 `tasks.sqlite3`
+里排队中的旧消息就会取不出来、直接作废：
+
+```bash
+# 停 consumer 后确认队列为空；确有必要时再清空（会丢弃排队任务）
+docker compose exec linkding python manage.py shell -c \
+  "from huey.contrib.djhuey import HUEY as h; print(h.storage.queue_size())"
+```
+
+即使漏了排空，损失也只是延迟，不会留下永久卡住的数据：图标由 reaper 按
+`LD_FAVICON_PENDING_TIMEOUT_SEC`（默认 600 秒）兜底重排，快照由每分钟的 tick
+按数据库状态重新派发，文章既覆盖「等快照超时」也覆盖「还没等到快照就丢了消息」
+的孤儿资产（每分钟重排、失败退避）；重排后的执行记录和这些兜底任务本身的运行
+记录都能在 `/admin/task-runs/` 里查到。
+只有预览图与 Web 归档需要用户在书签详情里手动再触发一次。
+
+
 ## 相关链接
 
 - [linkding-cn 文档](https://github.com/WooHooDai/linkding-cn/wiki) — 本项目新增功能说明文档

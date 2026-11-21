@@ -12,7 +12,7 @@ from .runtime import (  # noqa: F401, I001
     PRIORITY_SUBSCRIPTION, PRIORITY_FAVICON, PRIORITY_PREVIEW, GATE_NONE, GATE_BULK,
     _consumer_worker_count, NON_URGENT_SLOTS, _non_urgent_slots, acquire_non_urgent_slot,
     release_non_urgent_slot, _worker_id, _derive, _asset_track_bookmark, task,
-    _bookmark_username, prune_task_runs
+    _bookmark_username, prune_task_runs, reap_stuck_task_runs_task
 )
 from .archive import (  # noqa: F401
     is_web_archive_integration_active, create_web_archive_snapshot, _create_wayback_snapshot,
@@ -64,7 +64,7 @@ __all__ = [
     "PRIORITY_READING", "PRIORITY_SUBSCRIPTION", "SNAPSHOT_TICK_LEASE", "acquire_non_urgent_slot", "create_article",
     "create_html_articles", "create_html_snapshot", "create_html_snapshots", "create_missing_html_snapshots", "create_web_archive_snapshot",
     "delete_preview_image_temp_file", "ensure_favicon", "is_favicon_feature_active", "is_html_snapshot_feature_active", "is_preview_feature_active",
-    "is_web_archive_integration_active", "load_favicon", "load_preview_image", "prune_task_runs",
+    "is_web_archive_integration_active", "load_favicon", "load_preview_image", "prune_task_runs", "reap_stuck_task_runs_task",
     "reap_articles_waiting_for_snapshot", "reap_favicon_pending", "refresh_favicon", "refresh_favicon_for_url", "refresh_favicons_for_bookmarks",
     "release_non_urgent_slot", "rename_favicon_for_domain_config", "reset_snapshot_tick_state", "resume_articles_waiting_for_snapshot", "schedule_bookmarks_without_favicons",
     "schedule_bookmarks_without_previews", "schedule_metadata_enrichment", "schedule_metadata_refresh", "schedule_refresh_favicons", "task",

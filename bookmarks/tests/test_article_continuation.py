@@ -387,3 +387,149 @@ class ArticleContinuationTestCase(TestCase, BookmarkFactoryMixin):
         )
         article.refresh_from_db()
         self.assertEqual(article.status, BookmarkAsset.STATUS_PENDING)
+
+
+class OrphanedArticleAssetReaperTestCase(TestCase, BookmarkFactoryMixin):
+    """孤儿文章资产：pending、没在等快照、也没任务在队列里。"""
+
+    def setUp(self):
+        self._prev_immediate = huey.immediate
+        huey.immediate = True
+        self.setup_temp_assets_dir()
+        self.get_or_create_test_user()
+
+    def tearDown(self):
+        huey.immediate = self._prev_immediate
+
+    def _make_orphan(self, seconds_ago=1000, bookmark=None):
+        bookmark = bookmark or self.setup_bookmark(url="https://example.com/article")
+        article = create_article_asset_pending(bookmark)
+        BookmarkAsset.objects.filter(id=article.id).update(
+            date_created=timezone.now() - timezone.timedelta(seconds=seconds_ago)
+        )
+        article.refresh_from_db()
+        return article
+
+    def test_should_requeue_orphan_with_throttle_stamp(self):
+        article = self._make_orphan()
+
+        with mock.patch(
+            "bookmarks.services.task_reapers.task_dispatch.enqueue"
+        ) as enqueue:
+            requeued = task_reapers.reap_orphaned_article_assets(
+                pending_timeout_seconds=900, index={}
+            )
+
+        self.assertEqual(requeued, 1)
+        enqueue.assert_called_once()
+        self.assertEqual(enqueue.call_args.args[1], article.id)
+        article.refresh_from_db()
+        self.assertEqual(article.retry_count, 1)
+        self.assertIsNotNone(article.next_retry_at)
+        self.assertEqual(article.status, BookmarkAsset.STATUS_PENDING)
+
+    def test_should_ignore_recent_asset(self):
+        self._make_orphan(seconds_ago=60)
+
+        with mock.patch(
+            "bookmarks.services.task_reapers.task_dispatch.enqueue"
+        ) as enqueue:
+            requeued = task_reapers.reap_orphaned_article_assets(
+                pending_timeout_seconds=900, index={}
+            )
+
+        self.assertEqual(requeued, 0)
+        enqueue.assert_not_called()
+
+    def test_should_ignore_asset_still_in_queue(self):
+        article = self._make_orphan()
+
+        with mock.patch(
+            "bookmarks.services.task_reapers.task_dispatch.enqueue"
+        ) as enqueue:
+            requeued = task_reapers.reap_orphaned_article_assets(
+                pending_timeout_seconds=900,
+                index={"_create_article_task": [(article.id,)]},
+            )
+
+        self.assertEqual(requeued, 0)
+        enqueue.assert_not_called()
+        article.refresh_from_db()
+        self.assertEqual(article.retry_count, 0)
+        self.assertIsNone(article.next_retry_at)
+
+    def test_should_ignore_asset_waiting_for_snapshot(self):
+        article = self._make_orphan()
+        snapshot = BookmarkAsset.objects.create(
+            bookmark=article.bookmark,
+            asset_type=BookmarkAsset.TYPE_SNAPSHOT,
+            content_type="",
+            display_name="Snapshot",
+            status=BookmarkAsset.STATUS_PENDING,
+        )
+        article.waiting_snapshot_id = snapshot.id
+        article.waiting_since = timezone.now()
+        article.save(update_fields=["waiting_snapshot_id", "waiting_since"])
+
+        with mock.patch(
+            "bookmarks.services.task_reapers.task_dispatch.enqueue"
+        ) as enqueue:
+            requeued = task_reapers.reap_orphaned_article_assets(
+                pending_timeout_seconds=900, index={}
+            )
+
+        self.assertEqual(requeued, 0)
+        enqueue.assert_not_called()
+
+    def test_should_back_off_after_requeue(self):
+        article = self._make_orphan()
+        with mock.patch("bookmarks.services.task_reapers.task_dispatch.enqueue"):
+            task_reapers.reap_orphaned_article_assets(
+                pending_timeout_seconds=900, index={}
+            )
+
+        # 节流戳未到期：下一轮不重复入队
+        with mock.patch(
+            "bookmarks.services.task_reapers.task_dispatch.enqueue"
+        ) as enqueue:
+            requeued = task_reapers.reap_orphaned_article_assets(
+                pending_timeout_seconds=900, index={}
+            )
+        self.assertEqual(requeued, 0)
+        enqueue.assert_not_called()
+
+        # 节流戳过期：再排一次，退避更久（900s → 1800s）
+        article.refresh_from_db()
+        first_stamp = article.next_retry_at
+        with mock.patch("bookmarks.services.task_reapers.task_dispatch.enqueue"):
+            task_reapers.reap_orphaned_article_assets(
+                now=first_stamp + timezone.timedelta(seconds=1),
+                pending_timeout_seconds=900,
+                index={},
+            )
+        article.refresh_from_db()
+        self.assertEqual(article.retry_count, 2)
+        self.assertEqual(
+            int(
+                (
+                    article.next_retry_at
+                    - (first_stamp + timezone.timedelta(seconds=1))
+                ).total_seconds()
+            ),
+            1800,
+        )
+
+    def test_should_never_mark_failure(self):
+        article = self._make_orphan()
+        # 反复回收也不置 failure（终态只由任务自身的退火决定）
+        with mock.patch("bookmarks.services.task_reapers.task_dispatch.enqueue"):
+            for _ in range(5):
+                article.refresh_from_db()
+                task_reapers.reap_orphaned_article_assets(
+                    now=(article.next_retry_at or timezone.now())
+                    + timezone.timedelta(seconds=1),
+                    pending_timeout_seconds=900,
+                    index={},
+                )
+        article.refresh_from_db()
+        self.assertEqual(article.status, BookmarkAsset.STATUS_PENDING)

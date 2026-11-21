@@ -4,7 +4,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from huey.contrib.djhuey import HUEY as huey
 
-from bookmarks.models import TaskRun
+from bookmarks.models import TaskLease, TaskRun
 from bookmarks.services import task_dispatch, task_runs, tasks
 from bookmarks.tests.helpers import BookmarkFactoryMixin
 
@@ -28,6 +28,29 @@ def _probe_failing_task(value: str):
     raise RuntimeError("boom")
 
 
+# P2-8：推导函数只该被调用一次，这里用计数器证明
+DERIVE_CALLS = {"key": 0, "bookmark": 0}
+
+
+def _count_key(value):
+    DERIVE_CALLS["key"] += 1
+    return f"probe:{value}"
+
+
+def _count_bookmark(value):
+    DERIVE_CALLS["bookmark"] += 1
+    return int(value)
+
+
+@tasks.task(
+    priority=tasks.PRIORITY_PREVIEW,
+    track_key=_count_key,
+    track_bookmark=_count_bookmark,
+)
+def _probe_derive_count_task(value: str):
+    return value
+
+
 # immediate 模式不会把返回值带回来，副作用列表用来证明任务真的跑了
 PROBE_SIDE_EFFECTS = []
 
@@ -47,6 +70,16 @@ class ImmediateHueyMixin:
     def tearDown(self):
         huey.immediate = False
         super().tearDown()
+
+
+class TaskDeriveOnceTestCase(ImmediateHueyMixin, TestCase):
+    def test_should_derive_each_tracking_field_once_per_execution(self):
+        DERIVE_CALLS["key"] = 0
+        DERIVE_CALLS["bookmark"] = 0
+
+        _probe_derive_count_task.call_local("7")
+
+        self.assertEqual(DERIVE_CALLS, {"key": 1, "bookmark": 1})
 
 
 class TaskRunServiceTestCase(TestCase):
@@ -186,7 +219,7 @@ class AdminTaskRunsViewTestCase(TestCase, BookmarkFactoryMixin):
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Task runs")
+        self.assertContains(response, "History")
         self.assertContains(response, "_render_probe")
 
     def test_should_filter_by_status(self):
@@ -202,6 +235,64 @@ class AdminTaskRunsViewTestCase(TestCase, BookmarkFactoryMixin):
         response = self.client.get(self.url, {"status": TaskRun.STATUS_FAILURE})
 
         self.assertContains(response, "boom")
+
+
+class AdminTaskLeasesViewTestCase(TestCase, BookmarkFactoryMixin):
+    url = "/admin/task-leases/"
+
+    def test_should_redirect_anonymous_user_to_login(self):
+        response = self.client.get(self.url)
+
+        self.assertRedirects(
+            response, f"/admin/login/?next={self.url}", fetch_redirect_response=False
+        )
+
+    def test_should_show_held_and_expired_leases(self):
+        user = self.setup_user()
+        user.is_staff = True
+        user.save()
+        TaskLease.objects.create(
+            name="snapshot-tick",
+            owner="1:1",
+            expires_at=timezone.now() + timezone.timedelta(seconds=60),
+        )
+        TaskLease.objects.create(
+            name="favicon-domain:example.com",
+            owner="1:2",
+            expires_at=timezone.now() - timezone.timedelta(seconds=10),
+        )
+
+        self.client.force_login(user)
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "snapshot-tick")
+        self.assertContains(response, "1 lease(s) held right now.")
+        self.assertContains(response, "expired")
+
+
+class ReapStuckTaskRunsPeriodicTestCase(ImmediateHueyMixin, TestCase):
+    def test_periodic_task_should_mark_stuck_runs_abandoned(self):
+        run_id = task_runs.record_started("_probe_task")
+        TaskRun.objects.filter(id=run_id).update(
+            started_at=timezone.now() - timezone.timedelta(hours=3)
+        )
+
+        tasks.reap_stuck_task_runs_task()
+
+        run = TaskRun.objects.get(id=run_id)
+        self.assertEqual(run.status, TaskRun.STATUS_ABANDONED)
+
+    @override_settings(LD_DISABLE_BACKGROUND_TASKS=True)
+    def test_periodic_task_should_respect_disable_switch(self):
+        run_id = task_runs.record_started("_probe_task")
+        TaskRun.objects.filter(id=run_id).update(
+            started_at=timezone.now() - timezone.timedelta(hours=3)
+        )
+
+        tasks.reap_stuck_task_runs_task()
+
+        self.assertEqual(TaskRun.objects.get(id=run_id).status, TaskRun.STATUS_RUNNING)
 
 
 class PruneTaskRunsPeriodicTestCase(ImmediateHueyMixin, TestCase):

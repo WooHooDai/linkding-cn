@@ -9,6 +9,7 @@ from django.core.paginator import Paginator
 from django.db.models import Count, QuerySet
 from django.shortcuts import render
 from django.urls import path
+from django.utils import timezone
 from django.utils.translation import gettext, ngettext
 from huey.contrib.djhuey import HUEY as huey
 
@@ -19,6 +20,7 @@ from bookmarks.models import (
     BookmarkBundle,
     FeedToken,
     Tag,
+    TaskLease,
     TaskRun,
     Toast,
     UserProfile,
@@ -102,7 +104,7 @@ def background_task_runs_view(request):
     query.pop("p", None)
     context = {
         **linkding_admin_site.each_context(request),
-        "title": "Task runs",
+        "title": "History",
         "page": page,
         "page_range": page_range,
         "runs": page.object_list,
@@ -115,6 +117,23 @@ def background_task_runs_view(request):
         "query": query.urlencode(),
     }
     return render(request, "admin/task_runs.html", context)
+
+
+def background_task_leases_view(request):
+    """租约一眼报表：谁占着共享资源、什么时候到期、还剩几秒（9.4 的第二页）。"""
+    now = timezone.now()
+    rows = []
+    for lease in TaskLease.objects.all():
+        remaining = (lease.expires_at - now).total_seconds()
+        rows.append({"lease": lease, "remaining": remaining, "held": remaining > 0})
+
+    context = {
+        **linkding_admin_site.each_context(request),
+        "title": "Leases",
+        "rows": rows,
+        "held_count": sum(1 for row in rows if row["held"]),
+    }
+    return render(request, "admin/task_leases.html", context)
 
 
 class LinkdingAdminSite(AdminSite):
@@ -133,6 +152,11 @@ class LinkdingAdminSite(AdminSite):
                 "task-runs/",
                 self.admin_view(background_task_runs_view),
                 name="background_task_runs",
+            ),
+            path(
+                "task-leases/",
+                self.admin_view(background_task_leases_view),
+                name="background_task_leases",
             ),
         ]
         return custom_urls + urls
@@ -154,17 +178,23 @@ class LinkdingAdminSite(AdminSite):
                 ],
             },
             {
-                "name": "Huey",
+                "name": "Background",
                 "app_label": "huey_app",
                 "models": [
                     {
-                        "name": "Queued tasks",
+                        "name": "Queue",
                         "object_name": "background_tasks",
                         "admin_url": f"/{context_path}admin/tasks/",
                         "view_only": True,
                     },
                     {
-                        "name": "Task runs",
+                        "name": "Leases",
+                        "object_name": "background_task_leases",
+                        "admin_url": f"/{context_path}admin/task-leases/",
+                        "view_only": True,
+                    },
+                    {
+                        "name": "History",
                         "object_name": "background_task_runs",
                         "admin_url": f"/{context_path}admin/task-runs/",
                         "view_only": True,

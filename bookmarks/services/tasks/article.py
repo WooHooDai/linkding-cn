@@ -91,7 +91,7 @@ def _load_snapshot_content(
     return _load_snapshot_asset_content(bookmark.latest_snapshot)
 
 
-def _requires_snapshot_before_article(url: str) -> bool:
+def _requires_snapshot_before_article(url: str, username: str = "") -> bool:
     """检查站点是否需要先生成快照再提取文章。
 
     包括自定义脚本、声明式 snapshot 字段，以及使用 XPath/JSONPath
@@ -100,7 +100,8 @@ def _requires_snapshot_before_article(url: str) -> bool:
     """
     from site_adapters.services.config.resolver import get_snapshot_config
 
-    config = get_snapshot_config(url)
+    # P2-2：用户级适配器覆盖必须生效，否则「某用户关掉快照」会被全局配置盖回
+    config = get_snapshot_config(url, username=username)
     if config and (config.get("_raw") or {}).get("snapshot"):
         return True
 
@@ -110,7 +111,7 @@ def _requires_snapshot_before_article(url: str) -> bool:
     )
     from site_adapters.services.config.resolver import get_reader_config
 
-    reader_config = get_reader_config(url) or {}
+    reader_config = get_reader_config(url, username=username) or {}
     selectors = (reader_config.get("defuddle_args") or {}).get("contentSelector")
     if isinstance(selectors, str):
         selectors = [selectors]
@@ -380,6 +381,13 @@ def _create_article_task(asset_id: int, reader_priority: int | None = None):
         url = bookmark.url
         username = _bookmark_username(bookmark)
         use_async = _is_reader_use_async(url, username=username)
+        requires_snapshot = _requires_snapshot_before_article(url, username=username)
+        logger.debug(
+            "Reader routing. url=%s use_async=%s requires_snapshot=%s",
+            url,
+            use_async,
+            requires_snapshot,
+        )
 
         # 1. useAsync=true → defuddle 直接抓取/调 API，无需快照
         if use_async:
@@ -487,9 +495,22 @@ def _create_article_task(asset_id: int, reader_priority: int | None = None):
 
 @huey.periodic_task(crontab(minute="*"))
 def reap_articles_waiting_for_snapshot():
-    """每分钟回收「等快照等到超时」的文章：回调可能丢（worker 重启 / 队列被清）。"""
+    """每分钟回收两类卡住的文章：等快照超时的，以及丢了消息的孤儿。
+
+    - 「等快照等到超时」：回调可能丢（worker 重启 / 队列被清）。
+    - 「孤儿」：还没走到等快照那步就丢了消息（例如升级时任务名变了、整条队列
+      作废），资产会永久停在 pending，阅读页只能等前端轮询超时；这里按
+      ``READER_SNAPSHOT_DEFER_TIMEOUT_SEC`` 超时后重排一次。
+    """
+    defer_seconds = settings.READER_SNAPSHOT_DEFER_TIMEOUT_SEC
     recovered = task_reapers.reap_articles_waiting_for_snapshot(
-        defer_timeout_seconds=settings.READER_SNAPSHOT_DEFER_TIMEOUT_SEC
+        defer_timeout_seconds=defer_seconds
     )
     if recovered:
         logger.info("Reaped %d article(s) waiting for snapshot", recovered)
+
+    requeued = task_reapers.reap_orphaned_article_assets(
+        pending_timeout_seconds=defer_seconds
+    )
+    if requeued:
+        logger.info("Requeued %d orphaned article asset(s)", requeued)

@@ -157,6 +157,18 @@ class TaskSkipRecordingTestCase(TestCase):
         self.assertEqual(run.error, "lease busy: probe")
 
 
+class LeaseOwnerTestCase(TestCase):
+    def test_owner_should_carry_pid_thread_and_token(self):
+        owner = task_lease._new_owner()
+        pid, thread_name, token = owner.split(":")
+
+        self.assertEqual(pid, str(os.getpid()))
+        self.assertEqual(thread_name, threading.current_thread().name)
+        self.assertEqual(len(token), 8)
+        # 两次 acquire 的 token 必须不同，否则 fencing 校验会失效
+        self.assertNotEqual(task_lease._new_owner().split(":")[2], token)
+
+
 class FaviconLeaseTestCase(TestCase):
     def setUp(self):
         super().setUp()

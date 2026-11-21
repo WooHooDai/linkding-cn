@@ -343,11 +343,17 @@ def _create_html_snapshot_task(asset_id: int):
         _resume_articles_after_snapshot(asset)
 
 
-def create_missing_html_snapshots(user: User) -> int:
+def create_missing_html_snapshots(user: User, batch_size: int = 200) -> int:
+    """给没有可用快照的书签补齐快照，返回入队条数。
+
+    P2-1：原来的两次 exclude 取并集是冗余的——「完全没有快照」的书签本来就满足
+    「没有 pending/complete/skipped 快照」，并集并没有多选出任何东西，却把全表
+    读进内存。这里只保留一个 exclude，并用 iterator() 分批入队，避免一次性物化。
+    """
     if not is_html_snapshot_feature_active():
         return 0
 
-    bookmarks_without_snapshots = Bookmark.objects.filter(owner=user).exclude(
+    missing = Bookmark.objects.filter(owner=user).exclude(
         bookmarkasset__asset_type=BookmarkAsset.TYPE_SNAPSHOT,
         bookmarkasset__status__in=[
             BookmarkAsset.STATUS_PENDING,
@@ -355,20 +361,25 @@ def create_missing_html_snapshots(user: User) -> int:
             BookmarkAsset.STATUS_SKIPPED,
         ],
     )
-    bookmarks_without_snapshots |= Bookmark.objects.filter(owner=user).exclude(
-        bookmarkasset__asset_type=BookmarkAsset.TYPE_SNAPSHOT
-    )
 
-    # Filter out bookmarks whose adapter config disables snapshots, so the
-    # returned count reflects only the bookmarks actually queued.
-    eligible_bookmarks = [
-        bm
-        for bm in bookmarks_without_snapshots
-        if not _is_snapshot_disabled_by_adapter(
-            bm.url, username=bm.owner.username if bm.owner else ""
-        )
-    ]
+    username = getattr(user, "username", "") or ""
+    queued = 0
+    batch: list[Bookmark] = []
 
-    create_html_snapshots(eligible_bookmarks)
+    def flush(items: list[Bookmark]) -> int:
+        if not items:
+            return 0
+        create_html_snapshots(items)
+        return len(items)
 
-    return len(eligible_bookmarks)
+    for bookmark in missing.iterator(chunk_size=batch_size):
+        # 适配器明确关掉快照的书签不入队，返回数只统计真正排队的
+        if _is_snapshot_disabled_by_adapter(bookmark.url, username=username):
+            continue
+        batch.append(bookmark)
+        if len(batch) >= batch_size:
+            queued += flush(batch)
+            batch = []
+
+    queued += flush(batch)
+    return queued

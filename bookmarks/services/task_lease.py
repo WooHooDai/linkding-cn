@@ -80,7 +80,14 @@ def _held() -> dict:
 
 
 def _new_owner() -> str:
-    return f"{os.getpid()}:{uuid.uuid4().hex[:8]}"
+    """持有者令牌：``pid:线程名:随机token``。
+
+    前半段给人看（和 TaskRun.worker 的 ``pid:线程名`` 对得上，排查时能确定是哪个
+    进程/线程在占），后 8 位是 fencing token：心跳与释放在条件更新里校验它，
+    防止租约过期被抢后又把别人的行改掉。
+    """
+    token = uuid.uuid4().hex[:8]
+    return f"{os.getpid()}:{threading.current_thread().name}:{token}"
 
 
 def _try_acquire_once(name: str, owner: str, ttl: float) -> bool:

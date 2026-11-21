@@ -16,12 +16,13 @@ from datetime import timedelta
 from django.db.models import Q
 from django.utils import timezone
 
-from bookmarks.models import BookmarkAsset, FaviconCache, TaskRun
+from bookmarks.models import BookmarkAsset, FaviconCache, TaskLease, TaskRun
 from bookmarks.services import task_dispatch
 
 logger = logging.getLogger(__name__)
 
 FAVICON_TASK_NAME = "_fetch_domain_favicon_task"
+ARTICLE_TASK_NAME = "_create_article_task"
 
 
 def _favicon_is_live(domain: str, now, running_grace_seconds: int) -> bool:
@@ -94,6 +95,28 @@ def reap_stuck_task_runs(now=None, stuck_seconds: int = 7200, limit: int = 500) 
     return updated
 
 
+def prune_expired_leases(now=None, grace_seconds: int = 3600, limit: int = 500) -> int:
+    """清掉早已过期、没人再来接管的租约行。
+
+    过期本身不影响功能（条件更新只看 ``expires_at``），但死进程留下的行会一直挂在
+    Leases 页上，owner 还是别人的 pid，排查时误导人。这里只删「过期超过 grace」
+    的行——持有中的租约每次心跳都会刷新 ``expires_at``，不会被误删。
+    """
+    now = now or timezone.now()
+    cutoff = now - timedelta(seconds=grace_seconds)
+    ids = list(
+        TaskLease.objects.filter(expires_at__lt=cutoff).values_list("id", flat=True)[
+            :limit
+        ]
+    )
+    if not ids:
+        return 0
+    deleted = TaskLease.objects.filter(id__in=ids).delete()[0]
+    if deleted:
+        logger.info("Pruned %d expired lease rows", deleted)
+    return deleted
+
+
 def reap_articles_waiting_for_snapshot(
     now=None, defer_timeout_seconds: int = 900, limit: int = 100
 ) -> int:
@@ -136,3 +159,62 @@ def reap_articles_waiting_for_snapshot(
         recovered += 1
 
     return recovered
+
+
+def reap_orphaned_article_assets(
+    now=None,
+    pending_timeout_seconds: int = 900,
+    limit: int = 100,
+    index: dict[str, list[tuple]] | None = None,
+) -> int:
+    """回收「pending 却没人管」的文章资产（消息丢失 / worker 重启 / 队列被换掉）。
+
+    与 :func:`reap_articles_waiting_for_snapshot` 的分工：那条管「已经登记在等
+    快照」的文章；这条管「还没走到等快照那步就丢了消息」的文章——它既不在前者的
+    筛选范围（``waiting_snapshot_id`` 为空），也没有任何周期任务会碰到，于是永久
+    挂在 pending，阅读页只能等到前端轮询超时（约 5 分钟）才提示失败。
+
+    判据三重：pending + 不在等快照 + 创建时间超过阈值；再用队列索引确认任务真的
+    不在队列里（读队列失败时保守跳过，宁可晚一轮也不重复入队）。
+
+    重排在 ``next_retry_at`` 上留节流戳——文章资产没有别的状态机用它——命中一次
+    就按已重排次数做线性退避，避免每分钟反复入队。按铁律不在这里置 failure，
+    失败终态仍由任务自身的退火决定。
+    """
+    from bookmarks.services.tasks.article import _create_article_task
+    from bookmarks.services.tasks.runtime import PRIORITY_CORE
+
+    now = now or timezone.now()
+    cutoff = now - timedelta(seconds=pending_timeout_seconds)
+    candidates = (
+        BookmarkAsset.objects.filter(
+            asset_type=BookmarkAsset.TYPE_ARTICLE,
+            status=BookmarkAsset.STATUS_PENDING,
+            waiting_snapshot_id__isnull=True,
+            date_created__lt=cutoff,
+        )
+        .filter(Q(next_retry_at__isnull=True) | Q(next_retry_at__lte=now))
+        .order_by("date_created")[:limit]
+    )
+    if index is None:
+        index = task_dispatch.queued_index()
+
+    requeued = 0
+    for asset in candidates:
+        if task_dispatch.is_task_queued(ARTICLE_TASK_NAME, asset.id, index=index):
+            continue
+        asset.retry_count += 1
+        asset.next_retry_at = now + timedelta(
+            seconds=min(pending_timeout_seconds * asset.retry_count, 3600)
+        )
+        asset.save(update_fields=["retry_count", "next_retry_at"])
+        task_dispatch.enqueue(_create_article_task, asset.id, priority=PRIORITY_CORE)
+        logger.info(
+            "Requeued orphaned article asset. article=%s bookmark=%s requeues=%s",
+            asset.id,
+            asset.bookmark_id,
+            asset.retry_count,
+        )
+        requeued += 1
+
+    return requeued

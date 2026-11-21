@@ -4,7 +4,7 @@ from django.test import TestCase
 from django.utils import timezone
 from huey.contrib.djhuey import HUEY as huey
 
-from bookmarks.models import FaviconCache, TaskRun
+from bookmarks.models import FaviconCache, TaskLease, TaskRun
 from bookmarks.services import task_reapers, task_runs, tasks
 
 
@@ -147,3 +147,38 @@ class ReapStuckTaskRunsTestCase(TestCase):
 
         self.assertEqual(abandoned, 0)
         self.assertEqual(TaskRun.objects.get(id=run_id).status, TaskRun.STATUS_SUCCESS)
+
+
+class PruneExpiredLeasesTestCase(TestCase):
+    def test_should_delete_only_long_expired_leases(self):
+        now = timezone.now()
+        TaskLease.objects.create(
+            name="stale", owner="873:dead", expires_at=now - timezone.timedelta(hours=8)
+        )
+        TaskLease.objects.create(
+            name="just-expired",
+            owner="1:2:abc",
+            expires_at=now - timezone.timedelta(seconds=30),
+        )
+        TaskLease.objects.create(
+            name="held",
+            owner="1:2:def",
+            expires_at=now + timezone.timedelta(minutes=5),
+        )
+
+        deleted = task_reapers.prune_expired_leases(now=now)
+
+        self.assertEqual(deleted, 1)
+        self.assertEqual(
+            list(TaskLease.objects.order_by("name").values_list("name", flat=True)),
+            ["held", "just-expired"],
+        )
+
+    def test_should_not_delete_anything_when_no_stale_rows(self):
+        TaskLease.objects.create(
+            name="held",
+            owner="1:2:def",
+            expires_at=timezone.now() + timezone.timedelta(minutes=5),
+        )
+
+        self.assertEqual(task_reapers.prune_expired_leases(), 0)

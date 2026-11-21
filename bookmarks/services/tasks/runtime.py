@@ -16,6 +16,7 @@ from bookmarks.models import Bookmark, BookmarkAsset, TaskRun
 from bookmarks.services import (
     task_dispatch,
     task_lease,
+    task_reapers,
     task_runs,
 )
 
@@ -121,9 +122,12 @@ def task(
             acquired_slot = False
             run_id = None
             started_at = None
+            # P2-8：跟踪字段只推导一次（原来 key 与 bookmark 各算 2 次，白跑推导函数）
+            track_key_value = _derive(track_key, args, kwargs)
+            track_bookmark_value = _derive(track_bookmark, args, kwargs)
             try:
                 if gate == GATE_BULK:
-                    key_value = _derive(track_key, args, kwargs)
+                    key_value = track_key_value
                     if not acquire_non_urgent_slot():
                         # 等满一次还没有槽：记一条 skipped（没真执行），
                         # 退避重排，别在同一秒里反复反弹
@@ -131,7 +135,7 @@ def task(
                             fn.__name__,
                             key=key_value or "",
                             reason="no bulk slot",
-                            bookmark_id=_derive(track_bookmark, args, kwargs),
+                            bookmark_id=track_bookmark_value,
                             priority=getattr(huey_task, "priority", None),
                         )
                         raise RetryTask(delay=random.uniform(2, 4)) from None
@@ -140,11 +144,10 @@ def task(
                 # 记录从抢到槽之后才开始：等槽时间不该算进任务耗时
                 started_at = timezone.now()
                 if huey_task is not None:
-                    track_key_value = _derive(track_key, args, kwargs)
                     run_id = task_runs.record_started(
                         fn.__name__,
                         key=track_key_value or "",
-                        bookmark_id=_derive(track_bookmark, args, kwargs),
+                        bookmark_id=track_bookmark_value,
                         priority=getattr(huey_task, "priority", None),
                         enqueued_at=enqueued_at,
                         worker=_worker_id(),
@@ -206,6 +209,22 @@ def task(
 
 def _bookmark_username(bookmark: Bookmark) -> str:
     return bookmark.owner.username if bookmark and bookmark.owner else ""
+
+
+@huey.periodic_task(crontab(minute="7"))
+def reap_stuck_task_runs_task():
+    """每小时维护：回收被强杀的 running 记录（P2-4），清掉过期租约行。
+
+    worker 被 kill -9 时没有任何人写终态，行会永远停在 running，把「峰值并发」
+    「占用」这些指标带偏。这里只把它标成 abandoned，不动业务对象。
+    """
+    if settings.LD_DISABLE_BACKGROUND_TASKS:
+        return
+    abandoned = task_reapers.reap_stuck_task_runs()
+    if abandoned:
+        logger.info("Marked %d stuck task runs as abandoned", abandoned)
+    # 顺手清掉死进程留下的过期租约行：功能上无害，但挂在 Leases 页上会误导排查
+    task_reapers.prune_expired_leases()
 
 
 @huey.periodic_task(crontab(hour="3", minute="17"))

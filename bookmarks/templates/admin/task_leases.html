@@ -1,0 +1,30 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+  <p>{{ held_count }} lease(s) held right now.</p>
+
+  <table style="width: 100%">
+    <thead>
+    <tr>
+      <th>Name</th>
+      <th>Owner</th>
+      <th>Expires</th>
+      <th>Remaining</th>
+      <th>State</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for row in rows %}
+      <tr>
+        <td>{{ row.lease.name }}</td>
+        <td>{{ row.lease.owner }}</td>
+        <td>{{ row.lease.expires_at|date:"Y-m-d H:i:s" }}</td>
+        <td>{% if row.held %}{{ row.remaining|floatformat:0 }} s{% else %}-{% endif %}</td>
+        <td>{% if row.held %}held{% else %}expired{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5">No leases.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}
