@@ -41,11 +41,11 @@ class ArticleContinuationTestCase(TestCase, BookmarkFactoryMixin):
                 return_value=self.parsed_article,
             ),
             mock.patch(
-                "bookmarks.services.tasks._requires_snapshot_before_article",
+                "bookmarks.services.tasks.article._requires_snapshot_before_article",
                 return_value=False,
             ),
             mock.patch(
-                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                "bookmarks.services.tasks.snapshot._is_snapshot_disabled_by_adapter",
                 return_value=False,
             ),
             mock.patch(
@@ -65,11 +65,11 @@ class ArticleContinuationTestCase(TestCase, BookmarkFactoryMixin):
 
         with (
             mock.patch(
-                "bookmarks.services.tasks._requires_snapshot_before_article",
+                "bookmarks.services.tasks.article._requires_snapshot_before_article",
                 return_value=False,
             ),
             mock.patch(
-                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                "bookmarks.services.tasks.snapshot._is_snapshot_disabled_by_adapter",
                 return_value=False,
             ),
         ):
@@ -98,11 +98,11 @@ class ArticleContinuationTestCase(TestCase, BookmarkFactoryMixin):
 
         with (
             mock.patch(
-                "bookmarks.services.tasks._requires_snapshot_before_article",
+                "bookmarks.services.tasks.article._requires_snapshot_before_article",
                 return_value=False,
             ),
             mock.patch(
-                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                "bookmarks.services.tasks.snapshot._is_snapshot_disabled_by_adapter",
                 return_value=False,
             ),
         ):
@@ -123,11 +123,11 @@ class ArticleContinuationTestCase(TestCase, BookmarkFactoryMixin):
 
         with (
             mock.patch(
-                "bookmarks.services.tasks._requires_snapshot_before_article",
+                "bookmarks.services.tasks.article._requires_snapshot_before_article",
                 return_value=False,
             ),
             mock.patch(
-                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                "bookmarks.services.tasks.snapshot._is_snapshot_disabled_by_adapter",
                 return_value=False,
             ),
         ):
@@ -152,7 +152,7 @@ class ArticleContinuationTestCase(TestCase, BookmarkFactoryMixin):
                 return_value=self.parsed_article,
             ),
             mock.patch(
-                "bookmarks.services.tasks._load_snapshot_content",
+                "bookmarks.services.tasks.article._load_snapshot_content",
                 return_value=(self.snapshot_html, BookmarkAsset.CONTENT_TYPE_HTML),
             ),
         ):
@@ -205,7 +205,7 @@ class ArticleContinuationTestCase(TestCase, BookmarkFactoryMixin):
                 return_value=self.parsed_article,
             ),
             mock.patch(
-                "bookmarks.services.tasks._load_snapshot_content",
+                "bookmarks.services.tasks.article._load_snapshot_content",
                 return_value=(self.snapshot_html, BookmarkAsset.CONTENT_TYPE_HTML),
             ),
         ):
@@ -219,11 +219,11 @@ class ArticleContinuationTestCase(TestCase, BookmarkFactoryMixin):
 
         with (
             mock.patch(
-                "bookmarks.services.tasks._requires_snapshot_before_article",
+                "bookmarks.services.tasks.article._requires_snapshot_before_article",
                 return_value=False,
             ),
             mock.patch(
-                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                "bookmarks.services.tasks.snapshot._is_snapshot_disabled_by_adapter",
                 return_value=False,
             ),
         ):
@@ -243,7 +243,7 @@ class ArticleContinuationTestCase(TestCase, BookmarkFactoryMixin):
                 "bookmarks.services.assets.create_snapshot", side_effect=_capture
             ),
             mock.patch(
-                "bookmarks.services.tasks._load_snapshot_content",
+                "bookmarks.services.tasks.article._load_snapshot_content",
                 return_value=(self.snapshot_html, BookmarkAsset.CONTENT_TYPE_HTML),
             ),
             mock.patch(
@@ -280,7 +280,7 @@ class ArticleContinuationTestCase(TestCase, BookmarkFactoryMixin):
                 side_effect=RuntimeError("parse failed"),
             ),
             mock.patch(
-                "bookmarks.services.tasks._load_snapshot_content",
+                "bookmarks.services.tasks.article._load_snapshot_content",
                 return_value=(self.snapshot_html, BookmarkAsset.CONTENT_TYPE_HTML),
             ),
         ):
@@ -295,11 +295,11 @@ class ArticleContinuationTestCase(TestCase, BookmarkFactoryMixin):
 
         with (
             mock.patch(
-                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                "bookmarks.services.tasks.snapshot._is_snapshot_disabled_by_adapter",
                 return_value=True,
             ),
             mock.patch(
-                "bookmarks.services.tasks._requires_snapshot_before_article",
+                "bookmarks.services.tasks.article._requires_snapshot_before_article",
                 return_value=False,
             ),
             mock.patch(
@@ -333,7 +333,7 @@ class ArticleContinuationTestCase(TestCase, BookmarkFactoryMixin):
                 return_value=self.parsed_article,
             ),
             mock.patch(
-                "bookmarks.services.tasks._load_snapshot_content",
+                "bookmarks.services.tasks.article._load_snapshot_content",
                 return_value=(self.snapshot_html, BookmarkAsset.CONTENT_TYPE_HTML),
             ),
         ):

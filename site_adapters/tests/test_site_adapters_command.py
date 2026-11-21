@@ -6,6 +6,7 @@ from io import StringIO
 from unittest import mock
 
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 
 from site_adapters.services.config.loader import _cache
@@ -61,7 +62,9 @@ class SiteAdaptersCommandTestCase(TestCase):
         path = self.write("bundle.jsonc", '{"domains": {"bad.com": {"type": "alias"}}}')
         out = StringIO()
 
-        call_command("site_adapter", "validate-subscription", path, stdout=out)
+        # 校验有 error 级问题：既要把明细打出来，也要以非零退出码结束（CI 靠它拦）
+        with self.assertRaisesMessage(CommandError, "subscription validation failed"):
+            call_command("site_adapter", "validate-subscription", path, stdout=out)
 
         self.assertIn("bad.com alias missing target", out.getvalue())
 

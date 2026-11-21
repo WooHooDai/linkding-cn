@@ -87,7 +87,7 @@ class FaviconImageViewRegressionTest(TestCase):
             304,
         )
 
-    @mock.patch("bookmarks.services.tasks._enqueue_favicon_task")
+    @mock.patch("bookmarks.services.tasks.favicon._enqueue_favicon_task")
     def test_missing_domain_creates_pending_and_enqueues(self, mock_enqueue):
         """认证用户请求未缓存域名：应创建 PENDING 记录并入队抓取任务（should_fetch 路径）。
 

@@ -193,7 +193,7 @@ class FaviconLeaseTestCase(TestCase):
             expires_at=timezone.now() + timezone.timedelta(seconds=60),
         )
 
-        with mock.patch.object(tasks, "_fetch_domain_favicon_task") as fetch:
+        with mock.patch.object(tasks.favicon, "_fetch_domain_favicon_task") as fetch:
             tasks._enqueue_favicon_task(0, "leased.example.com")
 
         fetch.assert_not_called()

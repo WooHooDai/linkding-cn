@@ -114,7 +114,7 @@ class SnapshotTaskDeferTestCase(TestCase, BookmarkFactoryMixin):
 
     def test_snapshot_task_should_defer_on_busy_profile(self):
         with mock.patch(
-            "bookmarks.services.tasks.assets.create_snapshot",
+            "bookmarks.services.tasks.snapshot.assets.create_snapshot",
             side_effect=singlefile.SnapshotBusyError("busy"),
         ):
             with self.assertRaises(RetryTask):

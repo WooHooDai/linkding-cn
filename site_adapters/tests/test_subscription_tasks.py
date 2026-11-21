@@ -16,7 +16,7 @@ class SubscriptionRefreshKickOffTestCase(TestCase):
         with mock.patch(
             "site_adapters.tasks.task_dispatch.is_task_queued", return_value=False
         ):
-            subscription_tasks._scheduled_subscription_refresh()
+            subscription_tasks._scheduled_subscription_refresh.call_local()
 
         self.enqueue.assert_called_once_with(
             subscription_tasks._refresh_subscriptions_task
@@ -26,7 +26,7 @@ class SubscriptionRefreshKickOffTestCase(TestCase):
         with mock.patch(
             "site_adapters.tasks.task_dispatch.is_task_queued", return_value=True
         ):
-            subscription_tasks._scheduled_subscription_refresh()
+            subscription_tasks._scheduled_subscription_refresh.call_local()
 
         self.enqueue.assert_not_called()
 
@@ -34,13 +34,13 @@ class SubscriptionRefreshKickOffTestCase(TestCase):
         with mock.patch(
             "site_adapters.tasks.task_dispatch.is_task_queued", return_value=True
         ) as is_task_queued:
-            subscription_tasks._scheduled_subscription_refresh()
+            subscription_tasks._scheduled_subscription_refresh.call_local()
 
         is_task_queued.assert_called_once_with("_refresh_subscriptions_task")
 
     @override_settings(LD_DISABLE_BACKGROUND_TASKS=True)
     def test_should_respect_disable_switch(self):
-        subscription_tasks._scheduled_subscription_refresh()
+        subscription_tasks._scheduled_subscription_refresh.call_local()
 
         self.enqueue.assert_not_called()
 

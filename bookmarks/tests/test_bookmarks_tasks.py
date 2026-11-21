@@ -638,7 +638,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         bookmark = self.setup_bookmark()
 
         with mock.patch(
-            "bookmarks.services.tasks._trigger_html_snapshot_dispatcher"
+            "bookmarks.services.tasks.snapshot._trigger_html_snapshot_dispatcher"
         ) as mock_trigger_html_snapshot_dispatcher:
             tasks.create_html_snapshot(bookmark)
             self.assertEqual(BookmarkAsset.objects.count(), 1)
@@ -662,7 +662,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         bookmark = self.setup_bookmark()
 
         with mock.patch(
-            "bookmarks.services.tasks._trigger_html_snapshot_dispatcher"
+            "bookmarks.services.tasks.snapshot._trigger_html_snapshot_dispatcher"
         ) as mock_trigger_html_snapshot_dispatcher:
             tasks.create_html_snapshot(
                 bookmark, priority=tasks.PRIORITY_MANUAL_SNAPSHOT
@@ -683,7 +683,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         ]
 
         with mock.patch(
-            "bookmarks.services.tasks._trigger_html_snapshot_dispatcher"
+            "bookmarks.services.tasks.snapshot._trigger_html_snapshot_dispatcher"
         ) as mock_trigger_html_snapshot_dispatcher:
             tasks.create_html_snapshots(bookmarks)
 
@@ -696,7 +696,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         fresh = self.setup_bookmark(url="https://example.com/fresh")
         assets.create_snapshot_asset(pending).save()
 
-        with mock.patch("bookmarks.services.tasks._trigger_html_snapshot_dispatcher"):
+        with mock.patch("bookmarks.services.tasks.snapshot._trigger_html_snapshot_dispatcher"):
             tasks.create_html_snapshots([pending, fresh])
 
         self.assertEqual(
@@ -721,7 +721,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         done.status = BookmarkAsset.STATUS_COMPLETE
         done.save()
 
-        with mock.patch("bookmarks.services.tasks._trigger_html_snapshot_dispatcher"):
+        with mock.patch("bookmarks.services.tasks.snapshot._trigger_html_snapshot_dispatcher"):
             tasks.create_html_snapshots([bookmark])
 
         self.assertEqual(
@@ -737,11 +737,11 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
 
         with (
             mock.patch(
-                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                "bookmarks.services.tasks.snapshot._is_snapshot_disabled_by_adapter",
                 return_value=True,
             ) as mock_disabled,
             mock.patch(
-                "bookmarks.services.tasks._trigger_html_snapshot_dispatcher"
+                "bookmarks.services.tasks.snapshot._trigger_html_snapshot_dispatcher"
             ) as mock_trigger,
         ):
             tasks.create_html_snapshot(bookmark)
@@ -756,11 +756,11 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
 
         with (
             mock.patch(
-                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                "bookmarks.services.tasks.snapshot._is_snapshot_disabled_by_adapter",
                 return_value=False,
             ),
             mock.patch(
-                "bookmarks.services.tasks._trigger_html_snapshot_dispatcher"
+                "bookmarks.services.tasks.snapshot._trigger_html_snapshot_dispatcher"
             ) as mock_trigger,
         ):
             tasks.create_html_snapshot(bookmark)
@@ -782,11 +782,11 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
 
         with (
             mock.patch(
-                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                "bookmarks.services.tasks.snapshot._is_snapshot_disabled_by_adapter",
                 side_effect=fake_disabled,
             ),
             mock.patch(
-                "bookmarks.services.tasks._trigger_html_snapshot_dispatcher"
+                "bookmarks.services.tasks.snapshot._trigger_html_snapshot_dispatcher"
             ) as mock_trigger,
         ):
             tasks.create_html_snapshots(bookmarks)
@@ -804,10 +804,10 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
 
         with (
             mock.patch(
-                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                "bookmarks.services.tasks.snapshot._is_snapshot_disabled_by_adapter",
                 side_effect=fake_disabled,
             ),
-            mock.patch("bookmarks.services.tasks._trigger_html_snapshot_dispatcher"),
+            mock.patch("bookmarks.services.tasks.snapshot._trigger_html_snapshot_dispatcher"),
         ):
             count = tasks.create_missing_html_snapshots(self.get_or_create_test_user())
 
@@ -824,7 +824,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         )
 
         with mock.patch(
-            "bookmarks.services.tasks._trigger_html_snapshot_dispatcher"
+            "bookmarks.services.tasks.snapshot._trigger_html_snapshot_dispatcher"
         ) as mock_trigger_html_snapshot_dispatcher:
             tasks._schedule_html_snapshots_task()
 
@@ -842,7 +842,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         )
 
         with mock.patch(
-            "bookmarks.services.tasks._trigger_html_snapshot_dispatcher"
+            "bookmarks.services.tasks.snapshot._trigger_html_snapshot_dispatcher"
         ) as mock_trigger_html_snapshot_dispatcher:
             tasks._schedule_html_snapshots_task()
 
@@ -988,7 +988,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
 
         tasks._snapshot_domain_eligible_at.clear()
         with mock.patch(
-            "bookmarks.services.tasks._create_html_snapshot_task",
+            "bookmarks.services.tasks.snapshot._create_html_snapshot_task",
             side_effect=mark_complete,
         ):
             delay = tasks._run_html_snapshot_tick(
@@ -1021,7 +1021,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
 
         tasks._snapshot_domain_eligible_at.clear()
         with mock.patch(
-            "bookmarks.services.tasks._create_html_snapshot_task",
+            "bookmarks.services.tasks.snapshot._create_html_snapshot_task",
             side_effect=lambda asset_id: BookmarkAsset.objects.filter(
                 id=asset_id
             ).update(status=BookmarkAsset.STATUS_COMPLETE),
@@ -1048,7 +1048,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
             expires_at=timezone.now() + timedelta(seconds=60),
         )
 
-        with mock.patch("bookmarks.services.tasks._run_html_snapshot_tick") as run_tick:
+        with mock.patch("bookmarks.services.tasks.snapshot._run_html_snapshot_tick") as run_tick:
             result = tasks._html_snapshot_tick_task.call_local()
 
         run_tick.assert_not_called()
@@ -1058,7 +1058,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
     def test_snapshot_tick_task_should_rearm_itself(self):
         with (
             mock.patch(
-                "bookmarks.services.tasks._run_html_snapshot_tick", return_value=2.0
+                "bookmarks.services.tasks.snapshot._run_html_snapshot_tick", return_value=2.0
             ),
             mock.patch(
                 "bookmarks.services.task_dispatch.enqueue_with_delay"
@@ -1132,7 +1132,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         self.mock_assets_create_snapshot.side_effect = create_snapshot_failure
 
         mock_now = timezone.now()
-        with mock.patch("bookmarks.services.tasks.timezone.now", return_value=mock_now):
+        with mock.patch("bookmarks.services.tasks.snapshot.timezone.now", return_value=mock_now):
             tasks._create_html_snapshot_task(asset.id)
 
         asset.refresh_from_db()
@@ -1164,7 +1164,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         self.mock_assets_create_snapshot.side_effect = create_snapshot_failure
 
         mock_now = timezone.now()
-        with mock.patch("bookmarks.services.tasks.timezone.now", return_value=mock_now):
+        with mock.patch("bookmarks.services.tasks.snapshot.timezone.now", return_value=mock_now):
             tasks._create_html_snapshot_task(asset.id)
 
         asset.refresh_from_db()
@@ -1223,7 +1223,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         self.mock_assets_create_snapshot.side_effect = create_snapshot_failure
 
         mock_now = timezone.now()
-        with mock.patch("bookmarks.services.tasks.timezone.now", return_value=mock_now):
+        with mock.patch("bookmarks.services.tasks.snapshot.timezone.now", return_value=mock_now):
             tasks._create_html_snapshot_task(asset.id)
 
         asset.refresh_from_db()
@@ -1406,7 +1406,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
     ):
         bookmark = self.setup_bookmark()
         with mock.patch(
-            "bookmarks.services.tasks._enrich_metadata_task"
+            "bookmarks.services.tasks.metadata._enrich_metadata_task"
         ) as mock_enrich_metadata_task:
             tasks.schedule_metadata_enrichment(bookmark)
             mock_enrich_metadata_task.assert_not_called()
@@ -1415,7 +1415,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
     def test_schedule_metadata_enrichment_called_when_background_tasks_enabled(self):
         bookmark = self.setup_bookmark()
         with mock.patch(
-            "bookmarks.services.tasks._enrich_metadata_task"
+            "bookmarks.services.tasks.metadata._enrich_metadata_task"
         ) as mock_enrich_metadata_task:
             tasks.schedule_metadata_enrichment(bookmark)
             mock_enrich_metadata_task.assert_called_once_with(
@@ -1429,7 +1429,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
 
     def test_enrich_metadata_task_should_handle_missing_bookmark(self):
         with mock.patch(
-            "bookmarks.services.tasks.load_website_metadata"
+            "bookmarks.services.tasks.metadata.load_website_metadata"
         ) as mock_load_website_metadata:
             tasks._enrich_metadata_task(123)
 
@@ -1447,7 +1447,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         )
 
         with mock.patch(
-            "bookmarks.services.tasks.load_website_metadata"
+            "bookmarks.services.tasks.metadata.load_website_metadata"
         ) as mock_load_website_metadata:
             mock_load_website_metadata.return_value = mock_website_metadata
 
@@ -1476,7 +1476,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         )
 
         with mock.patch(
-            "bookmarks.services.tasks.load_website_metadata"
+            "bookmarks.services.tasks.metadata.load_website_metadata"
         ) as mock_load_website_metadata:
             mock_load_website_metadata.return_value = mock_website_metadata
 
@@ -1501,7 +1501,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         )
 
         with mock.patch(
-            "bookmarks.services.tasks.load_website_metadata"
+            "bookmarks.services.tasks.metadata.load_website_metadata"
         ) as mock_load_website_metadata:
             mock_load_website_metadata.return_value = mock_website_metadata
 
@@ -1521,7 +1521,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         )
 
         with mock.patch(
-            "bookmarks.services.tasks.load_website_metadata"
+            "bookmarks.services.tasks.metadata.load_website_metadata"
         ) as mock_load_website_metadata:
             mock_load_website_metadata.return_value = mock_website_metadata
 
@@ -1543,7 +1543,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         )
 
         with mock.patch(
-            "bookmarks.services.tasks.load_website_metadata"
+            "bookmarks.services.tasks.metadata.load_website_metadata"
         ) as mock_load_website_metadata:
             mock_load_website_metadata.return_value = mock_website_metadata
 
@@ -1562,7 +1562,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         )
 
         with mock.patch(
-            "bookmarks.services.tasks.load_website_metadata"
+            "bookmarks.services.tasks.metadata.load_website_metadata"
         ) as mock_load_website_metadata:
             mock_load_website_metadata.return_value = mock_website_metadata
 
@@ -1593,10 +1593,10 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
 
         with (
             mock.patch(
-                "bookmarks.services.tasks.load_website_metadata"
+                "bookmarks.services.tasks.metadata.load_website_metadata"
             ) as mock_load_website_metadata,
             mock.patch(
-                "bookmarks.services.tasks.load_preview_image"
+                "bookmarks.services.tasks.preview.load_preview_image"
             ) as mock_load_preview_image,
         ):
             mock_load_website_metadata.return_value = mock_website_metadata
@@ -1633,10 +1633,10 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
 
         with (
             mock.patch(
-                "bookmarks.services.tasks.load_website_metadata"
+                "bookmarks.services.tasks.metadata.load_website_metadata"
             ) as mock_load_website_metadata,
             mock.patch(
-                "bookmarks.services.tasks.load_preview_image"
+                "bookmarks.services.tasks.preview.load_preview_image"
             ) as mock_load_preview_image,
         ):
             mock_load_website_metadata.return_value = mock_website_metadata
@@ -1667,7 +1667,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         )
 
         with mock.patch(
-            "bookmarks.services.tasks.load_website_metadata"
+            "bookmarks.services.tasks.metadata.load_website_metadata"
         ) as mock_load_website_metadata:
             mock_load_website_metadata.return_value = mock_website_metadata
 
@@ -1689,7 +1689,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         )
 
         with mock.patch(
-            "bookmarks.services.tasks.load_website_metadata"
+            "bookmarks.services.tasks.metadata.load_website_metadata"
         ) as mock_load_website_metadata:
             mock_load_website_metadata.return_value = mock_website_metadata
 
@@ -1709,7 +1709,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         )
 
         with mock.patch(
-            "bookmarks.services.tasks.load_website_metadata"
+            "bookmarks.services.tasks.metadata.load_website_metadata"
         ) as mock_load_website_metadata:
             mock_load_website_metadata.return_value = mock_website_metadata
 
@@ -1725,7 +1725,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
     def test_schedule_metadata_refresh_not_called_when_background_tasks_disabled(self):
         bookmark = self.setup_bookmark()
         with mock.patch(
-            "bookmarks.services.tasks._refresh_metadata_task"
+            "bookmarks.services.tasks.metadata._refresh_metadata_task"
         ) as mock_refresh_metadata_task:
             tasks.schedule_metadata_refresh(bookmark)
             mock_refresh_metadata_task.assert_not_called()
@@ -1734,7 +1734,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
     def test_schedule_metadata_refresh_called_when_background_tasks_enabled(self):
         bookmark = self.setup_bookmark()
         with mock.patch(
-            "bookmarks.services.tasks._refresh_metadata_task"
+            "bookmarks.services.tasks.metadata._refresh_metadata_task"
         ) as mock_refresh_metadata_task:
             tasks.schedule_metadata_refresh(bookmark)
             mock_refresh_metadata_task.assert_called_once_with(
@@ -1745,7 +1745,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         bookmark = self.setup_bookmark()
 
         with mock.patch(
-            "bookmarks.services.tasks.load_website_metadata"
+            "bookmarks.services.tasks.metadata.load_website_metadata"
         ) as mock_load_website_metadata:
             mock_load_website_metadata.side_effect = (
                 website_loader.RetryableMetadataError("boom")
@@ -1854,11 +1854,11 @@ class ArticleTasksTestCase(TestCase, BookmarkFactoryMixin):
                 return_value=self.parsed_article,
             ) as mock_parse_html,
             mock.patch(
-                "bookmarks.services.tasks._requires_snapshot_before_article",
+                "bookmarks.services.tasks.article._requires_snapshot_before_article",
                 return_value=False,
             ),
             mock.patch(
-                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                "bookmarks.services.tasks.snapshot._is_snapshot_disabled_by_adapter",
                 return_value=False,
             ),
             mock.patch(
@@ -1905,18 +1905,18 @@ class ArticleTasksTestCase(TestCase, BookmarkFactoryMixin):
                 side_effect=RuntimeError("snapshot parse failed"),
             ),
             mock.patch(
-                "bookmarks.services.tasks._load_snapshot_content",
+                "bookmarks.services.tasks.article._load_snapshot_content",
                 return_value=(
                     "<html><body><main>Snapshot article</main></body></html>",
                     BookmarkAsset.CONTENT_TYPE_HTML,
                 ),
             ),
             mock.patch(
-                "bookmarks.services.tasks._requires_snapshot_before_article",
+                "bookmarks.services.tasks.article._requires_snapshot_before_article",
                 return_value=False,
             ),
             mock.patch(
-                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                "bookmarks.services.tasks.snapshot._is_snapshot_disabled_by_adapter",
                 return_value=False,
             ),
         ):
@@ -1954,7 +1954,7 @@ class ArticleTasksTestCase(TestCase, BookmarkFactoryMixin):
                 return_value=parsed_article,
             ) as mock_parse_content,
             mock.patch(
-                "bookmarks.services.tasks._requires_snapshot_before_article",
+                "bookmarks.services.tasks.article._requires_snapshot_before_article",
                 return_value=True,
             ),
             mock.patch(

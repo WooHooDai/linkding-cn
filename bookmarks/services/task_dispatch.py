@@ -32,6 +32,17 @@ def parse_enqueued_at(raw):
     return raw
 
 
+def _matches_name(task_name, expected: str) -> bool:
+    """Huey 的任务名是「模块路径 + 函数名」，模块搬迁后前缀会变。
+
+    队列里只认函数名这一段：``bookmarks.services.tasks.favicon._fetch_domain_favicon_task``
+    与 ``_fetch_domain_favicon_task`` 视为同一条任务。
+    """
+    if not task_name:
+        return False
+    return str(task_name).split(".")[-1] == expected.split(".")[-1]
+
+
 def is_task_queued(task_name: str, *args) -> bool:
     """该任务是否还躺在 Huey 队列里（含延迟任务）。
 
@@ -57,7 +68,7 @@ def is_task_queued(task_name: str, *args) -> bool:
             except Exception:
                 # 反序列化失败（任务已下线）不代表队列里没有，保守跳过
                 continue
-            if getattr(task, "name", None) != task_name:
+            if not _matches_name(getattr(task, "name", None), task_name):
                 continue
             task_args = getattr(task, "args", ()) or ()
             if tuple(task_args[: len(args)]) == tuple(args):

@@ -953,16 +953,13 @@ def favicon_image(request: HttpRequest, domain: str):
         ) and cache.next_retry_at and cache.next_retry_at <= timezone.now():
             should_fetch = True
     if should_fetch:
-        from bookmarks.services.tasks import (
-            _enqueue_favicon_task,
-            _set_favicon_pending_for_enqueue,
-        )
+        from bookmarks.services.tasks import favicon as favicon_tasks
 
         if not cache:
             # 先创建 PENDING 记录作为跨进程入队去重标记。
             # 复用任务系统的标准入口（内置 IntegrityError 竞态处理），避免两套逻辑漂移
-            _set_favicon_pending_for_enqueue(domain)
-        _enqueue_favicon_task(request.user.id, domain)
+            favicon_tasks._set_favicon_pending_for_enqueue(domain)
+        favicon_tasks._enqueue_favicon_task(request.user.id, domain)
 
     # 判断是否有真实图标文件可用
     real_file_available = False
