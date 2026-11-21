@@ -32,8 +32,15 @@ from huey.contrib.djhuey import HUEY as huey
 from huey.exceptions import RetryTask, TaskLockedException
 from waybackpy.exceptions import TooManyRequestsError, WaybackError
 
-from bookmarks.models import Bookmark, BookmarkAsset, UserProfile
-from bookmarks.services import assets, favicon_loader, preview_image_loader
+from bookmarks.models import Bookmark, BookmarkAsset, TaskRun, UserProfile
+from bookmarks.services import (
+    assets,
+    favicon_loader,
+    preview_image_loader,
+    task_dispatch,
+    task_reapers,
+    task_runs,
+)
 from bookmarks.services.website_loader import load_website_metadata
 from bookmarks.utils import (
     get_registrable_domain,
@@ -87,29 +94,102 @@ READER_SNAPSHOT_WAIT_TIMEOUT = 60
 # 退避序列: 60 → 240 → 960 → 3840 → 15360 秒
 
 
-def task(retries=5, retry_delay=15, retry_backoff=4, priority=0):
+def _worker_id() -> str:
+    return f"{os.getpid()}:{threading.current_thread().name}"
+
+
+def _derive(value, args, kwargs):
+    """推导执行记录的附加属性；推导失败只留 debug，不影响任务本身。"""
+    if value is None:
+        return None
+    try:
+        return value(*args, **kwargs)
+    except Exception:
+        logger.debug("Failed to derive task run attribute", exc_info=True)
+        return None
+
+
+def _asset_track_bookmark(asset_id, *args, **kwargs):
+    """资产任务的执行记录挂在书签上；查不到资产（已删）就返回 None。"""
+    return (
+        BookmarkAsset.objects.filter(id=asset_id)
+        .values_list("bookmark_id", flat=True)
+        .first()
+    )
+
+
+def task(
+    retries=5,
+    retry_delay=15,
+    retry_backoff=4,
+    priority=0,
+    track_key=None,
+    track_bookmark=None,
+):
+    """自定义 Huey 任务装饰器：指数退避 + 非紧急并发闸 + 执行记录。
+
+    ``track_key`` / ``track_bookmark`` 接收与任务相同的参数，用来给执行记录
+    标注「作用对象」（``bookmark:12`` / ``asset:34`` / 域名）。每个字段只推导
+    一次；推导失败不影响任务——观测层不能把业务带下去。
+    """
+
     def deco(fn):
         @functools.wraps(fn)
         def inner(*args, **kwargs):
-            task = kwargs.pop("task", None)
+            huey_task = kwargs.pop("task", None)
+            enqueued_at = task_dispatch.parse_enqueued_at(
+                kwargs.pop("_ld_enqueued_at", None)
+            )
             acquired_slot = False
+            run_id = None
+            started_at = None
             try:
-                if task is not None and task.priority < PRIORITY_READING:
+                if huey_task is not None and huey_task.priority < PRIORITY_READING:
                     if not acquire_non_urgent_slot():
                         raise RetryTask(delay=random.uniform(1, 3)) from None
                     acquired_slot = True
-                return fn(*args, **kwargs)
-            except TaskLockedException as exc:
-                # Task locks are currently only used as workaround to enforce
-                # running specific types of tasks (e.g. singlefile snapshots)
-                # sequentially. In that case don't reduce the number of retries.
-                if task is not None:
-                    task.retries = retries
-                raise exc
+
+                # 记录从抢到槽之后才开始：等槽时间不该算进任务耗时
+                started_at = timezone.now()
+                if huey_task is not None:
+                    track_key_value = _derive(track_key, args, kwargs)
+                    run_id = task_runs.record_started(
+                        fn.__name__,
+                        key=track_key_value or "",
+                        bookmark_id=_derive(track_bookmark, args, kwargs),
+                        priority=getattr(huey_task, "priority", None),
+                        enqueued_at=enqueued_at,
+                        worker=_worker_id(),
+                    )
+
+                result = fn(*args, **kwargs)
+                task_runs.record_finished(run_id, TaskRun.STATUS_SUCCESS, started_at)
+                return result
+            except TaskLockedException:
+                # 任务锁只用于「同类任务串行」的兜底，被占用不算失败，
+                # 也不扣 Huey 的重试次数。
+                task_runs.record_finished(
+                    run_id, TaskRun.STATUS_SKIPPED, started_at, "task locked"
+                )
+                if huey_task is not None:
+                    huey_task.retries = retries
+                raise
+            except RetryTask:
+                task_runs.record_finished(
+                    run_id, TaskRun.STATUS_REQUEUED, started_at, "requeued"
+                )
+                raise
             except Exception as exc:
-                if task is not None:
-                    task.retry_delay *= retry_backoff
-                raise exc
+                task_runs.record_finished(
+                    run_id,
+                    TaskRun.STATUS_FAILURE,
+                    started_at,
+                    f"{type(exc).__name__}: {exc}",
+                )
+                if huey_task is not None:
+                    huey_task.retry_delay *= retry_backoff
+                raise
+
             finally:
                 if acquired_slot:
                     release_non_urgent_slot()
@@ -150,7 +230,12 @@ def create_web_archive_snapshot(
     priority: int | None = None,
 ):
     if is_web_archive_integration_active(user):
-        _create_web_archive_snapshot_task(bookmark.id, force_update, priority=priority)
+        task_dispatch.enqueue(
+            _create_web_archive_snapshot_task,
+            bookmark.id,
+            force_update,
+            priority=priority,
+        )
 
 
 def _create_wayback_snapshot(bookmark: Bookmark):
@@ -164,7 +249,11 @@ def _create_wayback_snapshot(bookmark: Bookmark):
     logger.info("Successfully created new snapshot for bookmark:. url=%s", bookmark.url)
 
 
-@task(priority=PRIORITY_CORE)
+@task(
+    priority=PRIORITY_CORE,
+    track_key=lambda bookmark_id, force_update: f"bookmark:{bookmark_id}",
+    track_bookmark=lambda bookmark_id, force_update: bookmark_id,
+)
 def _create_web_archive_snapshot_task(bookmark_id: int, force_update: bool):
     try:
         bookmark = Bookmark.objects.get(id=bookmark_id)
@@ -344,7 +433,14 @@ def _enqueue_favicon_task(user_id: int, domain: str, priority: int | None = None
         )
         return
 
-    _fetch_domain_favicon_task(user_id, domain, priority=priority)
+    task_dispatch.enqueue(
+        _fetch_domain_favicon_task, user_id, domain, priority=priority
+    )
+    # queued_at 只记「确实进了队列」的时刻，被上面的锁挡掉时保持旧值，
+    # 交给 L1 reaper 在超时后接管
+    from bookmarks.models import FaviconCache
+
+    FaviconCache.objects.filter(domain=domain).update(queued_at=timezone.now())
 
 
 def _set_favicon_pending_for_enqueue(domain: str, force: bool = False) -> bool:
@@ -389,7 +485,11 @@ def _set_favicon_pending_for_enqueue(domain: str, force: bool = False) -> bool:
     return bool(updated)
 
 
-@task(retries=0, priority=PRIORITY_FAVICON)
+@task(
+    retries=0,
+    priority=PRIORITY_FAVICON,
+    track_key=lambda user_id, domain: f"domain:{domain}",
+)
 def _fetch_domain_favicon_task(user_id: int, domain: str):
     """per-domain 的 favicon 获取任务。
 
@@ -496,10 +596,10 @@ def schedule_bookmarks_without_favicons(user: User):
     """为用户所有缺少 favicon 的书签入队获取任务（去重到域名级）。"""
     if not is_favicon_feature_active(user):
         return
-    _batch_load_favicons_task(user.id)
+    task_dispatch.enqueue(_batch_load_favicons_task, user.id)
 
 
-@task(priority=PRIORITY_FAVICON)
+@task(priority=PRIORITY_FAVICON, track_key=lambda user_id: f"user:{user_id}")
 def _batch_load_favicons_task(user_id: int):
     from bookmarks.models import FaviconCache
 
@@ -556,10 +656,10 @@ def schedule_refresh_favicons(user: User):
     """手动触发：刷新该用户所有域名的 favicon。"""
     if not is_favicon_feature_active(user) or not settings.LD_ENABLE_REFRESH_FAVICONS:
         return
-    _batch_refresh_favicons_task(user.id)
+    task_dispatch.enqueue(_batch_refresh_favicons_task, user.id)
 
 
-@task(priority=PRIORITY_FAVICON)
+@task(priority=PRIORITY_FAVICON, track_key=lambda user_id: f"user:{user_id}")
 def _batch_refresh_favicons_task(user_id: int):
     """刷新该用户书签涉及的所有域名的 favicon。"""
     user = User.objects.get(id=user_id)
@@ -690,7 +790,7 @@ if _favicon_refresh_schedule:
             .values_list("domain", flat=True)
         )
         for domain in domains:
-            _fetch_domain_favicon_task(0, domain)
+            task_dispatch.enqueue(_fetch_domain_favicon_task, 0, domain)
 
         logger.info(
             "Scheduled favicon refresh: enqueued %d domains (stale > %d days)",
@@ -736,10 +836,12 @@ def load_preview_image(
         bookmark.save(
             update_fields=["preview_image_retry_count", "preview_image_next_retry_at"]
         )
-    _load_preview_image_task(bookmark.id, force=force, priority=priority)
+    task_dispatch.enqueue(
+        _load_preview_image_task, bookmark.id, force=force, priority=priority
+    )
 
 
-@task(priority=PRIORITY_PREVIEW)
+@task(priority=PRIORITY_PREVIEW, track_key=lambda filepath: os.path.basename(filepath))
 def delete_preview_image_temp_file(filepath: str):
     logger.debug(
         f"Followed temporary preview image file will be deleted after a while: {filepath}"
@@ -749,7 +851,11 @@ def delete_preview_image_temp_file(filepath: str):
         logger.info("Deleted temporary preview image file: %s", filepath)
 
 
-@task(priority=PRIORITY_PREVIEW)
+@task(
+    priority=PRIORITY_PREVIEW,
+    track_key=lambda bookmark_id, force=False: f"bookmark:{bookmark_id}",
+    track_bookmark=lambda bookmark_id, force=False: bookmark_id,
+)
 def _load_preview_image_task(bookmark_id: int, force: bool = False):
     try:
         with BACKGROUND_SERIAL_LOCK:
@@ -817,10 +923,10 @@ def _load_preview_image_task_unlocked(bookmark_id: int, force: bool = False):
 
 def schedule_bookmarks_without_previews(user: User):
     if is_preview_feature_active(user):
-        _batch_load_preview_images_task(user.id)
+        task_dispatch.enqueue(_batch_load_preview_images_task, user.id)
 
 
-@task(priority=PRIORITY_PREVIEW)
+@task(priority=PRIORITY_PREVIEW, track_key=lambda user_id: f"user:{user_id}")
 def _batch_load_preview_images_task(user_id: int):
     user = User.objects.get(id=user_id)
     bookmarks = Bookmark.objects.filter(
@@ -833,7 +939,7 @@ def _batch_load_preview_images_task(user_id: int):
         if _preview_image_should_skip(bookmark):
             continue
         try:
-            _load_preview_image_task(bookmark.id)
+            task_dispatch.enqueue(_load_preview_image_task, bookmark.id)
         except Exception as exc:
             logging.exception(exc)
 
@@ -855,7 +961,8 @@ def schedule_metadata_enrichment(
     priority: int | None = None,
 ):
     if not settings.LD_DISABLE_BACKGROUND_TASKS:
-        _enrich_metadata_task(
+        task_dispatch.enqueue(
+            _enrich_metadata_task,
             bookmark.id,
             overwrite=overwrite,
             ignore_cache=ignore_cache,
@@ -865,10 +972,15 @@ def schedule_metadata_enrichment(
 
 def schedule_metadata_refresh(bookmark: Bookmark, priority: int | None = None):
     if not settings.LD_DISABLE_BACKGROUND_TASKS:
-        _refresh_metadata_task(bookmark.id, priority=priority)
+        task_dispatch.enqueue(_refresh_metadata_task, bookmark.id, priority=priority)
 
 
-@task(retries=3, priority=PRIORITY_CORE)
+@task(
+    retries=3,
+    priority=PRIORITY_CORE,
+    track_key=lambda bookmark_id, *args, **kwargs: f"bookmark:{bookmark_id}",
+    track_bookmark=lambda bookmark_id, *args, **kwargs: bookmark_id,
+)
 def _enrich_metadata_task(
     bookmark_id: int,
     overwrite: bool = False,
@@ -955,7 +1067,11 @@ def _enrich_metadata_task(
         logger.info("Successfully enriched metadata for bookmark. url=%s", bookmark.url)
 
 
-@task(priority=PRIORITY_CORE)
+@task(
+    priority=PRIORITY_CORE,
+    track_key=lambda bookmark_id, *args, **kwargs: f"bookmark:{bookmark_id}",
+    track_bookmark=lambda bookmark_id, *args, **kwargs: bookmark_id,
+)
 def _refresh_metadata_task(bookmark_id: int):
     try:
         bookmark = Bookmark.objects.get(id=bookmark_id)
@@ -1028,7 +1144,9 @@ def _refresh_metadata_task(bookmark_id: int):
         bookmark.date_modified = timezone.now()
         update_fields.append("date_modified")
         bookmark.save(update_fields=update_fields)
-        logger.info("Successfully refreshed metadata for bookmark. url=%s", bookmark.url)
+        logger.info(
+            "Successfully refreshed metadata for bookmark. url=%s", bookmark.url
+        )
 
     if preview_image_changed and not settings.LD_DISABLE_BACKGROUND_TASKS:
         # 远程图已换，重新下载本地预览文件
@@ -1050,10 +1168,10 @@ def is_html_snapshot_feature_active() -> bool:
 
 
 def _trigger_html_snapshot_dispatcher(priority: int | None = None):
-    _html_snapshot_dispatcher_task(priority=priority)
+    task_dispatch.enqueue(_html_snapshot_dispatcher_task, priority=priority)
 
 
-def _is_snapshot_disabled_by_adapter(url: str, username: str = '') -> bool:
+def _is_snapshot_disabled_by_adapter(url: str, username: str = "") -> bool:
     """Check whether the site-adapter config disables snapshots for this URL.
 
     Reads the 'enabled' field from the resolved snapshot section. The field
@@ -1063,10 +1181,11 @@ def _is_snapshot_disabled_by_adapter(url: str, username: str = '') -> bool:
     """
     try:
         from site_adapters.services.config.resolver import get_snapshot_config
+
         config = get_snapshot_config(url, username=username)
         if config is None:
             return False
-        return config.get('enabled', True) is False
+        return config.get("enabled", True) is False
     except Exception:
         logger.debug("Failed to read snapshot enabled flag for %s", url, exc_info=True)
         return False
@@ -1208,7 +1327,12 @@ def _run_html_snapshot_dispatcher_loop(
         next_eligible_at[domain] = now_func() + timedelta(seconds=cooldown_func())
 
 
-@task(retries=0, retry_delay=0, priority=PRIORITY_CORE)
+@task(
+    retries=0,
+    retry_delay=0,
+    priority=PRIORITY_CORE,
+    track_key=lambda: "snapshot-dispatcher",
+)
 def _html_snapshot_dispatcher_task():
     for attempt in (1, 2):
         try:
@@ -1229,7 +1353,9 @@ def create_html_snapshot(bookmark: Bookmark, priority: int | None = None):
     if not is_html_snapshot_feature_active():
         return
 
-    if _is_snapshot_disabled_by_adapter(bookmark.url, username=_get_bookmark_username(bookmark)):
+    if _is_snapshot_disabled_by_adapter(
+        bookmark.url, username=_get_bookmark_username(bookmark)
+    ):
         logger.debug("Snapshot disabled by adapter config for url=%s", bookmark.url)
         return
 
@@ -1262,7 +1388,9 @@ def create_html_snapshots(bookmark_list: list[Bookmark], priority: int | None = 
         if bookmark.id in pending_bookmark_ids:
             logger.debug("Snapshot already pending for url=%s", bookmark.url)
             continue
-        if _is_snapshot_disabled_by_adapter(bookmark.url, username=_get_bookmark_username(bookmark)):
+        if _is_snapshot_disabled_by_adapter(
+            bookmark.url, username=_get_bookmark_username(bookmark)
+        ):
             logger.debug("Snapshot disabled by adapter config for url=%s", bookmark.url)
             continue
         asset = assets.create_snapshot_asset(bookmark)
@@ -1292,6 +1420,31 @@ def cleanup_adapter_test_files():
             removed,
             trimmed,
         )
+
+
+@huey.periodic_task(crontab(minute="*"))
+def reap_favicon_pending():
+    """每分钟回收「pending 太久且不在队列里」的域名（L1 自愈）。"""
+    requeued = task_reapers.reap_stale_favicon_pending(
+        pending_timeout_seconds=settings.LD_FAVICON_PENDING_TIMEOUT_SEC,
+        running_grace_seconds=settings.LD_TASK_RUN_STUCK_SEC,
+    )
+    if requeued:
+        logger.info("Re-enqueued %d stale favicon tasks", requeued)
+
+
+@huey.periodic_task(crontab(minute="7"))
+def reap_abandoned_task_runs():
+    """每小时把没收尾的执行记录标成 abandoned，避免 running 行永远挂着。"""
+    task_reapers.reap_stuck_task_runs(stuck_seconds=settings.LD_TASK_RUN_STUCK_SEC)
+
+
+@huey.periodic_task(crontab(hour="3", minute="17"))
+def prune_task_runs():
+    """每天凌晨清理过期的执行记录；保留窗口见 LD_TASK_RUN_RETENTION_DAYS。"""
+    deleted = task_runs.prune(settings.LD_TASK_RUN_RETENTION_DAYS)
+    if deleted:
+        logger.info("Pruned %d task run records", deleted)
 
 
 @huey.periodic_task(crontab(minute="*"))
@@ -1370,8 +1523,11 @@ def create_missing_html_snapshots(user: User) -> int:
     # Filter out bookmarks whose adapter config disables snapshots, so the
     # returned count reflects only the bookmarks actually queued.
     eligible_bookmarks = [
-        bm for bm in bookmarks_without_snapshots
-        if not _is_snapshot_disabled_by_adapter(bm.url, username=bm.owner.username if bm.owner else "")
+        bm
+        for bm in bookmarks_without_snapshots
+        if not _is_snapshot_disabled_by_adapter(
+            bm.url, username=bm.owner.username if bm.owner else ""
+        )
     ]
 
     create_html_snapshots(eligible_bookmarks)
@@ -1389,29 +1545,25 @@ def create_missing_html_snapshots(user: User) -> int:
 # ---------------------------------------------------------------------------
 
 
-def create_article(
-    bookmark: Bookmark, priority: int | None = None
-) -> BookmarkAsset:
+def create_article(bookmark: Bookmark, priority: int | None = None) -> BookmarkAsset:
     """创建 pending 状态的文章资产，并提交 defuddle 解析任务。"""
     from bookmarks.services.articles import create_article_asset_pending
 
     asset = create_article_asset_pending(bookmark)
-    _create_article_task(
-        asset.id, reader_priority=priority, priority=priority
+    task_dispatch.enqueue(
+        _create_article_task, asset.id, reader_priority=priority, priority=priority
     )
     return asset
 
 
-def create_html_articles(
-    bookmark_list: list[Bookmark], priority: int | None = None
-):
+def create_html_articles(bookmark_list: list[Bookmark], priority: int | None = None):
     """批量创建 pending 状态的文章资产，并逐个提交 defuddle 解析任务。"""
     from bookmarks.services.articles import create_article_asset_pending
 
     for bookmark in bookmark_list:
         asset = create_article_asset_pending(bookmark)
-        _create_article_task(
-            asset.id, reader_priority=priority, priority=priority
+        task_dispatch.enqueue(
+            _create_article_task, asset.id, reader_priority=priority, priority=priority
         )
 
 
@@ -1492,11 +1644,12 @@ def _is_reader_use_async(url: str, username: str = "") -> bool:
     """
     try:
         from site_adapters.services.config.resolver import get_reader_config
+
         config = get_reader_config(url, username=username)
         if not config:
             return False
-        defuddle_args = config.get('defuddle_args', {})
-        return defuddle_args.get('useAsync', False) is True
+        defuddle_args = config.get("defuddle_args", {})
+        return defuddle_args.get("useAsync", False) is True
     except Exception:
         logger.debug("Failed to read reader useAsync flag for %s", url, exc_info=True)
         return False
@@ -1559,25 +1712,25 @@ def _create_temporary_snapshot(
     from site_adapters.services.config.resolver import get_snapshot_config
 
     config = get_snapshot_config(url, username=username)
-    snapshot_extension = 'html'
+    snapshot_extension = "html"
     if config:
-        ct = config.get('content_type', '')
-        if ct in ('json', 'xml'):
+        ct = config.get("content_type", "")
+        if ct in ("json", "xml"):
             snapshot_extension = ct
 
     try:
         with tempfile.NamedTemporaryFile(
-            mode='w', suffix=f'.{snapshot_extension}', delete=False
+            mode="w", suffix=f".{snapshot_extension}", delete=False
         ) as tmp:
             tmp_path = tmp.name
 
         with _TEMPORARY_SNAPSHOT_LOCK:
             create_snapshot(url, tmp_path, username=username)
-        with open(tmp_path, encoding='utf-8') as f:
+        with open(tmp_path, encoding="utf-8") as f:
             raw_content = f.read()
         content_type = (
             BookmarkAsset.CONTENT_TYPE_HTML
-            if snapshot_extension == 'html'
+            if snapshot_extension == "html"
             else snapshot_extension
         )
         return None, raw_content, content_type
@@ -1612,7 +1765,12 @@ def _parse_snapshot_for_reader(
     )
 
 
-@task(retries=2, priority=PRIORITY_CORE)
+@task(
+    retries=2,
+    priority=PRIORITY_CORE,
+    track_key=lambda asset_id, reader_priority=None: f"asset:{asset_id}",
+    track_bookmark=_asset_track_bookmark,
+)
 def _create_article_task(asset_id: int, reader_priority: int | None = None):
     """Huey 任务：抓取页面 → defuddle 解析 → 保存文章内容。"""
     from bookmarks.services.articles import remove_article, save_article_content
@@ -1649,7 +1807,9 @@ def _create_article_task(asset_id: int, reader_priority: int | None = None):
 
         # 1. useAsync=true → defuddle 直接抓取/调 API，无需快照
         if use_async:
-            logger.info("Parsing URL directly with defuddle (useAsync=true). url=%s", url)
+            logger.info(
+                "Parsing URL directly with defuddle (useAsync=true). url=%s", url
+            )
             result = reader_processor.parse_url(url, username=username)
         else:
             # 2. useAsync=false → 需要快照 HTML 作为 defuddle 输入
@@ -1718,7 +1878,11 @@ def _create_article_task(asset_id: int, reader_priority: int | None = None):
                 f"Failed to clean up article asset after processing failure. url={bookmark.url}",
                 exc_info=True,
             )
-        from site_adapters.services.issues import code_from_exception, note_state, report
+        from site_adapters.services.issues import (
+            code_from_exception,
+            note_state,
+            report,
+        )
 
         issue_code, issue_source = code_from_exception(error, "reader")
         report(

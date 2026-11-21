@@ -236,10 +236,14 @@ class FaviconCache(models.Model):
     fetched_at = models.DateTimeField(null=True, blank=True)
     retry_count = models.IntegerField(default=0)
     next_retry_at = models.DateTimeField(null=True, blank=True)
+    # 最近一次入队时刻。「pending 很久却不在队列里」靠它判定（L1 reaper）；
+    # null 表示迁移前留下的历史行，按「已过期」处理，回收时补写
+    queued_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         indexes = [
             models.Index(fields=["status", "next_retry_at"]),
+            models.Index(fields=["status", "queued_at"]),
         ]
 
     def __str__(self):
@@ -3284,3 +3288,57 @@ class CheckJob(models.Model):
 
     def __str__(self):
         return f"CheckJob #{self.pk} ({self.state}, {self.done}/{self.total})"
+
+
+class TaskRun(models.Model):
+    """一次后台任务执行的记录（L4 观测层）。
+
+    只回答「谁跑了、跑哪个对象、排了多久、跑多久、结果如何」，不承载业务状态。
+    写入由 ``bookmarks/services/tasks.py`` 的通用 ``task`` 装饰器统一负责，
+    观测层自身出问题一律吞异常，不能把业务任务带下去。
+    """
+
+    STATUS_RUNNING = "running"
+    STATUS_SUCCESS = "success"
+    STATUS_FAILURE = "failure"
+    STATUS_SKIPPED = "skipped"
+    STATUS_REQUEUED = "requeued"
+    STATUS_ABANDONED = "abandoned"
+
+    STATUS_CHOICES = [
+        (STATUS_RUNNING, "Running"),
+        (STATUS_SUCCESS, "Success"),
+        (STATUS_FAILURE, "Failure"),
+        (STATUS_SKIPPED, "Skipped"),
+        (STATUS_REQUEUED, "Requeued"),
+        (STATUS_ABANDONED, "Abandoned"),
+    ]
+
+    task_name = models.CharField(max_length=255, db_index=True)
+    # 任务作用的对象标识，形如 bookmark:12 / asset:34 / example.com
+    key = models.CharField(max_length=255, blank=True, default="", db_index=True)
+    # 与书签相关的任务记下 bookmark_id，便于「一条书签的全部后台历史」查询
+    bookmark_id = models.IntegerField(null=True, blank=True, db_index=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, db_index=True)
+    priority = models.IntegerField(null=True, blank=True)
+    # 进程标识：排查「谁抢了槽 / 谁一直占着租约」时需要
+    worker = models.CharField(max_length=64, blank=True, default="")
+    # 入队时刻由 enqueue() 打点，用于算 wait_ms；periodic / 重排任务可能为空
+    enqueued_at = models.DateTimeField(null=True, blank=True)
+    started_at = models.DateTimeField(db_index=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    wait_ms = models.IntegerField(null=True, blank=True)
+    duration_ms = models.IntegerField(null=True, blank=True)
+    # 失败原因摘要（异常类型 + 消息，截断），不是完整 traceback
+    error = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ["-started_at"]
+        indexes = [
+            models.Index(fields=["task_name", "started_at"]),
+            models.Index(fields=["status", "started_at"]),
+            models.Index(fields=["bookmark_id", "started_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.task_name} {self.key} {self.status}"

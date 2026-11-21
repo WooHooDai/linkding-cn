@@ -1471,6 +1471,8 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
                 overwrite=False,
                 ignore_cache=True,
                 priority=None,
+                # 入队时刻由 task_dispatch.enqueue 注入，仅用于调度等待统计
+                _ld_enqueued_at=mock.ANY,
             )
 
     def test_enrich_metadata_task_should_handle_missing_bookmark(self):
@@ -1778,7 +1780,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         ) as mock_refresh_metadata_task:
             tasks.schedule_metadata_refresh(bookmark)
             mock_refresh_metadata_task.assert_called_once_with(
-                bookmark.id, priority=None
+                bookmark.id, priority=None, _ld_enqueued_at=mock.ANY
             )
 
     def test_enrich_metadata_task_propagates_retryable_loader_errors(self):

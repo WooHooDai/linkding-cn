@@ -19,6 +19,7 @@ from bookmarks.models import (
     BookmarkBundle,
     FeedToken,
     Tag,
+    TaskRun,
     Toast,
     UserProfile,
 )
@@ -27,39 +28,43 @@ from bookmarks.services.bookmarks import archive_bookmark, unarchive_bookmark
 
 # Custom paginator to paginate through Huey tasks
 class TaskPaginator(Paginator):
-    def __init__(self):
-        super().__init__(self, 100)
-        self.task_count = huey.storage.queue_size()
+    """分页展示排队中的任务。
+
+    只用 Huey storage 的公开 API（``enqueued_items`` / ``deserialize_task``），
+    不再手拼 SQL 读私有表——Huey 升级时少一处会静默错位的地方。
+    """
+
+    def __init__(self, per_page: int = 100):
+        super().__init__(self, per_page)
+        self._tasks = None
+
+    def tasks(self):
+        if self._tasks is None:
+            if not hasattr(huey.storage, "enqueued_items"):
+                self._tasks = []
+            else:
+                self._tasks = [_to_task(item) for item in huey.storage.enqueued_items()]
+        return self._tasks
 
     @property
     def count(self):
-        return self.task_count
+        return len(self.tasks())
 
     def page(self, number):
-        limit = self.per_page
+        number = self.validate_number(number)
         offset = (number - 1) * self.per_page
         return self._get_page(
-            self.enqueued_items(limit, offset),
+            self.tasks()[offset : offset + self.per_page],
             number,
             self,
         )
 
-    # Copied from Huey's SqliteStorage with some modifications to allow pagination
-    def enqueued_items(self, limit, offset):
-        # MemoryStorage (immediate mode / tests) has no sql() method
-        if not hasattr(huey.storage, "sql"):
-            return []
 
-        def to_bytes(b):
-            return bytes(b) if not isinstance(b, bytes) else b
-
-        sql = "select data from task where queue=? order by priority desc, id limit ? offset ?"
-        params = (huey.storage.name, limit, offset)
-
-        serialized_tasks = [
-            to_bytes(i) for (i,) in huey.storage.sql(sql, params, results=True)
-        ]
-        return [huey.deserialize_task(task) for task in serialized_tasks]
+def _to_task(item):
+    """storage 在 SQLite 下返回序列化字符串，内存存储则直接给 Task 对象。"""
+    if isinstance(item, (bytes, str)):
+        return huey.deserialize_task(item)
+    return item
 
 
 # Custom view to display Huey tasks in the admin
@@ -78,6 +83,40 @@ def background_task_view(request):
     return render(request, "admin/background_tasks.html", context)
 
 
+def background_task_runs_view(request):
+    """最近的任务执行记录（含排队等待、耗时、失败原因），可按状态/任务名筛选。"""
+    status = request.GET.get("status", "")
+    task_name = request.GET.get("task", "")
+    qs = TaskRun.objects.all()
+    if status:
+        qs = qs.filter(status=status)
+    if task_name:
+        qs = qs.filter(task_name=task_name)
+
+    page_number = int(request.GET.get("p", 1))
+    paginator = Paginator(qs, 100)
+    page = paginator.get_page(page_number)
+    page_range = paginator.get_elided_page_range(page_number, on_each_side=2, on_ends=2)
+
+    query = request.GET.copy()
+    query.pop("p", None)
+    context = {
+        **linkding_admin_site.each_context(request),
+        "title": "Task runs",
+        "page": page,
+        "page_range": page_range,
+        "runs": page.object_list,
+        "statuses": TaskRun.STATUS_CHOICES,
+        "selected_status": status,
+        "task_names": TaskRun.objects.order_by("task_name")
+        .values_list("task_name", flat=True)
+        .distinct(),
+        "selected_task": task_name,
+        "query": query.urlencode(),
+    }
+    return render(request, "admin/task_runs.html", context)
+
+
 class LinkdingAdminSite(AdminSite):
     site_header = "linkding administration"
     site_title = "linkding Admin"
@@ -89,6 +128,11 @@ class LinkdingAdminSite(AdminSite):
                 "tasks/",
                 self.admin_view(background_task_view),
                 name="background_tasks",
+            ),
+            path(
+                "task-runs/",
+                self.admin_view(background_task_runs_view),
+                name="background_task_runs",
             ),
         ]
         return custom_urls + urls
@@ -118,9 +162,15 @@ class LinkdingAdminSite(AdminSite):
                         "object_name": "background_tasks",
                         "admin_url": f"/{context_path}admin/tasks/",
                         "view_only": True,
-                    }
+                    },
+                    {
+                        "name": "Task runs",
+                        "object_name": "background_task_runs",
+                        "admin_url": f"/{context_path}admin/task-runs/",
+                        "view_only": True,
+                    },
                 ],
-            }
+            },
         ]
         return app_list
 

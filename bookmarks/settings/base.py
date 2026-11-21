@@ -473,3 +473,15 @@ LD_MONOLITH_OPTIONS = os.getenv("LD_MONOLITH_OPTIONS", "-a -v -s")
 # 书签健康状态有效期（天）：超过该窗口的检查结果视为过期（stale），
 # 列表/详情按未检查弱化显示；用户可在 UserProfile.health_max_age_days 按用户覆盖。
 LINK_HEALTH_MAX_AGE_DAYS = int(os.getenv("LINK_HEALTH_MAX_AGE_DAYS", "15"))
+
+# 后台任务执行记录（TaskRun）保留天数：默认一周，够排查近期问题又不把库撑大。
+LD_TASK_RUN_RETENTION_DAYS = int(os.getenv("LD_TASK_RUN_RETENTION_DAYS", 7))
+
+# favicon 的 pending 超过这个时间还不在队列里，就当任务丢了重排（L1 reaper）。
+# 默认 10 分钟：远大于实测排队 p90，又能在一条消息丢失后一个维护周期内收敛。
+LD_FAVICON_PENDING_TIMEOUT_SEC = int(
+    os.getenv("LD_FAVICON_PENDING_TIMEOUT_SEC", 600)
+)
+
+# TaskRun 停在 running 超过这个时间视为 worker 已崩溃，只做记账回收（不改业务状态）。
+LD_TASK_RUN_STUCK_SEC = int(os.getenv("LD_TASK_RUN_STUCK_SEC", 7200))

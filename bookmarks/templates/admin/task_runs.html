@@ -1,0 +1,68 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+  <form method="get" style="margin-bottom: 12px">
+    <label for="status">Status</label>
+    <select id="status" name="status" onchange="this.form.submit()">
+      <option value="">All</option>
+      {% for value, label in statuses %}
+        <option value="{{ value }}" {% if value == selected_status %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <label for="task">Task</label>
+    <select id="task" name="task" onchange="this.form.submit()">
+      <option value="">All</option>
+      {% for name in task_names %}
+        <option value="{{ name }}" {% if name == selected_task %}selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+  </form>
+
+  <table style="width: 100%">
+    <thead>
+    <tr>
+      <th>ID</th>
+      <th>Task</th>
+      <th>Status</th>
+      <th>Key</th>
+      <th>Bookmark</th>
+      <th>Wait</th>
+      <th>Duration</th>
+      <th>Worker</th>
+      <th>Finished</th>
+      <th>Note</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for run in runs %}
+      <tr>
+        <td>{{ run.id }}</td>
+        <td>{{ run.task_name }}</td>
+        <td>{{ run.status }}</td>
+        <td>{{ run.key }}</td>
+        <td>{{ run.bookmark_id|default_if_none:"" }}</td>
+        <td>{% if run.wait_ms is not None %}{{ run.wait_ms }} ms{% endif %}</td>
+        <td>{% if run.duration_ms is not None %}{{ run.duration_ms }} ms{% endif %}</td>
+        <td>{{ run.worker }}</td>
+        <td>{{ run.finished_at|date:"Y-m-d H:i:s" }}</td>
+        <td>{{ run.error }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="paginator">
+    {% if page.paginator.num_pages > 1 %}
+      {% for page_number in page_range %}
+        {% if page_number == page.number %}
+          <span class="this-page">{{ page_number }}</span>
+        {% elif page_number == '…' %}
+          <span>…</span>
+        {% else %}
+          <a href="?{{ query }}{% if query %}&{% endif %}p={{ page_number }}">{{ page_number }}</a>
+        {% endif %}
+      {% endfor %}
+      &nbsp;
+    {% endif %}
+    {{ page.paginator.count }} runs
+  </p>
+{% endblock %}
