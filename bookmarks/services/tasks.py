@@ -51,12 +51,6 @@ from bookmarks.utils import (
 )
 
 logger = logging.getLogger(__name__)
-HTML_SNAPSHOT_DISPATCHER_LOCK = huey.lock_task("html-snapshot-dispatcher-lock")
-BACKGROUND_SERIAL_LOCK = huey.lock_task("background-serial-lock")
-
-HTML_SNAPSHOT_DISPATCHER_HEARTBEAT_KEY = "html-snapshot-dispatcher-heartbeat"
-HTML_SNAPSHOT_DISPATCHER_HEARTBEAT_MIN_TIMEOUT_SEC = 120
-
 PRIORITY_READING = 100
 PRIORITY_MANUAL_SNAPSHOT = 90
 PRIORITY_NEW_BOOKMARK = 80
@@ -65,8 +59,22 @@ PRIORITY_SUBSCRIPTION = 40
 PRIORITY_FAVICON = 20
 PRIORITY_PREVIEW = 10
 
-NON_URGENT_MAX_CONCURRENCY = 3
-_non_urgent_slots = threading.BoundedSemaphore(NON_URGENT_MAX_CONCURRENCY)
+# 闸门是显式声明，不再靠「优先级数值小于多少」这种隐式规则：
+# 新增一个优先级不会悄悄掉进/跳出闸门，也不会把快照任务误关进批量闸门（P1-8）。
+GATE_NONE = None
+GATE_BULK = "bulk"
+
+
+def _consumer_worker_count() -> int:
+    try:
+        return int(settings.HUEY["consumer"]["workers"])
+    except Exception:
+        return 4
+
+
+# 批量任务最多同时跑 workers−1 个，留一个线程给用户可感知的任务
+NON_URGENT_SLOTS = max(_consumer_worker_count() - 1, 1)
+_non_urgent_slots = threading.BoundedSemaphore(NON_URGENT_SLOTS)
 
 # SingleFile does not support running multiple snapshot captures in parallel.
 # Temporary snapshots (adapter snapshot.enabled=false) bypass the dispatcher,
@@ -74,8 +82,16 @@ _non_urgent_slots = threading.BoundedSemaphore(NON_URGENT_MAX_CONCURRENCY)
 _TEMPORARY_SNAPSHOT_LOCK = threading.RLock()
 
 
-def acquire_non_urgent_slot() -> bool:
-    return _non_urgent_slots.acquire(blocking=False)
+def acquire_non_urgent_slot(timeout: float | None = None) -> bool:
+    """抢一个批量槽。
+
+    默认原地等 ``LD_BULK_SLOT_WAIT_SEC``（3 秒）：等满一次再退避，比「立刻
+    反弹 + 随机抖动」少掉一大半空转（实测反弹:执行曾达 1.8:1）。
+    timeout=0 即只试一次。
+    """
+    if timeout is None:
+        timeout = float(getattr(settings, "LD_BULK_SLOT_WAIT_SEC", 3))
+    return _non_urgent_slots.acquire(timeout=timeout)
 
 
 def release_non_urgent_slot():
@@ -125,6 +141,7 @@ def task(
     retry_delay=15,
     retry_backoff=4,
     priority=0,
+    gate=GATE_NONE,
     track_key=None,
     track_bookmark=None,
 ):
@@ -146,9 +163,19 @@ def task(
             run_id = None
             started_at = None
             try:
-                if huey_task is not None and huey_task.priority < PRIORITY_READING:
+                if gate == GATE_BULK:
+                    key_value = _derive(track_key, args, kwargs)
                     if not acquire_non_urgent_slot():
-                        raise RetryTask(delay=random.uniform(1, 3)) from None
+                        # 等满一次还没有槽：记一条 skipped（没真执行），
+                        # 退避重排，别在同一秒里反复反弹
+                        task_runs.record_skipped(
+                            fn.__name__,
+                            key=key_value or "",
+                            reason="no bulk slot",
+                            bookmark_id=_derive(track_bookmark, args, kwargs),
+                            priority=getattr(huey_task, "priority", None),
+                        )
+                        raise RetryTask(delay=random.uniform(2, 4)) from None
                     acquired_slot = True
 
                 # 记录从抢到槽之后才开始：等槽时间不该算进任务耗时
@@ -499,6 +526,7 @@ def _set_favicon_pending_for_enqueue(domain: str, force: bool = False) -> bool:
 @task(
     retries=0,
     priority=PRIORITY_FAVICON,
+    gate=GATE_BULK,
     track_key=lambda user_id, domain: f"domain:{domain}",
 )
 @task_lease.single_flight(lambda user_id, domain: f"favicon-domain:{domain}", ttl=180)
@@ -528,7 +556,13 @@ def _fetch_domain_favicon_task_unlocked(user_id: int, domain: str):
 
     logger.info("Fetching favicon for domain=%s", domain)
 
-    favicon_file = favicon_loader.fetch_and_save_favicon(domain)
+    try:
+        favicon_file = favicon_loader.fetch_and_save_favicon(domain)
+    except Exception:
+        # P2-6：抛异常时原来会停在 PENDING 且不记重试，reaper 只能无退避地重排。
+        # 这里把异常降级成「抓取失败」，走同一套退火记录（retry_count / next_retry_at）。
+        logger.warning("Favicon fetch errored for domain=%s", domain, exc_info=True)
+        favicon_file = None
 
     RETRY_DELAYS = FaviconCache.RETRY_DELAYS
     MAX_RETRIES = len(RETRY_DELAYS)
@@ -591,7 +625,11 @@ def schedule_bookmarks_without_favicons(user: User):
     task_dispatch.enqueue(_batch_load_favicons_task, user.id)
 
 
-@task(priority=PRIORITY_FAVICON, track_key=lambda user_id: f"user:{user_id}")
+@task(
+    priority=PRIORITY_FAVICON,
+    gate=GATE_BULK,
+    track_key=lambda user_id: f"user:{user_id}",
+)
 def _batch_load_favicons_task(user_id: int):
     from bookmarks.models import FaviconCache
 
@@ -651,7 +689,11 @@ def schedule_refresh_favicons(user: User):
     task_dispatch.enqueue(_batch_refresh_favicons_task, user.id)
 
 
-@task(priority=PRIORITY_FAVICON, track_key=lambda user_id: f"user:{user_id}")
+@task(
+    priority=PRIORITY_FAVICON,
+    gate=GATE_BULK,
+    track_key=lambda user_id: f"user:{user_id}",
+)
 def _batch_refresh_favicons_task(user_id: int):
     """刷新该用户书签涉及的所有域名的 favicon。"""
     user = User.objects.get(id=user_id)
@@ -833,7 +875,11 @@ def load_preview_image(
     )
 
 
-@task(priority=PRIORITY_PREVIEW, track_key=lambda filepath: os.path.basename(filepath))
+@task(
+    priority=PRIORITY_PREVIEW,
+    gate=GATE_BULK,
+    track_key=lambda filepath: os.path.basename(filepath),
+)
 def delete_preview_image_temp_file(filepath: str):
     logger.debug(
         f"Followed temporary preview image file will be deleted after a while: {filepath}"
@@ -845,6 +891,7 @@ def delete_preview_image_temp_file(filepath: str):
 
 @task(
     priority=PRIORITY_PREVIEW,
+    gate=GATE_BULK,
     track_key=lambda bookmark_id, force=False: f"bookmark:{bookmark_id}",
     track_bookmark=lambda bookmark_id, force=False: bookmark_id,
 )
@@ -914,7 +961,11 @@ def schedule_bookmarks_without_previews(user: User):
         task_dispatch.enqueue(_batch_load_preview_images_task, user.id)
 
 
-@task(priority=PRIORITY_PREVIEW, track_key=lambda user_id: f"user:{user_id}")
+@task(
+    priority=PRIORITY_PREVIEW,
+    gate=GATE_BULK,
+    track_key=lambda user_id: f"user:{user_id}",
+)
 def _batch_load_preview_images_task(user_id: int):
     user = User.objects.get(id=user_id)
     bookmarks = Bookmark.objects.filter(
@@ -1156,7 +1207,8 @@ def is_html_snapshot_feature_active() -> bool:
 
 
 def _trigger_html_snapshot_dispatcher(priority: int | None = None):
-    task_dispatch.enqueue(_html_snapshot_dispatcher_task, priority=priority)
+    """点一次派发：tick 立刻跑（delay=0），后续由 tick 自己续（自续 + 兜底）。"""
+    task_dispatch.enqueue_with_delay(_html_snapshot_tick_task, delay=0, priority=priority)
 
 
 def _is_snapshot_disabled_by_adapter(url: str, username: str = "") -> bool:
@@ -1193,10 +1245,6 @@ def _get_html_snapshot_cooldown_seconds(
 
     randint = randint_func or random.randint
     return randint(min_seconds, max_seconds)
-
-
-def _get_html_snapshot_dispatcher_tick_seconds() -> int:
-    return max(settings.LD_SNAPSHOT_DISPATCHER_TICK_SEC, 1)
 
 
 def _select_next_html_snapshot_asset(now, next_eligible_at: dict[str, object]):
@@ -1243,98 +1291,90 @@ def _select_next_html_snapshot_asset(now, next_eligible_at: dict[str, object]):
     return None, next_wake_at
 
 
-def _get_html_snapshot_dispatcher_sleep_seconds(now, next_wake_at) -> float:
-    remaining_seconds = max((next_wake_at - now).total_seconds(), 0)
-    if remaining_seconds == 0:
+def _get_html_snapshot_dispatcher_tick_seconds() -> int:
+    """最大空闲轮询间隔（秒）：冷却/重试最多等这么久再看一眼，不是循环步长。"""
+    return max(int(settings.LD_SNAPSHOT_DISPATCHER_TICK_SEC), 1)
+
+
+def _snapshot_tick_delay(now, next_wake_at) -> float | None:
+    if next_wake_at is None:
+        return None
+    remaining = (next_wake_at - now).total_seconds()
+    if remaining <= 0:
         return 0
-    return min(remaining_seconds, _get_html_snapshot_dispatcher_tick_seconds())
+    return min(remaining, float(_get_html_snapshot_dispatcher_tick_seconds()))
 
 
-def _html_snapshot_dispatcher_heartbeat_timeout() -> float:
-    """心跳超时阈值：至少 MIN_TIMEOUT，且不小于 10 个 tick。
-
-    循环每次 sleep 最长一个 tick，正常情况下心跳间隔远小于该阈值；
-    超时只可能是持有者已经死了。
-    """
-    tick = _get_html_snapshot_dispatcher_tick_seconds()
-    return max(float(HTML_SNAPSHOT_DISPATCHER_HEARTBEAT_MIN_TIMEOUT_SEC), tick * 10.0)
+# 域名冷却在进程内记忆：tick 单飞 + 单 consumer，进程重启丢掉也无妨
+# （只是重新冷却一次，不会重复抓）。
+_snapshot_domain_eligible_at: dict[str, object] = {}
 
 
-def _touch_html_snapshot_dispatcher_heartbeat():
-    huey.put(HTML_SNAPSHOT_DISPATCHER_HEARTBEAT_KEY, time.time())
+def reset_snapshot_tick_state() -> None:
+    """清空进程内的单域冷却状态（测试与维护用）。"""
+    _snapshot_domain_eligible_at.clear()
+
+SNAPSHOT_TICK_LEASE = "snapshot-tick"
 
 
-def _html_snapshot_dispatcher_lock_is_stale() -> bool:
-    """锁还在，但写心跳的持有者已经不在了（或从未写过心跳）。"""
-    last = huey.get(HTML_SNAPSHOT_DISPATCHER_HEARTBEAT_KEY, peek=True)
-    if last is None:
-        return True
-    if isinstance(last, bytes):
-        last = last.decode("utf-8", "ignore")
-    try:
-        return time.time() - float(last) > _html_snapshot_dispatcher_heartbeat_timeout()
-    except (TypeError, ValueError):
-        return True
-
-
-def _run_html_snapshot_dispatcher_loop(
+def _run_html_snapshot_tick(
     now_func: Callable[[], object] | None = None,
-    sleep_func: Callable[[float], None] | None = None,
     cooldown_func: Callable[[], int] | None = None,
-):
-    """
-    调度器主循环：持续消费待处理快照，直到队列清空。
+) -> float | None:
+    """跑一步派发：抓一张，或者算出下次该在多久之后再看。
 
-    工作逻辑：
-      1. 从 pending 队列中选出下一个可执行资产（跳过冷却中的域名）
-      2. 选中 → 提交任务，记录该域名的下次可用时间
-      3. 无可执行资产 → 计算最早唤醒时间，sleep 等待后重试
-      4. 队列完全为空 → 退出循环
+    返回 None 表示「彻底没活」——不排下一跳，等每分钟的兜底任务重新点火。
     """
     now_func = now_func or timezone.now
-    sleep_func = sleep_func or time.sleep
     cooldown_func = cooldown_func or _get_html_snapshot_cooldown_seconds
-    next_eligible_at: dict[str, object] = {}
+    now = now_func()
+    asset, next_wake_at = _select_next_html_snapshot_asset(
+        now, _snapshot_domain_eligible_at
+    )
+    if asset is None:
+        return _snapshot_tick_delay(now, next_wake_at)
 
-    while True:
-        _touch_html_snapshot_dispatcher_heartbeat()
-        now = now_func()
-        asset, next_wake_at = _select_next_html_snapshot_asset(now, next_eligible_at)
-        if asset is None:
-            if next_wake_at is None:
-                return
-            sleep_seconds = _get_html_snapshot_dispatcher_sleep_seconds(
-                now, next_wake_at
-            )
-            if sleep_seconds > 0:
-                sleep_func(sleep_seconds)
-            continue
+    domain = get_registrable_domain(asset.bookmark.url)
+    _snapshot_domain_eligible_at[domain] = now_func() + timedelta(
+        seconds=cooldown_func()
+    )
+    _create_html_snapshot_task(asset.id)
 
-        domain = get_registrable_domain(asset.bookmark.url)
-        _create_html_snapshot_task(asset.id)
-        next_eligible_at[domain] = now_func() + timedelta(seconds=cooldown_func())
+    still_pending = BookmarkAsset.objects.filter(
+        asset_type=BookmarkAsset.TYPE_SNAPSHOT,
+        status=BookmarkAsset.STATUS_PENDING,
+    ).exists()
+    return 0 if still_pending else None
 
 
 @task(
     retries=0,
     retry_delay=0,
     priority=PRIORITY_CORE,
-    track_key=lambda: "snapshot-dispatcher",
+    track_key=lambda: "snapshot-tick",
 )
-def _html_snapshot_dispatcher_task():
-    for attempt in (1, 2):
-        try:
-            with HTML_SNAPSHOT_DISPATCHER_LOCK:
-                _run_html_snapshot_dispatcher_loop()
-                return
-        except TaskLockedException:
-            if attempt == 2 or not _html_snapshot_dispatcher_lock_is_stale():
-                logger.debug("HTML snapshot dispatcher already running.")
-                return
-            logger.warning(
-                "Releasing stale HTML snapshot dispatcher lock (holder heartbeat expired)."
-            )
-            HTML_SNAPSHOT_DISPATCHER_LOCK.clear()
+def _html_snapshot_tick_task():
+    """一步派发：拿 snapshot-tick 租约 → 抓一张 → 决定下一跳。
+
+    不许断链：抓成功、抓失败、被跳过，都按结果决定下一跳；
+    互斥交给租约，不再用 huey 锁 + 心跳强拆。
+    """
+    handle = task_lease.acquire(SNAPSHOT_TICK_LEASE, ttl=120, timeout=0)
+    if handle is None:
+        return task_lease.TaskSkipped("snapshot tick already running")
+    next_delay: float | None = None
+    try:
+        # 抓一张是在 tick 里同步做的（最长可达 before-hook 60s + 浏览器 30s），
+        # 必须续租，否则正常的长抓取会被 TTL 抢走，变成两个 tick 同时抓
+        handle.start_heartbeat()
+        next_delay = _run_html_snapshot_tick()
+    except Exception:
+        logger.exception("HTML snapshot tick failed, will check again later")
+        next_delay = float(_get_html_snapshot_dispatcher_tick_seconds())
+    finally:
+        handle.release()
+    if next_delay is not None:
+        task_dispatch.enqueue_with_delay(_html_snapshot_tick_task, delay=next_delay)
 
 
 def create_html_snapshot(bookmark: Bookmark, priority: int | None = None):
@@ -1489,7 +1529,7 @@ def _create_html_snapshot_task(asset_id: int):
             asset.save()
             logger.warning(
                 f"Snapshot failed, will retry #{asset.retry_count} at {asset.next_retry_at}. "
-                f"url={asset.bookmark.url}"
+                f"url={asset.bookmark.url} error={error}"
             )
         else:
             # 已达最大重试次数，保持 STATUS_FAILURE（由 assets.create_snapshot 设置）

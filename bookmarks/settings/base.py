@@ -440,7 +440,24 @@ LD_SNAPSHOT_DOMAIN_COOLDOWN_MIN_SEC = int(
 LD_SNAPSHOT_DOMAIN_COOLDOWN_MAX_SEC = int(
     os.getenv("LD_SNAPSHOT_DOMAIN_COOLDOWN_MAX_SEC", 10)
 )
-LD_SNAPSHOT_DISPATCHER_TICK_SEC = int(os.getenv("LD_SNAPSHOT_DISPATCHER_TICK_SEC", 1))
+# 快照派发的最大空闲轮询间隔：冷却/重试最多等这么久再看一眼，
+# 不再是「循环 sleep 的步长」（旧实现会把它当成 1 秒空转来源）
+LD_SNAPSHOT_DISPATCHER_TICK_SEC = int(
+    os.getenv("LD_SNAPSHOT_DISPATCHER_TICK_SEC", 30)
+)
+# 后台抓网页的预算：后台少试一次、短超时；前台沿用站点配置（默认 3 次 / 30s）
+LD_BACKGROUND_METADATA_MAX_RETRIES = int(
+    os.getenv("LD_BACKGROUND_METADATA_MAX_RETRIES", 1)
+)
+LD_BACKGROUND_METADATA_TIMEOUT_SEC = int(
+    os.getenv("LD_BACKGROUND_METADATA_TIMEOUT_SEC", 10)
+)
+# 文章等快照的最长容忍时间：超过就这么算「回调丢了」，reaper 每分钟收敛一次
+READER_SNAPSHOT_DEFER_TIMEOUT_SEC = int(
+    os.getenv("READER_SNAPSHOT_DEFER_TIMEOUT_SEC", 900)
+)
+# 批量任务抢不到并发槽时原地等多久：等满一次再退避重排
+LD_BULK_SLOT_WAIT_SEC = float(os.getenv("LD_BULK_SLOT_WAIT_SEC", 3))
 LD_METADATA_DOMAIN_COOLDOWN_SEC = int(
     os.getenv("LD_METADATA_DOMAIN_COOLDOWN_SEC", 0)
 )

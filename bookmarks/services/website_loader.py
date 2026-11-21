@@ -39,6 +39,7 @@ from site_adapters.services.execution_log import log_execution
 
 logger = logging.getLogger(__name__)
 
+
 # ---------------------------------------------------------------------------
 # HTTP engine: curl_cffi (Chrome fingerprint) with requests fallback
 # ---------------------------------------------------------------------------
@@ -64,7 +65,9 @@ def _is_transport_exception(exc) -> bool:
     if isinstance(exc, requests.exceptions.RequestException):
         return True
     try:
-        from curl_cffi.requests.exceptions import RequestException as _CurlCffiRequestException
+        from curl_cffi.requests.exceptions import (
+            RequestException as _CurlCffiRequestException,
+        )
     except ImportError:
         return False
     return isinstance(exc, _CurlCffiRequestException)
@@ -80,8 +83,9 @@ def _has_explicit_user_agent(config) -> bool:
     return bool((config or {}).get("headers", {}).get("User-Agent"))
 
 
-def _open_http_stream(url: str, timeout, headers, cookies, proxies, config=None,
-                      method: str = "GET"):
+def _open_http_stream(
+    url: str, timeout, headers, cookies, proxies, config=None, method: str = "GET"
+):
     """Open a streaming request for page loading.
 
     method: "GET" (default) or "HEAD"; dispatched onto the selected engine.
@@ -117,7 +121,8 @@ def _open_http_stream(url: str, timeout, headers, cookies, proxies, config=None,
         except Exception as exc:
             logger.warning(
                 "curl_cffi request failed, falling back to requests. url=%s: %s",
-                url, exc,
+                url,
+                exc,
             )
     sender = getattr(requests, method.lower())
     # requests 引擎无 TLS 指纹伪装：非显式 UA 回落内置默认；显式 UA 保留。
@@ -137,6 +142,7 @@ def _open_http_stream(url: str, timeout, headers, cookies, proxies, config=None,
     )
     resp._http_engine = "requests"
     return resp
+
 
 # Per-domain rate limiter for metadata requests
 _domain_last_request: dict[str, float] = {}
@@ -186,13 +192,13 @@ def _wait_for_domain(domain: str):
         else:
             _domain_last_request[domain] = now
     if wait > 0:
-        logger.debug('Rate limit: sleeping %.1fs for %s', wait, domain)
+        logger.debug("Rate limit: sleeping %.1fs for %s", wait, domain)
         time.sleep(wait)
-
 
 
 def _record_domain_request(domain: str):
     _domain_last_request[domain] = time.monotonic()
+
 
 class RetryableMetadataError(Exception):
     def __init__(self, message="", status_code=None):
@@ -244,7 +250,6 @@ class WebsiteMetadata:
         }
 
 
-
 def _empty_metadata(url: str, error: str | None = None):
     return WebsiteMetadata(
         url=url,
@@ -261,26 +266,26 @@ def _apply_metadata_before_result(url: str, config: dict, result) -> None:
     if not isinstance(result, dict):
         return
     for key, value in result.items():
-        if key.startswith('_'):
+        if key.startswith("_"):
             continue
-        if key == 'request_url':
-            config['request_url'] = value
-            if isinstance(value, str) and value.startswith(('http://', 'https://')):
-                config['_request_url'] = value
+        if key == "request_url":
+            config["request_url"] = value
+            if isinstance(value, str) and value.startswith(("http://", "https://")):
+                config["_request_url"] = value
             else:
                 resolved = apply_request_url(url, value)
                 if resolved:
-                    config['_request_url'] = resolved
-        elif key == 'rewrite_url':
-            config['rewrite_url'] = value
+                    config["_request_url"] = resolved
+        elif key == "rewrite_url":
+            config["rewrite_url"] = value
             resolved = apply_rewrite_url(url, value)
             if resolved:
-                config['_rewrite_url'] = resolved
-        elif key == 'user_cookie':
-            config['_user_cookie'] = value
-            config['user_cookie'] = value
-        elif key == 'headers' and isinstance(value, dict):
-            config.setdefault('headers', {}).update(value)
+                config["_rewrite_url"] = resolved
+        elif key == "user_cookie":
+            config["_user_cookie"] = value
+            config["user_cookie"] = value
+        elif key == "headers" and isinstance(value, dict):
+            config.setdefault("headers", {}).update(value)
         else:
             config[key] = value
 
@@ -290,19 +295,23 @@ def _normalize_metadata_result(url: str, metadata, source: str):
         return metadata
     if isinstance(metadata, dict):
         return WebsiteMetadata(
-            url=metadata.get('url') or url,
-            title=metadata.get('title'),
-            description=metadata.get('description'),
-            author=metadata.get('author'),
-            preview_image=metadata.get('image') or metadata.get('preview_image'),
+            url=metadata.get("url") or url,
+            title=metadata.get("title"),
+            description=metadata.get("description"),
+            author=metadata.get("author"),
+            preview_image=metadata.get("image") or metadata.get("preview_image"),
         )
 
     if metadata is None:
-        logger.warning("Metadata loader returned no result. url=%s source=%s", url, source)
+        logger.warning(
+            "Metadata loader returned no result. url=%s source=%s", url, source
+        )
     else:
         logger.warning(
             "Metadata loader returned invalid result. url=%s source=%s type=%s",
-            url, source, type(metadata).__name__,
+            url,
+            source,
+            type(metadata).__name__,
         )
 
     return _empty_metadata(url)
@@ -316,22 +325,35 @@ def _metadata_dict_is_empty(result: dict) -> bool:
     )
 
 
-def _load_with_hooks(url: str, config: dict, scripts: list, username: str = '',
-                     ignore_cache: bool = False) -> WebsiteMetadata:
+def _load_with_hooks(
+    url: str,
+    config: dict,
+    scripts: list,
+    username: str = "",
+    ignore_cache: bool = False,
+) -> WebsiteMetadata:
     """Execute metadata pipeline with hook scripts.
 
     Order: before hooks → [replace or built-in engine] → after hooks
     """
     # Replace hooks issue their own HTTP requests, so acquire an auto cookie
     # before executing them when no credential is available yet.
-    if config.get("cookie", {}).get("type") == "auto" and not _cookie_string_from_config(config):
+    if config.get("cookie", {}).get(
+        "type"
+    ) == "auto" and not _cookie_string_from_config(config):
         try:
             verify_and_refresh(
                 cookie_config=config.get("cookie"),
                 url=config.get("_request_url", url),
                 domain_key=config.get("_domain_key"),
                 credential_domain=config.get("_credential_domain", ""),
-                verify_context={"url": url, "status": 0, "title": "", "body_preview": "", "http_engine": config.get("http_engine")},
+                verify_context={
+                    "url": url,
+                    "status": 0,
+                    "title": "",
+                    "body_preview": "",
+                    "http_engine": config.get("http_engine"),
+                },
                 username=username,
                 scope=config.get("_effective_cookie_scope", ""),
             )
@@ -339,42 +361,50 @@ def _load_with_hooks(url: str, config: dict, scripts: list, username: str = '',
             # rebuilt config makes it visible to the hook below.
             refreshed_config = get_metadata_config(url, username=username)
             if refreshed_config:
-                config = refreshed_config
+                config = _cap_metadata_timeout(refreshed_config)
         except Exception:
-            logger.exception(
-                "Metadata preflight cookie refresh failed. url=%s", url
-            )
+            logger.exception("Metadata preflight cookie refresh failed. url=%s", url)
 
     # 1. Run before hooks
     for entry in scripts:
-        if entry.get('hook') != 'before':
+        if entry.get("hook") != "before":
             continue
-        script_path = entry.get('path', '')
+        script_path = entry.get("path", "")
         if not script_path or not os.path.exists(script_path):
             continue
         logger.debug("Running metadata before hook: %s", script_path)
         hook_timeout = resolve_hook_timeout(entry, config)
-        result = run_script(script_path, hook_name='before', url=url,
-                            config=dict(config), timeout=hook_timeout)
+        result = run_script(
+            script_path,
+            hook_name="before",
+            url=url,
+            config=dict(config),
+            timeout=hook_timeout,
+        )
         _apply_metadata_before_result(url, config, result)
         if logger.isEnabledFor(logging.DEBUG):
             logger.debug("After before hook, config keys: %s", list(config.keys()))
 
     # 2. Run replace hook or built-in engine
-    has_replace = any(e.get('hook') == 'replace' for e in scripts)
+    has_replace = any(e.get("hook") == "replace" for e in scripts)
     hook_error = None
 
     if has_replace:
         for entry in scripts:
-            if entry.get('hook') != 'replace':
+            if entry.get("hook") != "replace":
                 continue
-            script_path = entry.get('path', '')
+            script_path = entry.get("path", "")
             if not script_path or not os.path.exists(script_path):
                 continue
             logger.debug("Running metadata replace hook: %s", script_path)
             hook_timeout = resolve_hook_timeout(entry, config)
-            result = run_script(script_path, hook_name='replace', url=url,
-                                config=dict(config), timeout=hook_timeout)
+            result = run_script(
+                script_path,
+                hook_name="replace",
+                url=url,
+                config=dict(config),
+                timeout=hook_timeout,
+            )
             # Replace hooks own their HTTP requests, so an empty result with an
             # auto cookie can mean the saved token was rejected. Refresh once
             # and retry before giving up.
@@ -394,7 +424,13 @@ def _load_with_hooks(url: str, config: dict, scripts: list, username: str = '',
                         url=config.get("_request_url", url),
                         domain_key=config.get("_domain_key"),
                         credential_domain=config.get("_credential_domain", ""),
-                        verify_context={"url": url, "status": 0, "title": "", "body_preview": "", "http_engine": config.get("http_engine")},
+                        verify_context={
+                            "url": url,
+                            "status": 0,
+                            "title": "",
+                            "body_preview": "",
+                            "http_engine": config.get("http_engine"),
+                        },
                         username=username,
                         scope=config.get("_effective_cookie_scope", ""),
                         force_refresh=True,
@@ -403,7 +439,7 @@ def _load_with_hooks(url: str, config: dict, scripts: list, username: str = '',
                         config["_user_cookie"] = new_cookie
                         result = run_script(
                             script_path,
-                            hook_name='replace',
+                            hook_name="replace",
                             url=url,
                             config=dict(config),
                             timeout=hook_timeout,
@@ -416,11 +452,21 @@ def _load_with_hooks(url: str, config: dict, scripts: list, username: str = '',
                     hook_error = str(result["error"])
                     metadata = _empty_metadata(url)
                 else:
-                    result['title'] = apply_rewrite(result.get('title'), config.get('rewrite_title'))
-                    result['description'] = apply_rewrite(result.get('description'), config.get('rewrite_description'))
-                    result['author'] = apply_rewrite(result.get('author'), config.get('rewrite_author'))
-                    result['image'] = apply_rewrite(result.get('image'), config.get('rewrite_image'))
-                    metadata = _normalize_metadata_result(url, result, source=script_path)
+                    result["title"] = apply_rewrite(
+                        result.get("title"), config.get("rewrite_title")
+                    )
+                    result["description"] = apply_rewrite(
+                        result.get("description"), config.get("rewrite_description")
+                    )
+                    result["author"] = apply_rewrite(
+                        result.get("author"), config.get("rewrite_author")
+                    )
+                    result["image"] = apply_rewrite(
+                        result.get("image"), config.get("rewrite_image")
+                    )
+                    metadata = _normalize_metadata_result(
+                        url, result, source=script_path
+                    )
             else:
                 return _empty_metadata(url)
             break  # Only one replace allowed
@@ -440,25 +486,25 @@ def _load_with_hooks(url: str, config: dict, scripts: list, username: str = '',
         metadata = _empty_metadata(url)
 
     result_dict = {
-        'title': metadata.title,
-        'description': metadata.description,
-        'author': metadata.author,
-        'image': metadata.preview_image,
-        'url': metadata.url,
-        'error': hook_error,
+        "title": metadata.title,
+        "description": metadata.description,
+        "author": metadata.author,
+        "image": metadata.preview_image,
+        "url": metadata.url,
+        "error": hook_error,
     }
 
     for entry in scripts:
-        if entry.get('hook') != 'after':
+        if entry.get("hook") != "after":
             continue
-        script_path = entry.get('path', '')
+        script_path = entry.get("path", "")
         if not script_path or not os.path.exists(script_path):
             continue
         logger.debug("Running metadata after hook: %s", script_path)
         hook_timeout = resolve_hook_timeout(entry, config)
         after_result = run_script(
             script_path,
-            hook_name='after',
+            hook_name="after",
             url=url,
             config=dict(config),
             result_dict=result_dict,
@@ -468,12 +514,12 @@ def _load_with_hooks(url: str, config: dict, scripts: list, username: str = '',
             result_dict.update(after_result)
 
     return WebsiteMetadata(
-        url=result_dict.get('url') or url,
-        title=result_dict.get('title'),
-        description=result_dict.get('description'),
-        author=result_dict.get('author'),
-        preview_image=result_dict.get('image'),
-        error=result_dict.get('error'),
+        url=result_dict.get("url") or url,
+        title=result_dict.get("title"),
+        description=result_dict.get("description"),
+        author=result_dict.get("author"),
+        preview_image=result_dict.get("image"),
+        error=result_dict.get("error"),
     )
 
 
@@ -481,13 +527,15 @@ def _metadata_config_cache_key(config: dict) -> str:
     return json.dumps(config, sort_keys=True, separators=(",", ":"), default=str)
 
 
-def load_website_metadata(url: str, ignore_cache: bool = False, username: str = ''):
-    config = get_metadata_config(url, username=username)
+def load_website_metadata(url: str, ignore_cache: bool = False, username: str = ""):
+    config = _cap_metadata_timeout(get_metadata_config(url, username=username))
 
     if config:
         scripts = config.get("scripts")
         if scripts:
-            return _load_with_hooks(url, config, scripts, username=username, ignore_cache=ignore_cache)
+            return _load_with_hooks(
+                url, config, scripts, username=username, ignore_cache=ignore_cache
+            )
 
         loader_file = config.get("script")
         if loader_file:
@@ -496,26 +544,45 @@ def load_website_metadata(url: str, ignore_cache: bool = False, username: str = 
                 load_full = config.get("load_full_page", True) if config else True
                 body = load_page(url, config, load_full_page=load_full)
                 if loader_path.endswith(".js"):
-                    result = run_script(loader_path, url=url, config=config, html_content=body)
+                    result = run_script(
+                        loader_path, url=url, config=config, html_content=body
+                    )
                     if result and isinstance(result, dict):
                         return WebsiteMetadata(
-                            url=result.get('url') or url,
-                            title=apply_rewrite(result.get('title'), config.get('rewrite_title')),
-                            description=apply_rewrite(result.get('description'), config.get('rewrite_description')),
-                            author=apply_rewrite(result.get('author'), config.get('rewrite_author')),
+                            url=result.get("url") or url,
+                            title=apply_rewrite(
+                                result.get("title"), config.get("rewrite_title")
+                            ),
+                            description=apply_rewrite(
+                                result.get("description"),
+                                config.get("rewrite_description"),
+                            ),
+                            author=apply_rewrite(
+                                result.get("author"), config.get("rewrite_author")
+                            ),
                             preview_image=apply_rewrite(
-                                result.get('preview_image') or result.get('image'),
-                                config.get('rewrite_image'),
+                                result.get("preview_image") or result.get("image"),
+                                config.get("rewrite_image"),
                             ),
                         )
                     return _empty_metadata(url)
-                result = run_script(loader_path, url=url, config=config, html_content=body)
+                result = run_script(
+                    loader_path, url=url, config=config, html_content=body
+                )
                 if result:
                     if isinstance(result, dict):
-                        result['title'] = apply_rewrite(result.get('title'), config.get('rewrite_title'))
-                        result['description'] = apply_rewrite(result.get('description'), config.get('rewrite_description'))
-                        result['author'] = apply_rewrite(result.get('author'), config.get('rewrite_author'))
-                        result['image'] = apply_rewrite(result.get('image'), config.get('rewrite_image'))
+                        result["title"] = apply_rewrite(
+                            result.get("title"), config.get("rewrite_title")
+                        )
+                        result["description"] = apply_rewrite(
+                            result.get("description"), config.get("rewrite_description")
+                        )
+                        result["author"] = apply_rewrite(
+                            result.get("author"), config.get("rewrite_author")
+                        )
+                        result["image"] = apply_rewrite(
+                            result.get("image"), config.get("rewrite_image")
+                        )
                     return _normalize_metadata_result(url, result, source=loader_path)
                 return _empty_metadata(url)
         else:
@@ -537,7 +604,7 @@ def rewrite_website_metadata(
     url: str,
     title: str | None,
     description: str | None,
-    username: str = '',
+    username: str = "",
     author: str | None = None,
 ) -> WebsiteMetadata:
     """对客户端（浏览器）提供的元数据应用站点配置的 rewrite_* 规则。
@@ -565,12 +632,12 @@ def _config_cache_key(config: dict) -> str:
 
 # Caching metadata avoids scraping again when saving bookmarks
 @lru_cache(maxsize=10)
-def _load_website_metadata_cached(url: str, username: str = ''):
+def _load_website_metadata_cached(url: str, username: str = ""):
     return _load_website_metadata(url, username=username)
 
 
 @lru_cache(maxsize=10)
-def _load_website_metadata_config_cached(url: str, config_key: str, username: str = ''):
+def _load_website_metadata_config_cached(url: str, config_key: str, username: str = ""):
     return _load_website_metadata(url, json.loads(config_key), username=username)
 
 
@@ -578,7 +645,39 @@ _METADATA_MAX_RETRIES = 3
 _METADATA_RETRY_BASE_DELAY = 1.0  # seconds, doubles each attempt
 
 
-def _load_website_metadata(url: str, config: dict = None, username: str = '', include_sources: bool = False):
+def _metadata_budget() -> tuple[int, int | None]:
+    """抓网页的预算：后台任务少试一次、短超时；前台保持站点配置（默认 30s / 3 次）。
+
+    后台（huey 任务）由 ``task_lease.background_scope()`` 标记；一条死链在后台
+    最多占 ``(1 + LD_BACKGROUND_METADATA_MAX_RETRIES) × 10s``，不再重试到 3 次。
+    """
+    from bookmarks.services import task_lease
+
+    if not task_lease.in_background():
+        return _METADATA_MAX_RETRIES, None
+    max_retries = int(getattr(settings, "LD_BACKGROUND_METADATA_MAX_RETRIES", 1))
+    timeout = int(getattr(settings, "LD_BACKGROUND_METADATA_TIMEOUT_SEC", 10))
+    return max(max_retries, 0), max(timeout, 1)
+
+
+def _cap_metadata_timeout(config):
+    """把后台预算压进站点 config 的 timeout；不修改调用方持有的 dict。"""
+    _, timeout_cap = _metadata_budget()
+    if not timeout_cap or not isinstance(config, dict):
+        return config
+    current = config.get("timeout")
+    if current is not None and current <= timeout_cap:
+        return config
+    capped = dict(config)
+    capped["timeout"] = timeout_cap
+    return capped
+
+
+def _load_website_metadata(
+    url: str, config: dict = None, username: str = "", include_sources: bool = False
+):
+    max_retries, _ = _metadata_budget()
+    config = _cap_metadata_timeout(config)
     fetch_url = config.get("_request_url", url) if config else url
     load_full = config.get("load_full_page", True) if config else True
     page_text = None
@@ -591,23 +690,39 @@ def _load_website_metadata(url: str, config: dict = None, username: str = '', in
             cookie_str = _cookie_string_from_config(config)
             if not cookie_str and cookie_config.get("refresh"):
                 domain_key = config.get("_domain_key")
-                logger.info("No cookie for auto site %s, acquiring via browser refresh", domain_key)
+                logger.info(
+                    "No cookie for auto site %s, acquiring via browser refresh",
+                    domain_key,
+                )
                 new_cookie = verify_and_refresh(
-                    cookie_config=cookie_config, url=fetch_url, domain_key=domain_key,
+                    cookie_config=cookie_config,
+                    url=fetch_url,
+                    domain_key=domain_key,
                     credential_domain=config.get("_credential_domain", ""),
-                    verify_context={"url": fetch_url, "status": 0, "title": "", "body_preview": "", "http_engine": config.get("http_engine")},
+                    verify_context={
+                        "url": fetch_url,
+                        "status": 0,
+                        "title": "",
+                        "body_preview": "",
+                        "http_engine": config.get("http_engine"),
+                    },
                     username=username,
-                    scope=config.get('_effective_cookie_scope', ''),
+                    scope=config.get("_effective_cookie_scope", ""),
                 )
                 if new_cookie:
                     config["_user_cookie"] = new_cookie
-                    logger.info("Pre-flight acquired cookie for %s, proceeding with request", domain_key)
+                    logger.info(
+                        "Pre-flight acquired cookie for %s, proceeding with request",
+                        domain_key,
+                    )
                 else:
-                    logger.warning("Pre-flight failed to acquire cookie for %s", domain_key)
+                    logger.warning(
+                        "Pre-flight failed to acquire cookie for %s", domain_key
+                    )
     except Exception as e:
         logger.error("Pre-flight cookie acquisition error for %s: %s", url, e)
 
-    for attempt in range(_METADATA_MAX_RETRIES + 1):
+    for attempt in range(max_retries + 1):
         try:
             start = timezone.now()
             page_text = load_page(fetch_url, config, load_full_page=load_full)
@@ -617,17 +732,21 @@ def _load_website_metadata(url: str, config: dict = None, username: str = '', in
             break
         except RetryableMetadataError as exc:
             last_exc = exc
-            if attempt < _METADATA_MAX_RETRIES:
-                delay = _METADATA_RETRY_BASE_DELAY * (2 ** attempt)
+            if attempt < max_retries:
+                delay = _METADATA_RETRY_BASE_DELAY * (2**attempt)
                 logger.info(
                     "Retryable error (attempt %d/%d), retrying in %.1fs. url=%s",
-                    attempt + 1, _METADATA_MAX_RETRIES, delay, url,
+                    attempt + 1,
+                    max_retries,
+                    delay,
+                    url,
                 )
                 time.sleep(delay)
             else:
                 logger.warning(
                     "All %d retries exhausted. url=%s",
-                    _METADATA_MAX_RETRIES, url,
+                    max_retries,
+                    url,
                 )
         except NonRetryableMetadataError as exc:
             logger.info("Metadata request failed without retry. url=%s", exc_info=exc)
@@ -638,24 +757,31 @@ def _load_website_metadata(url: str, config: dict = None, username: str = '', in
             # verify_and_refresh, but load_page raises before that runs.
             cookie_config = config.get("cookie") if config else {}
             invalid_status = (
-                cookie_config.get("verify", {})
-                .get("http_head_probe", {})
-                .get("invalid_status", [401, 403])
-            ) if cookie_config else [401, 403]
+                (
+                    cookie_config.get("verify", {})
+                    .get("http_head_probe", {})
+                    .get("invalid_status", [401, 403])
+                )
+                if cookie_config
+                else [401, 403]
+            )
 
             if (
                 cookie_config
                 and _should_refresh_cookie(cookie_config)
                 and exc.status_code in invalid_status
-                and attempt < _METADATA_MAX_RETRIES
+                and attempt < max_retries
             ):
                 domain_key = config.get("_domain_key")
                 logger.info(
                     "Non-retryable status %s for %s, attempting cookie refresh",
-                    exc.status_code, domain_key,
+                    exc.status_code,
+                    domain_key,
                 )
                 new_cookie = verify_and_refresh(
-                    cookie_config=cookie_config, url=fetch_url, domain_key=domain_key,
+                    cookie_config=cookie_config,
+                    url=fetch_url,
+                    domain_key=domain_key,
                     credential_domain=config.get("_credential_domain", ""),
                     verify_context={
                         "url": fetch_url,
@@ -672,13 +798,15 @@ def _load_website_metadata(url: str, config: dict = None, username: str = '', in
                     config["_user_cookie"] = new_cookie
                     logger.info(
                         "Cookie refreshed for %s after %s, retrying request",
-                        domain_key, exc.status_code,
+                        domain_key,
+                        exc.status_code,
                     )
                     continue
                 else:
                     logger.warning(
                         "Cookie refresh failed for %s after %s",
-                        domain_key, exc.status_code,
+                        domain_key,
+                        exc.status_code,
                     )
 
             if include_sources:
@@ -691,15 +819,21 @@ def _load_website_metadata(url: str, config: dict = None, username: str = '', in
             return _empty_metadata(url, error=str(exc))
 
     if last_exc is not None:
-        logger.warning("All %d retries exhausted, returning empty metadata. url=%s", _METADATA_MAX_RETRIES, url)
+        logger.warning(
+            "All %d retries exhausted, returning empty metadata. url=%s",
+            max_retries,
+            url,
+        )
         if include_sources:
             return _empty_metadata(url), {"error": str(last_exc)}
         return _empty_metadata(url, error=str(last_exc))
 
     try:
         start = timezone.now()
-        title, description, preview_image, author, sources = _parse_metadata_from_content(
-            page_text, fetch_url, config, include_sources=True
+        title, description, preview_image, author, sources = (
+            _parse_metadata_from_content(
+                page_text, fetch_url, config, include_sources=True
+            )
         )
 
         cookie_config = config.get("cookie") if config else {}
@@ -713,17 +847,24 @@ def _load_website_metadata(url: str, config: dict = None, username: str = '', in
                 "http_engine": config.get("http_engine"),
             }
             before = _cookie_string_from_config(config)
-            after = verify_and_refresh(cookie_config=cookie_config, url=fetch_url,
-                                       domain_key=domain_key, verify_context=verify_context,
-                                       credential_domain=config.get("_credential_domain", ""),
-                                       username=username, scope=config.get('_effective_cookie_scope', ''))
+            after = verify_and_refresh(
+                cookie_config=cookie_config,
+                url=fetch_url,
+                domain_key=domain_key,
+                verify_context=verify_context,
+                credential_domain=config.get("_credential_domain", ""),
+                username=username,
+                scope=config.get("_effective_cookie_scope", ""),
+            )
             if after and after != before:
                 # 写回 config：钩子（及调用方）要看到引擎实际使用的最新凭据
                 config["_user_cookie"] = after
                 retry_config = dict(config)
                 page_text = load_page(fetch_url, retry_config, load_full_page=load_full)
-                title, description, preview_image, author, sources = _parse_metadata_from_content(
-                    page_text, fetch_url, retry_config, include_sources=True
+                title, description, preview_image, author, sources = (
+                    _parse_metadata_from_content(
+                        page_text, fetch_url, retry_config, include_sources=True
+                    )
                 )
 
         end = timezone.now()
@@ -742,10 +883,10 @@ def _load_website_metadata(url: str, config: dict = None, username: str = '', in
         return _empty_metadata(url, error=str(exc))
 
     if config:
-        title = apply_rewrite(title, config.get('rewrite_title'))
-        description = apply_rewrite(description, config.get('rewrite_description'))
-        author = apply_rewrite(author, config.get('rewrite_author'))
-        preview_image = apply_rewrite(preview_image, config.get('rewrite_image'))
+        title = apply_rewrite(title, config.get("rewrite_title"))
+        description = apply_rewrite(description, config.get("rewrite_description"))
+        author = apply_rewrite(author, config.get("rewrite_author"))
+        preview_image = apply_rewrite(preview_image, config.get("rewrite_image"))
 
     metadata = WebsiteMetadata(
         url=(config.get("_rewrite_url") if config else None) or url,
@@ -759,7 +900,7 @@ def _load_website_metadata(url: str, config: dict = None, username: str = '', in
     return metadata
 
 
-def fetch_page_html(url: str, config: dict = None, username: str = '') -> str:
+def fetch_page_html(url: str, config: dict = None, username: str = "") -> str:
     """获取页面 HTML 文本供下游解析（如 reader 模式）。
 
     复用 metadata 抓取通路：http_engine（curl_cffi）、auto cookie 预取、
@@ -768,6 +909,7 @@ def fetch_page_html(url: str, config: dict = None, username: str = '') -> str:
     """
     if config is None:
         from site_adapters.services.config.resolver import get_reader_config
+
         config = get_reader_config(url, username=username) or {}
     fetch_url = config.get("_request_url") or url
     load_full = config.get("load_full_page", True)
@@ -775,52 +917,82 @@ def fetch_page_html(url: str, config: dict = None, username: str = '') -> str:
     scope = config.get("_effective_cookie_scope", "")
 
     # Pre-flight: auto cookie 站点无凭据时先浏览器刷新
-    if (cookie_config.get("type") == "auto" and cookie_config.get("refresh")
-            and not _cookie_string_from_config(config)):
+    if (
+        cookie_config.get("type") == "auto"
+        and cookie_config.get("refresh")
+        and not _cookie_string_from_config(config)
+    ):
         domain_key = config.get("_domain_key")
         new_cookie = verify_and_refresh(
-            cookie_config=cookie_config, url=fetch_url, domain_key=domain_key,
+            cookie_config=cookie_config,
+            url=fetch_url,
+            domain_key=domain_key,
             credential_domain=config.get("_credential_domain", ""),
-            verify_context={"url": fetch_url, "status": 0, "title": "", "body_preview": "", "http_engine": config.get("http_engine")},
-            username=username, scope=scope,
+            verify_context={
+                "url": fetch_url,
+                "status": 0,
+                "title": "",
+                "body_preview": "",
+                "http_engine": config.get("http_engine"),
+            },
+            username=username,
+            scope=scope,
         )
         if new_cookie:
             config["_user_cookie"] = new_cookie
 
-    for attempt in range(_METADATA_MAX_RETRIES + 1):
+    max_retries, _ = _metadata_budget()
+    config = _cap_metadata_timeout(config)
+
+    for attempt in range(max_retries + 1):
         try:
             return load_page(fetch_url, config, load_full_page=load_full)
         except NonRetryableMetadataError as exc:
             invalid_status = (
-                cookie_config.get("verify", {})
-                .get("http_head_probe", {})
-                .get("invalid_status", [401, 403])
-            ) if cookie_config else [401, 403]
-            if (cookie_config and _should_refresh_cookie(cookie_config)
-                    and exc.status_code in invalid_status
-                    and attempt < _METADATA_MAX_RETRIES):
+                (
+                    cookie_config.get("verify", {})
+                    .get("http_head_probe", {})
+                    .get("invalid_status", [401, 403])
+                )
+                if cookie_config
+                else [401, 403]
+            )
+            if (
+                cookie_config
+                and _should_refresh_cookie(cookie_config)
+                and exc.status_code in invalid_status
+                and attempt < max_retries
+            ):
                 domain_key = config.get("_domain_key")
                 new_cookie = verify_and_refresh(
-                    cookie_config=cookie_config, url=fetch_url, domain_key=domain_key,
+                    cookie_config=cookie_config,
+                    url=fetch_url,
+                    domain_key=domain_key,
                     credential_domain=config.get("_credential_domain", ""),
-                    verify_context={"url": fetch_url, "status": exc.status_code or 0,
-                                    "title": "", "body_preview": "",
-                                    "http_engine": config.get("http_engine")},
-                    username=username, scope=scope, force_refresh=True,
+                    verify_context={
+                        "url": fetch_url,
+                        "status": exc.status_code or 0,
+                        "title": "",
+                        "body_preview": "",
+                        "http_engine": config.get("http_engine"),
+                    },
+                    username=username,
+                    scope=scope,
+                    force_refresh=True,
                 )
                 if new_cookie:
                     config["_user_cookie"] = new_cookie
                     continue
             raise
         except RetryableMetadataError as exc:
-            if attempt < _METADATA_MAX_RETRIES:
-                time.sleep(_METADATA_RETRY_BASE_DELAY * (2 ** attempt))
+            if attempt < max_retries:
+                time.sleep(_METADATA_RETRY_BASE_DELAY * (2**attempt))
                 continue
             raise
 
 
-_JSON_SELECTOR_RE = re.compile(r'^(.*?)(?:::json\((.*)\))$', re.DOTALL)
-_ATTR_SELECTOR_RE = re.compile(r'^(.*?)(?:::attr\(([^)]*)\))$', re.DOTALL)
+_JSON_SELECTOR_RE = re.compile(r"^(.*?)(?:::json\((.*)\))$", re.DOTALL)
+_ATTR_SELECTOR_RE = re.compile(r"^(.*?)(?:::attr\(([^)]*)\))$", re.DOTALL)
 
 
 def _split_json_selector(selector: str) -> tuple[str | None, str | None]:
@@ -864,10 +1036,7 @@ def _is_placeholder_image_src(value: str | None) -> bool:
         trimmed.startswith("blob:")
         or trimmed.startswith("about:")
         or trimmed == "#"
-        or (
-            trimmed.lower().startswith("data:image/")
-            and ";base64," in trimmed.lower()
-        )
+        or (trimmed.lower().startswith("data:image/") and ";base64," in trimmed.lower())
     )
 
 
@@ -878,12 +1047,12 @@ def _traverse_json_path(data, path: str):
     A ``*`` wildcard matches all elements of a dict or list, returning the
     first non-None descendant. Returns ``None`` when the path cannot resolve.
     """
-    tokens = re.findall(r'[^.\[\]]+|\[\d+\]', path)
+    tokens = re.findall(r"[^.\[\]]+|\[\d+\]", path)
     current = data
     for i, token in enumerate(tokens):
         if current is None:
             return None
-        if token.startswith('[') and token.endswith(']'):
+        if token.startswith("[") and token.endswith("]"):
             try:
                 idx = int(token[1:-1])
             except ValueError:
@@ -892,8 +1061,8 @@ def _traverse_json_path(data, path: str):
                 current = current[idx]
             else:
                 return None
-        elif token == '*':
-            rest = '.'.join(tokens[i + 1:])
+        elif token == "*":
+            rest = ".".join(tokens[i + 1 :])
             if isinstance(current, list):
                 for item in current:
                     result = _traverse_json_path(item, rest)
@@ -930,8 +1099,8 @@ def _extract_json_value_from_script(el, json_path: str) -> str | None:
     items = data if isinstance(data, list) else [data]
     expanded = []
     for item in items:
-        if isinstance(item, dict) and isinstance(item.get('@graph'), list):
-            expanded.extend(item['@graph'])
+        if isinstance(item, dict) and isinstance(item.get("@graph"), list):
+            expanded.extend(item["@graph"])
         else:
             expanded.append(item)
     items = expanded
@@ -959,7 +1128,9 @@ def _extract_json_ld(soup) -> dict:
             continue
         # Normalise to a list of objects
         if isinstance(data, dict):
-            items = [data] + (data.get("@graph") if isinstance(data.get("@graph"), list) else [])
+            items = [data] + (
+                data.get("@graph") if isinstance(data.get("@graph"), list) else []
+            )
         elif isinstance(data, list):
             items = data
         else:
@@ -1040,9 +1211,7 @@ def _selectors_from_config(config: dict | None) -> list[str]:
             value = [value]
         if isinstance(value, list):
             selectors.extend(
-                item.strip()
-                for item in value
-                if isinstance(item, str) and item.strip()
+                item.strip() for item in value if isinstance(item, str) and item.strip()
             )
     return selectors
 
@@ -1197,7 +1366,7 @@ def _strip_xml_declaration(content: str) -> str:
     if content.startswith("<?xml"):
         end = content.find("?>")
         if end != -1:
-            content = content[end + 2:].lstrip()
+            content = content[end + 2 :].lstrip()
     return content
 
 
@@ -1454,21 +1623,28 @@ def _json_value_to_string(value) -> str | None:
                 return result
         return None
     if isinstance(value, dict):
-        for key in ("url", "src", "href", "content", "text", "title", "name", "description"):
+        for key in (
+            "url",
+            "src",
+            "href",
+            "content",
+            "text",
+            "title",
+            "name",
+            "description",
+        ):
             result = _json_value_to_string(value.get(key))
             if result:
                 return result
     return None
 
 
-def load_website_metadata_for_test(url: str, username: str = ''):
+def load_website_metadata_for_test(url: str, username: str = ""):
     config = get_metadata_config(url, username=username)
     if config and config.get("scripts"):
         metadata = _load_with_hooks(url, config, config["scripts"], username=username)
         script_paths = [
-            entry.get("path")
-            for entry in config["scripts"]
-            if entry.get("path")
+            entry.get("path") for entry in config["scripts"] if entry.get("path")
         ]
         sources = {"scripts": script_paths}
         if getattr(metadata, "error", None):
@@ -1479,25 +1655,34 @@ def load_website_metadata_for_test(url: str, username: str = ''):
         script_path = config["script"]
         load_full = config.get("load_full_page", True) if config else True
         try:
-            body = load_page(config.get("_request_url", url), config, load_full_page=load_full)
+            body = load_page(
+                config.get("_request_url", url), config, load_full_page=load_full
+            )
         except (RetryableMetadataError, NonRetryableMetadataError) as exc:
             return _empty_metadata(url), {"error": str(exc)}, config
         result = run_script(script_path, url=url, config=config, html_content=body)
         if result and isinstance(result, dict):
             metadata = WebsiteMetadata(
-                url=result.get('url') or url,
-                title=apply_rewrite(result.get('title'), config.get('rewrite_title')),
-                description=apply_rewrite(result.get('description'), config.get('rewrite_description')),
-                author=apply_rewrite(result.get('author'), config.get('rewrite_author')),
-                preview_image=apply_rewrite(result.get('preview_image'), config.get('rewrite_image')),
+                url=result.get("url") or url,
+                title=apply_rewrite(result.get("title"), config.get("rewrite_title")),
+                description=apply_rewrite(
+                    result.get("description"), config.get("rewrite_description")
+                ),
+                author=apply_rewrite(
+                    result.get("author"), config.get("rewrite_author")
+                ),
+                preview_image=apply_rewrite(
+                    result.get("preview_image"), config.get("rewrite_image")
+                ),
             )
         else:
             metadata = _empty_metadata(url)
         return metadata, {"script": script_path}, config
 
-    metadata, sources = _load_website_metadata(url, config, username, include_sources=True)
+    metadata, sources = _load_website_metadata(
+        url, config, username, include_sources=True
+    )
     return metadata, sources, config
-
 
 
 _browser_semaphore = threading.Semaphore(2)
@@ -1544,25 +1729,28 @@ def _load_page_via_browser(url: str, config: dict) -> str | None:
     a profile lock. Already-resolved cookies are injected into the context to
     cover logged-in sites. Returns HTML string or None on failure.
     """
-    browser_config = config.get('use_browser') or {}
+    browser_config = config.get("use_browser") or {}
     if not isinstance(browser_config, dict):
         return None
 
-    enabled = browser_config.get('enabled', True)
+    enabled = browser_config.get("enabled", True)
     if not enabled:
         return None
 
-    wait_until = browser_config.get('wait_until', 'networkidle')
-    wait_elements = browser_config.get('wait_elements', '')
+    wait_until = browser_config.get("wait_until", "networkidle")
+    wait_elements = browser_config.get("wait_elements", "")
     if isinstance(wait_elements, str):
         wait_elements = [wait_elements] if wait_elements else []
-    browser_timeout = browser_config.get('timeout') or config.get('timeout', 10)
+    browser_timeout = browser_config.get("timeout") or config.get("timeout", 10)
     timeout_ms = int(browser_timeout * 1000)
 
     from site_adapters.services.engine.browser_provider import launch_browser
 
     if not _browser_semaphore.acquire(timeout=5):
-        logger.warning("Browser load: max concurrent reached, falling back to requests. url=%s", url)
+        logger.warning(
+            "Browser load: max concurrent reached, falling back to requests. url=%s",
+            url,
+        )
         return None
 
     browser = None
@@ -1591,7 +1779,9 @@ def _load_page_via_browser(url: str, config: dict) -> str | None:
 
         return page.content()
     except Exception as e:
-        logger.warning("Browser load failed, falling back to requests. url=%s: %s", url, e)
+        logger.warning(
+            "Browser load failed, falling back to requests. url=%s: %s", url, e
+        )
         return None
     finally:
         if browser:
@@ -1614,7 +1804,7 @@ def _load_page_via_browser(url: str, config: dict) -> str | None:
 
 def load_page(url: str, config: dict = None, load_full_page: bool = False):
     # Browser path: use_browser is declared and not null
-    browser_config = config.get('use_browser') if config else None
+    browser_config = config.get("use_browser") if config else None
     if browser_config is not None:
         html = _load_page_via_browser(url, config)
         if html is not None:
@@ -1632,11 +1822,11 @@ def load_page(url: str, config: dict = None, load_full_page: bool = False):
     proxies = config.get("proxy") if config else None
 
     # Build equivalent curl command for debugging
-    curl_cmd = ['curl', '-sS', '-L', '--max-time', str(timeout)]
+    curl_cmd = ["curl", "-sS", "-L", "--max-time", str(timeout)]
     for k, v in (headers or {}).items():
-        curl_cmd += ['-H', f'{k}: {v}']
+        curl_cmd += ["-H", f"{k}: {v}"]
     for k, v in (cookies or {}).items():
-        curl_cmd += ['-b', f'{k}={v}']
+        curl_cmd += ["-b", f"{k}={v}"]
     curl_cmd.append(url)
     _page_start = time.monotonic()
 
@@ -1712,9 +1902,15 @@ def load_page(url: str, config: dict = None, load_full_page: bool = False):
         if not _is_transport_exception(exc):
             raise
         duration_ms = int((time.monotonic() - _page_start) * 1000)
-        log_execution(url=url, domain_key="", step="metadata",
-                      cmd=curl_cmd, returncode=1,
-                      stderr=str(exc)[:500], duration_ms=duration_ms)
+        log_execution(
+            url=url,
+            domain_key="",
+            step="metadata",
+            cmd=curl_cmd,
+            returncode=1,
+            stderr=str(exc)[:500],
+            duration_ms=duration_ms,
+        )
         if domain:
             _record_domain_request(domain)
         raise RetryableMetadataError(
@@ -1729,13 +1925,17 @@ def load_page(url: str, config: dict = None, load_full_page: bool = False):
     # custom logic instead of Response.text which respects the declared encoding first.
     results = from_bytes(content or "")
     duration_ms = int((time.monotonic() - _page_start) * 1000)
-    log_execution(url=url, domain_key="", step="metadata",
-                  cmd=curl_cmd, returncode=0, duration_ms=duration_ms)
+    log_execution(
+        url=url,
+        domain_key="",
+        step="metadata",
+        cmd=curl_cmd,
+        returncode=0,
+        duration_ms=duration_ms,
+    )
     if domain:
         _record_domain_request(domain)
     return str(results.best())
-
-
 
 
 def get_request_config(url: str) -> dict | None:
@@ -1828,6 +2028,7 @@ def _cookie_string_from_config(config: dict = None) -> str | None:
     cookie_config = config.get("cookie")
     if isinstance(cookie_config, dict) and cookie_config.get("file"):
         from site_adapters.services.auth.cookies import load_cookie_file
+
         cookie = load_cookie_file(cookie_config["file"])
         if cookie:
             return cookie
@@ -1850,11 +2051,15 @@ def _cookie_string_from_config(config: dict = None) -> str | None:
             # No auth config: implicitly carry only user-provided (manual)
             # cookies. Auto cookies are config-driven and must not bleed
             # into unconfigured sections. auth: null 明确关闭时不注入。
-            manual = get_implicit_manual_cookie(hostname=cred_domain, section_scope=scope)
+            manual = get_implicit_manual_cookie(
+                hostname=cred_domain, section_scope=scope
+            )
             if manual:
                 return manual
             if cred_domain != domain_key:
-                manual = get_implicit_manual_cookie(hostname=domain_key, section_scope=scope)
+                manual = get_implicit_manual_cookie(
+                    hostname=domain_key, section_scope=scope
+                )
                 if manual:
                     return manual
     cookies_str = config.get("headers", {}).get("Cookie")

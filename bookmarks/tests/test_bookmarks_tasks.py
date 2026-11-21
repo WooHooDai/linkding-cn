@@ -6,7 +6,7 @@ from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from huey.contrib.djhuey import HUEY as huey
-from huey.exceptions import RetryTask, TaskLockedException
+from huey.exceptions import RetryTask
 from waybackpy.exceptions import WaybackError
 
 from bookmarks.models import BookmarkAsset, UserProfile
@@ -35,6 +35,7 @@ def create_wayback_machine_save_api_mock(
 class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
     def setUp(self):
         huey.immediate = True
+        tasks.reset_snapshot_tick_state()
         huey.results = True
         huey.store_none = True
 
@@ -264,6 +265,24 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         self.assertIsNotNone(cache.next_retry_at)
         # 第一次重试延迟 1 分钟
         self.assertEqual(cache.favicon_file, "")
+
+    def test_fetch_domain_favicon_retries_when_fetch_raises(self):
+        """P2-6：抓取抛异常也要走退火（记 retry_count / next_retry_at），不能停在 pending。"""
+        from bookmarks.models import FaviconCache
+
+        self.mock_fetch_favicon.side_effect = RuntimeError("boom")
+
+        delays = []
+        for _ in range(3):
+            tasks._fetch_domain_favicon_task(self.user.id, "broken.com")
+            cache = FaviconCache.objects.get(domain="broken.com")
+            delays.append(cache.next_retry_at)
+            self.assertEqual(cache.status, FaviconCache.STATUS_FAILED)
+
+        cache = FaviconCache.objects.get(domain="broken.com")
+        self.assertEqual(cache.retry_count, 3)
+        self.assertEqual(len(set(delays)), 3)
+        self.assertEqual(sorted(delays), delays)
 
     def test_fetch_domain_favicon_marks_missing_after_max_retries(self):
         """连续失败 5 次后应标记为 missing，retry_count 重置为 0，favicon_file 为空。"""
@@ -650,9 +669,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
             )
 
         asset = BookmarkAsset.objects.get(bookmark=bookmark)
-        self.assertEqual(
-            asset.scheduling_priority, tasks.PRIORITY_MANUAL_SNAPSHOT
-        )
+        self.assertEqual(asset.scheduling_priority, tasks.PRIORITY_MANUAL_SNAPSHOT)
         mock_trigger_html_snapshot_dispatcher.assert_called_once_with(
             priority=tasks.PRIORITY_MANUAL_SNAPSHOT
         )
@@ -679,9 +696,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         fresh = self.setup_bookmark(url="https://example.com/fresh")
         assets.create_snapshot_asset(pending).save()
 
-        with mock.patch(
-            "bookmarks.services.tasks._trigger_html_snapshot_dispatcher"
-        ):
+        with mock.patch("bookmarks.services.tasks._trigger_html_snapshot_dispatcher"):
             tasks.create_html_snapshots([pending, fresh])
 
         self.assertEqual(
@@ -706,9 +721,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         done.status = BookmarkAsset.STATUS_COMPLETE
         done.save()
 
-        with mock.patch(
-            "bookmarks.services.tasks._trigger_html_snapshot_dispatcher"
-        ):
+        with mock.patch("bookmarks.services.tasks._trigger_html_snapshot_dispatcher"):
             tasks.create_html_snapshots([bookmark])
 
         self.assertEqual(
@@ -722,14 +735,16 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
     def test_create_html_snapshot_should_skip_when_adapter_disables_snapshot(self):
         bookmark = self.setup_bookmark(url="https://example.com/page")
 
-        with mock.patch(
-            "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
-            return_value=True,
-        ) as mock_disabled:
-            with mock.patch(
+        with (
+            mock.patch(
+                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                return_value=True,
+            ) as mock_disabled,
+            mock.patch(
                 "bookmarks.services.tasks._trigger_html_snapshot_dispatcher"
-            ) as mock_trigger:
-                tasks.create_html_snapshot(bookmark)
+            ) as mock_trigger,
+        ):
+            tasks.create_html_snapshot(bookmark)
 
         mock_disabled.assert_called_once()
         self.assertEqual(BookmarkAsset.objects.count(), 0)
@@ -739,14 +754,16 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
     def test_create_html_snapshot_should_proceed_when_adapter_enables_snapshot(self):
         bookmark = self.setup_bookmark(url="https://example.com/page")
 
-        with mock.patch(
-            "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
-            return_value=False,
-        ):
-            with mock.patch(
+        with (
+            mock.patch(
+                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                return_value=False,
+            ),
+            mock.patch(
                 "bookmarks.services.tasks._trigger_html_snapshot_dispatcher"
-            ) as mock_trigger:
-                tasks.create_html_snapshot(bookmark)
+            ) as mock_trigger,
+        ):
+            tasks.create_html_snapshot(bookmark)
 
         self.assertEqual(BookmarkAsset.objects.count(), 1)
         mock_trigger.assert_called_once()
@@ -763,14 +780,16 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         def fake_disabled(url, username=""):
             return url == "https://example.com/2"
 
-        with mock.patch(
-            "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
-            side_effect=fake_disabled,
-        ):
-            with mock.patch(
+        with (
+            mock.patch(
+                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                side_effect=fake_disabled,
+            ),
+            mock.patch(
                 "bookmarks.services.tasks._trigger_html_snapshot_dispatcher"
-            ) as mock_trigger:
-                tasks.create_html_snapshots(bookmarks)
+            ) as mock_trigger,
+        ):
+            tasks.create_html_snapshots(bookmarks)
 
         self.assertEqual(BookmarkAsset.objects.count(), 2)
         mock_trigger.assert_called_once()
@@ -783,16 +802,14 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         def fake_disabled(url, username=""):
             return url == "https://example.com/2"
 
-        with mock.patch(
-            "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
-            side_effect=fake_disabled,
+        with (
+            mock.patch(
+                "bookmarks.services.tasks._is_snapshot_disabled_by_adapter",
+                side_effect=fake_disabled,
+            ),
+            mock.patch("bookmarks.services.tasks._trigger_html_snapshot_dispatcher"),
         ):
-            with mock.patch(
-                "bookmarks.services.tasks._trigger_html_snapshot_dispatcher"
-            ):
-                count = tasks.create_missing_html_snapshots(
-                    self.get_or_create_test_user()
-                )
+            count = tasks.create_missing_html_snapshots(self.get_or_create_test_user())
 
         self.assertEqual(count, 1)
         self.assertEqual(BookmarkAsset.objects.count(), 1)
@@ -947,10 +964,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
         self.assertEqual(tasks._get_html_snapshot_cooldown_seconds(), 7)
 
     @override_settings(LD_ENABLE_SNAPSHOTS=True)
-    @override_settings(LD_SNAPSHOT_DISPATCHER_TICK_SEC=1)
-    def test_run_html_snapshot_dispatcher_loop_should_process_assets_until_queue_empty(
-        self,
-    ):
+    def test_run_html_snapshot_tick_should_process_newest_asset_first(self):
         now = timezone.now()
         first_asset = self.setup_asset(
             bookmark=self.setup_bookmark(url="https://old.example.com/1"),
@@ -964,158 +978,96 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
             status=BookmarkAsset.STATUS_PENDING,
             date_created=now - timedelta(minutes=1),
         )
-        processed_asset_ids = []
-        current_time = {"value": now}
+        processed = []
 
-        def mark_asset_complete(asset_id):
-            processed_asset_ids.append(asset_id)
-            asset = BookmarkAsset.objects.get(id=asset_id)
-            asset.status = BookmarkAsset.STATUS_COMPLETE
-            asset.save(update_fields=["status"])
-
-        def fake_now():
-            return current_time["value"]
-
-        def fake_sleep(seconds):
-            current_time["value"] += timedelta(seconds=seconds)
-
-        with mock.patch(
-            "bookmarks.services.tasks._create_html_snapshot_task",
-            side_effect=mark_asset_complete,
-        ):
-            tasks._run_html_snapshot_dispatcher_loop(
-                now_func=fake_now,
-                sleep_func=fake_sleep,
-                cooldown_func=lambda: 5,
+        def mark_complete(asset_id):
+            processed.append(asset_id)
+            BookmarkAsset.objects.filter(id=asset_id).update(
+                status=BookmarkAsset.STATUS_COMPLETE
             )
 
-        self.assertEqual(processed_asset_ids, [second_asset.id, first_asset.id])
+        tasks._snapshot_domain_eligible_at.clear()
+        with mock.patch(
+            "bookmarks.services.tasks._create_html_snapshot_task",
+            side_effect=mark_complete,
+        ):
+            delay = tasks._run_html_snapshot_tick(
+                now_func=lambda: now, cooldown_func=lambda: 5
+            )
+            delay_after_last = tasks._run_html_snapshot_tick(
+                now_func=lambda: now, cooldown_func=lambda: 5
+            )
+
+        self.assertEqual(processed, [second_asset.id, first_asset.id])
+        # 还有活 → 立刻续下一跳；彻底没活 → 不再排（等每分钟兜底）
+        self.assertEqual(delay, 0)
+        self.assertIsNone(delay_after_last)
 
     @override_settings(LD_ENABLE_SNAPSHOTS=True)
-    @override_settings(LD_SNAPSHOT_DISPATCHER_TICK_SEC=1)
-    def test_run_html_snapshot_dispatcher_loop_should_tick_while_waiting_for_domain_cooldown(
-        self,
-    ):
+    def test_run_html_snapshot_tick_should_return_clamped_cooldown_delay(self):
         now = timezone.now()
-        first_asset = self.setup_asset(
-            bookmark=self.setup_bookmark(url="https://docs.example.com/1"),
-            asset_type=BookmarkAsset.TYPE_SNAPSHOT,
-            status=BookmarkAsset.STATUS_PENDING,
-            date_created=now - timedelta(minutes=2),
-        )
-        second_asset = self.setup_asset(
+        self.setup_asset(
             bookmark=self.setup_bookmark(url="https://www.example.com/2"),
             asset_type=BookmarkAsset.TYPE_SNAPSHOT,
             status=BookmarkAsset.STATUS_PENDING,
             date_created=now - timedelta(minutes=1),
         )
-        processed_asset_ids = []
-        sleep_calls = []
-        current_time = {"value": now}
+        self.setup_asset(
+            bookmark=self.setup_bookmark(url="https://docs.example.com/1"),
+            asset_type=BookmarkAsset.TYPE_SNAPSHOT,
+            status=BookmarkAsset.STATUS_PENDING,
+            date_created=now - timedelta(minutes=2),
+        )
 
-        def mark_asset_complete(asset_id):
-            processed_asset_ids.append(asset_id)
-            asset = BookmarkAsset.objects.get(id=asset_id)
-            asset.status = BookmarkAsset.STATUS_COMPLETE
-            asset.save(update_fields=["status"])
-
-        def fake_now():
-            return current_time["value"]
-
-        def fake_sleep(seconds):
-            sleep_calls.append(seconds)
-            current_time["value"] += timedelta(seconds=seconds)
-
+        tasks._snapshot_domain_eligible_at.clear()
         with mock.patch(
             "bookmarks.services.tasks._create_html_snapshot_task",
-            side_effect=mark_asset_complete,
+            side_effect=lambda asset_id: BookmarkAsset.objects.filter(
+                id=asset_id
+            ).update(status=BookmarkAsset.STATUS_COMPLETE),
         ):
-            tasks._run_html_snapshot_dispatcher_loop(
-                now_func=fake_now,
-                sleep_func=fake_sleep,
-                cooldown_func=lambda: 5,
+            first = tasks._run_html_snapshot_tick(
+                now_func=lambda: now, cooldown_func=lambda: 5
+            )
+            second = tasks._run_html_snapshot_tick(
+                now_func=lambda: now, cooldown_func=lambda: 5
             )
 
-        self.assertEqual(processed_asset_ids, [second_asset.id, first_asset.id])
-        self.assertTrue(sleep_calls)
-        self.assertTrue(all(seconds <= 1 for seconds in sleep_calls))
-        self.assertEqual(sum(sleep_calls), 5)
+        # 同一注册域名在冷却：第二跳不能压成 1 秒空转，而是等到冷却结束（≤ 最大轮询间隔）
+        self.assertEqual(first, 0)
+        self.assertEqual(second, 5)
 
     @override_settings(LD_ENABLE_SNAPSHOTS=True)
-    def test_html_snapshot_dispatcher_should_release_stale_lock(self):
-        """持有者已死（没有心跳）时，新调度任务应清掉残留锁并接管。"""
+    def test_snapshot_tick_task_should_skip_when_tick_is_leased(self):
+        from bookmarks.models import TaskLease
+        from bookmarks.services.task_lease import TaskSkipped
 
-        class FakeLock:
-            def __init__(self, held):
-                self.held = held
+        TaskLease.objects.create(
+            name=tasks.SNAPSHOT_TICK_LEASE,
+            owner="other-process",
+            expires_at=timezone.now() + timedelta(seconds=60),
+        )
 
-            def __enter__(self):
-                if self.held:
-                    raise TaskLockedException("locked")
-                self.held = True
+        with mock.patch("bookmarks.services.tasks._run_html_snapshot_tick") as run_tick:
+            result = tasks._html_snapshot_tick_task.call_local()
 
-            def __exit__(self, *exc):
-                self.held = False
-
-            def clear(self):
-                self.held = False
-
-        lock = FakeLock(held=True)
-        fake_huey = mock.Mock()
-        fake_huey.get.return_value = None
-        loop_calls = []
-
-        with (
-            mock.patch.object(tasks, "HTML_SNAPSHOT_DISPATCHER_LOCK", lock),
-            mock.patch.object(tasks, "huey", fake_huey),
-            mock.patch.object(
-                tasks,
-                "_run_html_snapshot_dispatcher_loop",
-                side_effect=lambda: loop_calls.append(1),
-            ),
-        ):
-            tasks._html_snapshot_dispatcher_task.call_local()
-
-        self.assertEqual(loop_calls, [1])
-        self.assertFalse(lock.held)
+        run_tick.assert_not_called()
+        self.assertIsInstance(result, TaskSkipped)
 
     @override_settings(LD_ENABLE_SNAPSHOTS=True)
-    def test_html_snapshot_dispatcher_should_respect_live_lock(self):
-        """持有者仍在写心跳时，新调度任务应放弃并保留锁。"""
-
-        class FakeLock:
-            def __init__(self, held):
-                self.held = held
-
-            def __enter__(self):
-                if self.held:
-                    raise TaskLockedException("locked")
-                self.held = True
-
-            def __exit__(self, *exc):
-                self.held = False
-
-            def clear(self):
-                self.held = False
-
-        lock = FakeLock(held=True)
-        fake_huey = mock.Mock()
-        fake_huey.get.return_value = timezone.now().timestamp()
-        loop_calls = []
-
+    def test_snapshot_tick_task_should_rearm_itself(self):
         with (
-            mock.patch.object(tasks, "HTML_SNAPSHOT_DISPATCHER_LOCK", lock),
-            mock.patch.object(tasks, "huey", fake_huey),
-            mock.patch.object(
-                tasks,
-                "_run_html_snapshot_dispatcher_loop",
-                side_effect=lambda: loop_calls.append(1),
+            mock.patch(
+                "bookmarks.services.tasks._run_html_snapshot_tick", return_value=2.0
             ),
+            mock.patch(
+                "bookmarks.services.task_dispatch.enqueue_with_delay"
+            ) as enqueue_with_delay,
         ):
-            tasks._html_snapshot_dispatcher_task.call_local()
+            tasks._html_snapshot_tick_task.call_local()
 
-        self.assertEqual(loop_calls, [])
-        self.assertTrue(lock.held)
+        enqueue_with_delay.assert_called_once()
+        self.assertEqual(enqueue_with_delay.call_args.kwargs["delay"], 2.0)
 
     @override_settings(LD_ENABLE_SNAPSHOTS=True)
     def test_create_html_snapshot_should_handle_missing_asset(self):
@@ -1639,11 +1591,14 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
             preview_image="https://example.com/new.png",
         )
 
-        with mock.patch(
-            "bookmarks.services.tasks.load_website_metadata"
-        ) as mock_load_website_metadata, mock.patch(
-            "bookmarks.services.tasks.load_preview_image"
-        ) as mock_load_preview_image:
+        with (
+            mock.patch(
+                "bookmarks.services.tasks.load_website_metadata"
+            ) as mock_load_website_metadata,
+            mock.patch(
+                "bookmarks.services.tasks.load_preview_image"
+            ) as mock_load_preview_image,
+        ):
             mock_load_website_metadata.return_value = mock_website_metadata
 
             tasks.schedule_metadata_refresh(bookmark)
@@ -1676,11 +1631,14 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
             preview_image=None,
         )
 
-        with mock.patch(
-            "bookmarks.services.tasks.load_website_metadata"
-        ) as mock_load_website_metadata, mock.patch(
-            "bookmarks.services.tasks.load_preview_image"
-        ) as mock_load_preview_image:
+        with (
+            mock.patch(
+                "bookmarks.services.tasks.load_website_metadata"
+            ) as mock_load_website_metadata,
+            mock.patch(
+                "bookmarks.services.tasks.load_preview_image"
+            ) as mock_load_preview_image,
+        ):
             mock_load_website_metadata.return_value = mock_website_metadata
 
             tasks.schedule_metadata_refresh(bookmark)
@@ -1800,6 +1758,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
 class ArticleTasksTestCase(TestCase, BookmarkFactoryMixin):
     def setUp(self):
         huey.immediate = True
+        tasks.reset_snapshot_tick_state()
         self.setup_temp_assets_dir()
         self.get_or_create_test_user()
         self.snapshot_html = "<html><body><main>Snapshot article</main></body></html>"
@@ -2076,6 +2035,4 @@ class WebsiteMetadataNormalizationTestCase(SimpleTestCase):
         self.assertEqual(metadata.title, "Title")
         self.assertEqual(metadata.description, "Description")
         self.assertEqual(metadata.author, "Author")
-        self.assertEqual(
-            metadata.preview_image, "https://example.com/preview.png"
-        )
+        self.assertEqual(metadata.preview_image, "https://example.com/preview.png")
