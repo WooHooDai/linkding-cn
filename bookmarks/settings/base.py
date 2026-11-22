@@ -187,6 +187,10 @@ LD_DISABLE_BACKGROUND_TASKS = os.getenv("LD_DISABLE_BACKGROUND_TASKS", False) in
     "1",
 )
 
+# 后台任务并发：批量任务最多跑 workers−1 个，少于 3 个线程时「留一个线程给用户
+# 可感知任务」在数学上就不成立。这里直接夹到 3，而不是发一个可以忽略的告警。
+_HUEY_WORKERS_CONFIGURED = int(os.getenv("LD_HUEY_WORKERS", 4))
+
 # Huey task queue
 HUEY = {
     "huey_class": "huey.SqliteHuey",
@@ -196,12 +200,14 @@ HUEY = {
     "store_none": False,
     "utc": False,
     "consumer": {
-        "workers": 4,
+        "workers": max(_HUEY_WORKERS_CONFIGURED, 3),
         "worker_type": "thread",
         "initial_delay": 5,
         "backoff": 1.15,
-        "max_delay": 10,
-        "scheduler_interval": 10,
+        # 队列轮询的空闲退避上限与延迟任务粒度。原来是 10s：交互抓取
+        # 重试（1.5–2.5s）实际会被量化到下一个调度窗口，实测多等 8s 才开抓。
+        "max_delay": 2,
+        "scheduler_interval": 2,
         "periodic": True,
         "check_worker_health": True,
         "health_check_interval": 10,
@@ -416,9 +422,18 @@ LD_SNAPSHOT_CAPTURE_LEASE_TTL_SEC = int(
 LD_BACKGROUND_LEASE_WAIT_SEC = float(
     os.getenv("LD_BACKGROUND_LEASE_WAIT_SEC", 0)
 )
-# 后台浏览器作业的单独预算：直接压掉「一条死链占住所有人」的重尾
+# 启动时自动把 SQLite 切到 WAL（并发写的前提）。设 False 可关掉，改由
+# bookmarks.W002 提示人工处理（只读挂载/网络文件系统场景）。
+LD_AUTO_ENABLE_WAL = (
+    os.getenv("LD_AUTO_ENABLE_WAL", "True") in (True, "True", "true", "1")
+)
+# 后台浏览器作业的单独预算。
+# 这里曾经收紧到 30s（理由是「死站点占住所有人」），但现在的调度已经有额度：
+# 慢页面最多占 1 个批量槽，第 4 个线程照样留给用户可感知任务，不再「占住所有人」。
+# 实测快照抓取的常见区间是 10–45s，图片多的长页更久；30s 会把这些页面砍进
+# 60/300/300 的重试序列，最后还是失败。默认回到与单文件引擎一致的上限。
 LD_BACKGROUND_BROWSER_TIMEOUT_SEC = float(
-    os.getenv("LD_BACKGROUND_BROWSER_TIMEOUT_SEC", 30)
+    os.getenv("LD_BACKGROUND_BROWSER_TIMEOUT_SEC", 120)
 )
 
 LD_SINGLEFILE_UBLOCK_OPTIONS = os.getenv(

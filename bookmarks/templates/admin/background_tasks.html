@@ -1,6 +1,9 @@
 {% extends "admin/base_site.html" %}
 
 {% block content %}
+  {% if sampled %}
+    <p class="help">队列共 {{ total_queued }} 条，下表只展示优先级最高的前 {{ visible_tasks }} 条。</p>
+  {% endif %}
   <table style="width: 100%">
     <thead>
     <tr>

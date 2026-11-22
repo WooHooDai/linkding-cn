@@ -104,7 +104,7 @@ docker compose exec linkding python manage.py enable_wal
 
 后台 consumer 的线程数最少 3 个（`LD_HUEY_WORKERS` 可调大，设更小的值会被夹到 3）：
 批量任务最多跑 `workers−1` 个，再少就没有线程留给用户可感知的任务（阅读解析、
-手动快照）。`bookmarks.W003` 只在配置被绕过（例如 settings 二次覆盖）时兜底提示。
+手动快照）。
 
 升级或重启 consumer 前，先让队列排空（或至少确认没压着任务）。Huey 的任务名是
 「模块路径 + 函数名」，代码里任务函数一旦换了模块位置，数据目录 `tasks.sqlite3`

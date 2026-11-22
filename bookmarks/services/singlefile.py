@@ -471,11 +471,15 @@ def _strip_browser_profile_dir(options: list[str]) -> list[str]:
 
 
 def _snapshot_timeout_seconds() -> float:
-    """后台任务用更小的浏览器预算：死站点不该占住所有人。"""
+    """抓取预算：后台与前台同源（默认 120s）。
+
+    后台曾经单独压到 30s 来挡死站点，但慢页面本来就要更久，压下去只是把它
+    推进重试序列；「别占住所有人」现在由调度层保证（长任务共用批量额度槽）。
+    """
     from bookmarks.services import task_lease
 
     if task_lease.in_background():
-        return float(getattr(settings, "LD_BACKGROUND_BROWSER_TIMEOUT_SEC", 30))
+        return float(getattr(settings, "LD_BACKGROUND_BROWSER_TIMEOUT_SEC", 120))
     return float(settings.LD_SINGLEFILE_TIMEOUT_SEC)
 
 

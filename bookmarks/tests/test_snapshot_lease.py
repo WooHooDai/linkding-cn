@@ -41,9 +41,11 @@ class SnapshotLeaseTestCase(TestCase):
     def test_create_snapshot_should_raise_busy_without_launching_browser(self):
         self._hold_profile()
 
-        with mock.patch("subprocess.Popen") as popen:
-            with self.assertRaises(singlefile.SnapshotBusyError):
-                singlefile.create_snapshot("https://example.com", "/tmp/x.html")
+        with (
+            mock.patch("subprocess.Popen") as popen,
+            self.assertRaises(singlefile.SnapshotBusyError),
+        ):
+            singlefile.create_snapshot("https://example.com", "/tmp/x.html")
 
         popen.assert_not_called()
 
@@ -65,10 +67,10 @@ class SnapshotLeaseTestCase(TestCase):
 
         self.assertLess(elapsed, 1)
 
-    def test_background_should_use_smaller_browser_budget(self):
+    def test_background_and_foreground_should_share_browser_budget(self):
         self.assertEqual(singlefile._snapshot_timeout_seconds(), 120)
         with task_lease.background_scope():
-            self.assertEqual(singlefile._snapshot_timeout_seconds(), 30)
+            self.assertEqual(singlefile._snapshot_timeout_seconds(), 120)
 
 
 class SnapshotBusyIsNotFailureTestCase(TestCase, BookmarkFactoryMixin):
@@ -88,9 +90,9 @@ class SnapshotBusyIsNotFailureTestCase(TestCase, BookmarkFactoryMixin):
             ),
             mock.patch("site_adapters.services.issues.report") as report,
             mock.patch("site_adapters.services.issues.note_state") as note_state,
+            self.assertRaises(singlefile.SnapshotBusyError),
         ):
-            with self.assertRaises(singlefile.SnapshotBusyError):
-                assets.create_snapshot(self.asset)
+            assets.create_snapshot(self.asset)
 
         report.assert_not_called()
         note_state.assert_not_called()
@@ -116,9 +118,8 @@ class SnapshotTaskDeferTestCase(TestCase, BookmarkFactoryMixin):
         with mock.patch(
             "bookmarks.services.tasks.snapshot.assets.create_snapshot",
             side_effect=singlefile.SnapshotBusyError("busy"),
-        ):
-            with self.assertRaises(RetryTask):
-                tasks._create_html_snapshot_task(self.asset.id)
+        ), self.assertRaises(RetryTask):
+            tasks._create_html_snapshot_task.call_local(self.asset.id)
 
         self.asset.refresh_from_db()
         self.assertEqual(self.asset.status, BookmarkAsset.STATUS_PENDING)

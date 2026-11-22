@@ -25,9 +25,18 @@ FAVICON_TASK_NAME = "_fetch_domain_favicon_task"
 ARTICLE_TASK_NAME = "_create_article_task"
 
 
-def _favicon_is_live(domain: str, now, running_grace_seconds: int) -> bool:
-    """这个域名的 favicon 任务是否还活着（在队列里或在跑）。"""
-    if task_dispatch.is_task_queued(FAVICON_TASK_NAME, 0, domain):
+def _favicon_is_live(
+    domain: str, now, running_grace_seconds: int, queued_index=None
+) -> bool:
+    """这个域名的 favicon 任务是否还活着（在队列里或在跑）。
+
+    ``queued_index`` 由调用方在循环外建一次：逐条扫描队列会把 200 个候选变成
+    200 次全量反序列化。查「在队列里」时域名位是通配，用户触发（真实 user_id）
+    和定时刷新（0）的入队都算数。
+    """
+    if task_dispatch.is_task_queued(
+        FAVICON_TASK_NAME, None, domain, index=queued_index
+    ):
         return True
     return TaskRun.objects.filter(
         task_name=FAVICON_TASK_NAME,
@@ -59,8 +68,12 @@ def reap_stale_favicon_pending(
     )
 
     requeued = 0
+    # 队列只扫一次：候选最多 200 条，逐条扫全队列是 200×N 的反序列化
+    queued_index = task_dispatch.queued_index()
     for cache in candidates:
-        if _favicon_is_live(cache.domain, now, running_grace_seconds):
+        if _favicon_is_live(
+            cache.domain, now, running_grace_seconds, queued_index=queued_index
+        ):
             # 排队中/正在跑：不是卡死，只是慢。刷新标记，别再判它
             FaviconCache.objects.filter(id=cache.id).update(queued_at=now)
             continue

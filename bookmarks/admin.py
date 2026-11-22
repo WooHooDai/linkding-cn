@@ -1,3 +1,4 @@
+import itertools
 import os
 
 from django import forms
@@ -34,7 +35,13 @@ class TaskPaginator(Paginator):
 
     只用 Huey storage 的公开 API（``enqueued_items`` / ``deserialize_task``），
     不再手拼 SQL 读私有表——Huey 升级时少一处会静默错位的地方。
+
+    只取「优先级最高的前 ``MAX_TASKS`` 条」：``enqueued_items`` 本来就是按
+    priority 排的迭代器，全量转成 Task 对象在有几千条退避重试时会把页面拖死，
+    而管理员真正要看的就是最靠前的那批。
     """
+
+    MAX_TASKS = 1000
 
     def __init__(self, per_page: int = 100):
         super().__init__(self, per_page)
@@ -42,21 +49,45 @@ class TaskPaginator(Paginator):
 
     def tasks(self):
         if self._tasks is None:
-            if not hasattr(huey.storage, "enqueued_items"):
+            getter = getattr(huey.storage, "enqueued_items", None)
+            if getter is None:
                 self._tasks = []
             else:
-                self._tasks = [_to_task(item) for item in huey.storage.enqueued_items()]
+                self._tasks = [
+                    _to_task(item)
+                    for item in itertools.islice(getter(), self.MAX_TASKS + 1)
+                ]
         return self._tasks
 
     @property
-    def count(self):
+    def sampled(self) -> bool:
+        """队列比采样上限还长：页面只展示了一部分。"""
+        return len(self.tasks()) > self.MAX_TASKS
+
+    @property
+    def visible_tasks(self):
+        return self.tasks()[: self.MAX_TASKS]
+
+    @property
+    def total_queued(self) -> int:
+        """真实队列长度（含延迟任务）；storage 不支持计数时退回采样长度。"""
+        size = getattr(huey.storage, "queue_size", None)
+        if size is not None:
+            try:
+                return int(size())
+            except Exception:
+                pass
         return len(self.tasks())
+
+    @property
+    def count(self):
+        return len(self.visible_tasks)
 
     def page(self, number):
         number = self.validate_number(number)
         offset = (number - 1) * self.per_page
         return self._get_page(
-            self.tasks()[offset : offset + self.per_page],
+            self.visible_tasks[offset : offset + self.per_page],
             number,
             self,
         )
@@ -81,6 +112,9 @@ def background_task_view(request):
         "page": page,
         "page_range": page_range,
         "tasks": page.object_list,
+        "sampled": paginator.sampled,
+        "visible_tasks": TaskPaginator.MAX_TASKS,
+        "total_queued": paginator.total_queued,
     }
     return render(request, "admin/background_tasks.html", context)
 

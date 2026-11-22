@@ -34,3 +34,17 @@ class SqliteJournalModeCheckTest(TestCase):
         with mock.patch.object(checks, "_journal_mode", return_value="delete"):
             issues = run_checks()
         self.assertIn("bookmarks.W002", [issue.id for issue in issues])
+
+
+class BackgroundConcurrencyBaselineTest(TestCase):
+    """并发基线由配置直接保证，check 只是二道防线（例如 settings 被二次覆盖）。"""
+
+    def test_consumer_workers_should_never_go_below_three(self):
+        from django.conf import settings
+
+        self.assertGreaterEqual(settings.HUEY["consumer"]["workers"], 3)
+
+    def test_bulk_slots_should_leave_a_thread_for_user_tasks(self):
+        from bookmarks.services import tasks
+
+        self.assertGreaterEqual(tasks.NON_URGENT_SLOTS, 2)

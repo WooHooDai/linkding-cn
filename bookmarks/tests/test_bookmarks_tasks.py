@@ -988,8 +988,8 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
 
         tasks._snapshot_domain_eligible_at.clear()
         with mock.patch(
-            "bookmarks.services.tasks.snapshot._create_html_snapshot_task",
-            side_effect=mark_complete,
+            "bookmarks.services.tasks.snapshot._dispatch_html_snapshot_asset",
+            side_effect=lambda asset: mark_complete(asset.id),
         ):
             delay = tasks._run_html_snapshot_tick(
                 now_func=lambda: now, cooldown_func=lambda: 5
@@ -999,8 +999,8 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
             )
 
         self.assertEqual(processed, [second_asset.id, first_asset.id])
-        # 还有活 → 立刻续下一跳；彻底没活 → 不再排（等每分钟兜底）
-        self.assertEqual(delay, 0)
+        # 派出去就不再自我续跳（续链交给抓取任务）；彻底没活 → 也不再排
+        self.assertIsNone(delay)
         self.assertIsNone(delay_after_last)
 
     @override_settings(LD_ENABLE_SNAPSHOTS=True)
@@ -1021,9 +1021,9 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
 
         tasks._snapshot_domain_eligible_at.clear()
         with mock.patch(
-            "bookmarks.services.tasks.snapshot._create_html_snapshot_task",
-            side_effect=lambda asset_id: BookmarkAsset.objects.filter(
-                id=asset_id
+            "bookmarks.services.tasks.snapshot._dispatch_html_snapshot_asset",
+            side_effect=lambda asset: BookmarkAsset.objects.filter(
+                id=asset.id
             ).update(status=BookmarkAsset.STATUS_COMPLETE),
         ):
             first = tasks._run_html_snapshot_tick(
@@ -1034,7 +1034,7 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
             )
 
         # 同一注册域名在冷却：第二跳不能压成 1 秒空转，而是等到冷却结束（≤ 最大轮询间隔）
-        self.assertEqual(first, 0)
+        self.assertIsNone(first)
         self.assertEqual(second, 5)
 
     @override_settings(LD_ENABLE_SNAPSHOTS=True)

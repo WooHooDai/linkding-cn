@@ -93,3 +93,7 @@ def _evict_on_bookmark_delete(sender, instance, **kwargs):
 @receiver(post_delete, sender=Tag)
 def _evict_on_tag_delete(sender, instance, **kwargs):
     invalidate_tag_cooccurrence_cache(instance.owner_id)
+
+
+# SQLite 并发写的前提（WAL）在连接建立时直接切换，不依赖运维照手册执行
+from bookmarks import sqlite_wal  # noqa: E402,F401

@@ -38,12 +38,13 @@ from .metadata import (  # noqa: F401
     _refresh_metadata_task
 )
 from .snapshot import (  # noqa: F401
+    INTERACTIVE_CAPTURE_PRIORITY, _SNAPSHOT_TASK_NAME, _interactive_snapshot_waiting,
     is_html_snapshot_feature_active, _trigger_html_snapshot_dispatcher,
     _is_snapshot_disabled_by_adapter, _get_bookmark_username,
     _get_html_snapshot_cooldown_seconds, _select_next_html_snapshot_asset,
     _get_html_snapshot_dispatcher_tick_seconds, _snapshot_tick_delay,
     _snapshot_domain_eligible_at, reset_snapshot_tick_state, SNAPSHOT_TICK_LEASE,
-    _run_html_snapshot_tick, _html_snapshot_tick_task, create_html_snapshot,
+    _run_html_snapshot_tick, _dispatch_html_snapshot_asset, _html_snapshot_tick_task, create_html_snapshot,
     create_html_snapshots, _schedule_html_snapshots_task, _resume_articles_after_snapshot,
     _create_html_snapshot_task, create_missing_html_snapshots
 )
@@ -59,7 +60,7 @@ from .article import (  # noqa: F401
 
 # fmt: off
 __all__ = [
-    "GATE_BULK", "GATE_NONE", "NON_URGENT_SLOTS", "PREVIEW_IMAGE_MAX_RETRIES", "PREVIEW_IMAGE_RETRY_DELAYS",
+    "GATE_BULK", "GATE_NONE", "INTERACTIVE_CAPTURE_PRIORITY", "NON_URGENT_SLOTS", "PREVIEW_IMAGE_MAX_RETRIES", "PREVIEW_IMAGE_RETRY_DELAYS",
     "PRIORITY_CORE", "PRIORITY_FAVICON", "PRIORITY_MANUAL_SNAPSHOT", "PRIORITY_NEW_BOOKMARK", "PRIORITY_PREVIEW",
     "PRIORITY_READING", "PRIORITY_SUBSCRIPTION", "SNAPSHOT_TICK_LEASE", "acquire_non_urgent_slot", "create_article",
     "create_html_articles", "create_html_snapshot", "create_html_snapshots", "create_missing_html_snapshots", "create_web_archive_snapshot",

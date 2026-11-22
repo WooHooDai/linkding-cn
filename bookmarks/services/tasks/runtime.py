@@ -129,15 +129,17 @@ def task(
                 if gate == GATE_BULK:
                     key_value = track_key_value
                     if not acquire_non_urgent_slot():
-                        # 等满一次还没有槽：记一条 skipped（没真执行），
-                        # 退避重排，别在同一秒里反复反弹
-                        task_runs.record_skipped(
-                            fn.__name__,
-                            key=key_value or "",
-                            reason="no bulk slot",
-                            bookmark_id=track_bookmark_value,
-                            priority=getattr(huey_task, "priority", None),
-                        )
+                        # 等满一次还没有槽：记一条 skipped（没真执行），退避重排，
+                        # 别在同一秒里反复反弹。同一对象 60 秒内只记第一条，
+                        # 否则大批导入会把 History 刷成噪声墙。
+                        if task_runs.should_record_skip(fn.__name__, key_value or ""):
+                            task_runs.record_skipped(
+                                fn.__name__,
+                                key=key_value or "",
+                                reason="no bulk slot",
+                                bookmark_id=track_bookmark_value,
+                                priority=getattr(huey_task, "priority", None),
+                            )
                         raise RetryTask(delay=random.uniform(2, 4)) from None
                     acquired_slot = True
 

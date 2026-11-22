@@ -3,6 +3,7 @@
 后台任务每次执行都会写一条 ``TaskRun``，SQLite 默认的 rollback journal 在
 高并发写入时会互相阻塞；``LD_DB_JOURNAL_MODE=wal`` 是常规做法。代码不去改
 journal mode（改库文件属性应该由部署方明确决定），只在这里把「没开」报出来。
+
 """
 
 from django.core.checks import Warning, register
@@ -32,8 +33,10 @@ def check_sqlite_journal_mode(app_configs, **kwargs):
         Warning(
             "SQLite 未开启 WAL：后台任务每次执行都会写 TaskRun，"
             "rollback journal 下并发写容易互相阻塞。",
-            hint="部署时执行 `python manage.py enable_wal`（仓库自带该命令），"
-            "把 journal_mode 切到 WAL，之后可用 `PRAGMA journal_mode` 复核。",
+            hint="启动时会自动尝试切到 WAL；这条报出来说明自动切换失败了"
+            "（只读挂载、网络文件系统等）。可手动执行 `python manage.py enable_wal`，"
+            "或用 `PRAGMA journal_mode` 复核；确认不需要 WAL 时可设 "
+            "LD_AUTO_ENABLE_WAL=False 关掉自动切换。",
             id="bookmarks.W002",
         )
     ]

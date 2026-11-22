@@ -23,11 +23,41 @@ from bookmarks.utils import (
     get_registrable_domain,
 )
 
-from .runtime import PRIORITY_CORE, logger, task
+from .runtime import (
+    GATE_BULK,
+    PRIORITY_CORE,
+    PRIORITY_MANUAL_SNAPSHOT,
+    logger,
+    task,
+)
+
+# 达到这个优先级就算「用户在等」：阅读页（100）与手动创建（90）。
+INTERACTIVE_CAPTURE_PRIORITY = PRIORITY_MANUAL_SNAPSHOT
+
+# tick 靠任务名判断「这张是不是已经有任务在队列里」，避免重复堆消息。
+_SNAPSHOT_TASK_NAME = "_create_html_snapshot_task"
 
 
 def is_html_snapshot_feature_active() -> bool:
     return settings.LD_ENABLE_SNAPSHOTS and not settings.LD_DISABLE_BACKGROUND_TASKS
+
+
+def _interactive_snapshot_waiting(exclude_asset_id: int | None = None) -> bool:
+    """是否有交互快照正在等抓取（阅读页 / 手动创建）。
+
+    判据落在资产表而不是队列上：闸门与浏览器租约都不看队列优先级，只有资产的
+    ``scheduling_priority`` 能表达「这张有人在页面上等」。正在失败退避的（
+    ``next_retry_at`` 还没到）不算，否则一张长期失败的交互资产会让批量永远让位。
+    """
+    now = timezone.now()
+    query = BookmarkAsset.objects.filter(
+        asset_type=BookmarkAsset.TYPE_SNAPSHOT,
+        status=BookmarkAsset.STATUS_PENDING,
+        scheduling_priority__gte=INTERACTIVE_CAPTURE_PRIORITY,
+    ).filter(Q(next_retry_at__isnull=True) | Q(next_retry_at__lte=now))
+    if exclude_asset_id is not None:
+        query = query.exclude(id=exclude_asset_id)
+    return query.exists()
 
 
 def _trigger_html_snapshot_dispatcher(priority: int | None = None):
@@ -77,10 +107,13 @@ def _select_next_html_snapshot_asset(now, next_eligible_at: dict[str, object]):
     """
     从待处理快照队列中选出下一个可执行的资产。
 
-    优先选 date_created 最新的（LIFO），但跳过仍处于冷却期的域名。
+    优先选 date_created 最新的（LIFO），跳过仍处于冷却期的域名，也跳过**已经
+    有任务在队列里**的资产：tick 每 30s 兜底跑一次，不跳过就会给同一张资产重复
+    堆消息（实测同一张页被连抓两次，白占一个浏览器位）。
+
     返回 (asset, next_wake_at)：
       - asset 不为 None  → 立即执行
-      - asset 为 None     → 所有 pending 均在冷却中，next_wake_at 为最早可唤醒时间
+      - asset 为 None     → 所有 pending 均在冷却/排队中，next_wake_at 为最早可唤醒时间
     """
     # 所有 pending 资产（包括有重试时间的）
     all_pending = (
@@ -98,9 +131,14 @@ def _select_next_html_snapshot_asset(now, next_eligible_at: dict[str, object]):
     )
 
     next_wake_at = None
+    queued = task_dispatch.queued_index()
 
     # 先检查可执行的资产
     for asset in executable:
+        if queued is not None and task_dispatch.is_task_queued(
+            _SNAPSHOT_TASK_NAME, asset.id, index=queued
+        ):
+            continue
         domain = get_registrable_domain(asset.bookmark.url)
         eligible_at = next_eligible_at.get(domain)
         if eligible_at is None or eligible_at <= now:
@@ -144,13 +182,27 @@ def reset_snapshot_tick_state() -> None:
 SNAPSHOT_TICK_LEASE = "snapshot-tick"
 
 
+def _dispatch_html_snapshot_asset(asset: BookmarkAsset) -> None:
+    """把选中的资产派成一条独立任务。抓取本身不在这里跑。"""
+    task_dispatch.enqueue(
+        _create_html_snapshot_task,
+        asset.id,
+        priority=asset.scheduling_priority or PRIORITY_CORE,
+    )
+
+
 def _run_html_snapshot_tick(
     now_func: Callable[[], object] | None = None,
     cooldown_func: Callable[[], int] | None = None,
 ) -> float | None:
-    """跑一步派发：抓一张，或者算出下次该在多久之后再看。
+    """跑一步派发：选一张派出去，或者算出下次该在多久之后再看。
 
-    返回 None 表示「彻底没活」——不排下一跳，等每分钟的兜底任务重新点火。
+    tick 只做「选中 + 派发」，抓取交给 ``_create_html_snapshot_task``（它自己占
+    批量槽，抓完再点火下一次 tick）。原来 tick 里同步抓一张，一张 120s 的长页
+    会把整条派发链卡 120s，期间所有待抓快照（包括用户正在等的那张）一起堵着。
+
+    返回 None 表示「不用再排自我续跳」：要么已经派出去了（由抓取任务续链），
+    要么彻底没活（等每分钟的兜底任务重新点火）。
     """
     now_func = now_func or timezone.now
     cooldown_func = cooldown_func or _get_html_snapshot_cooldown_seconds
@@ -165,13 +217,8 @@ def _run_html_snapshot_tick(
     _snapshot_domain_eligible_at[domain] = now_func() + timedelta(
         seconds=cooldown_func()
     )
-    _create_html_snapshot_task(asset.id)
-
-    still_pending = BookmarkAsset.objects.filter(
-        asset_type=BookmarkAsset.TYPE_SNAPSHOT,
-        status=BookmarkAsset.STATUS_PENDING,
-    ).exists()
-    return 0 if still_pending else None
+    _dispatch_html_snapshot_asset(asset)
+    return None
 
 
 @task(
@@ -181,19 +228,17 @@ def _run_html_snapshot_tick(
     track_key=lambda: "snapshot-tick",
 )
 def _html_snapshot_tick_task():
-    """一步派发：拿 snapshot-tick 租约 → 抓一张 → 决定下一跳。
+    """一步派发：拿 snapshot-tick 租约 → 选一张派出去 → 决定下一跳。
 
-    不许断链：抓成功、抓失败、被跳过，都按结果决定下一跳；
-    互斥交给租约，不再用 huey 锁 + 心跳强拆。
+    租约只保护「选+派」这毫秒级的一段，避免两个 tick 同时选中同一张资产。
+    真正的抓取在 ``_create_html_snapshot_task`` 里跑（占批量槽、可长），抓完由
+    它点火下一次 tick——这样一张慢页只堵自己那一个槽，不堵整条派发链。
     """
     handle = task_lease.acquire(SNAPSHOT_TICK_LEASE, ttl=120, timeout=0)
     if handle is None:
         return task_lease.TaskSkipped("snapshot tick already running")
     next_delay: float | None = None
     try:
-        # 抓一张是在 tick 里同步做的（最长可达 before-hook 60s + 浏览器 30s），
-        # 必须续租，否则正常的长抓取会被 TTL 抢走，变成两个 tick 同时抓
-        handle.start_heartbeat()
         next_delay = _run_html_snapshot_tick()
     except Exception:
         logger.exception("HTML snapshot tick failed, will check again later")
@@ -285,11 +330,49 @@ def _resume_articles_after_snapshot(asset: BookmarkAsset) -> None:
         )
 
 
+@task(
+    retries=0,
+    retry_delay=0,
+    priority=PRIORITY_CORE,
+    gate=GATE_BULK,
+    track_key=lambda asset_id: f"asset:{asset_id}",
+)
 def _create_html_snapshot_task(asset_id: int):
     try:
         asset = BookmarkAsset.objects.get(id=asset_id)
     except BookmarkAsset.DoesNotExist:
         return
+
+    # 资产已经不 pending（别的尝试抓成功/被守卫跳过）：这条消息是过期的重试，
+    # 直接丢掉。这里不做判断的话，一次抓取会被队列里的重试消息重复抓好几遍，
+    # 在单浏览器 profile 上等于白占空位。
+    if asset.status != BookmarkAsset.STATUS_PENDING:
+        logger.debug(
+            "Skip snapshot attempt for settled asset. status=%s url=%s",
+            asset.status,
+            asset.bookmark.url,
+        )
+        return
+
+    # 交互抓取 = 用户在页面上等结果的那张（阅读页要快照、手动点「创建快照」）；
+    # 其余都是批量（导入补齐、批量归档）。浏览器 profile 是单实例，同一时刻只有
+    # 一个作业，所以「让位」唯一能做的是：批量不要在本轮抢浏览器，把下一个空位
+    # 留给正在等的交互抓取。让位只是重排自己，任务与资产都不丢（见 RetryTask）。
+    is_interactive = asset.scheduling_priority >= INTERACTIVE_CAPTURE_PRIORITY
+    try:
+        yield_to_interactive = not is_interactive and _interactive_snapshot_waiting(
+            asset.id
+        )
+    except Exception:
+        # 判据读库失败不该把抓取带崩：按「没有交互在等」处理
+        logger.debug("Failed to check interactive snapshot waiting", exc_info=True)
+        yield_to_interactive = False
+
+    if yield_to_interactive:
+        logger.info(
+            "Bulk snapshot yields to interactive capture. url=%s", asset.bookmark.url
+        )
+        raise RetryTask(delay=random.uniform(5, 8))
 
     logger.info("Create HTML snapshot for bookmark. url=%s", asset.bookmark.url)
 
@@ -309,12 +392,15 @@ def _create_html_snapshot_task(asset_id: int):
         _resume_articles_after_snapshot(asset)
     except singlefile.SnapshotBusyError:
         # 共享 profile 被别的作业占着：本次没开始抓，资产状态与重试计数都不动，
-        # 加一点抖动重排，把等待从线程搬到队列（实测 0s 让位 + 抖动优于任何等待）
+        # 加一点抖动重排，把等待从线程搬到队列（实测 0s 让位 + 抖动优于任何等待）。
+        # 退避按优先级分开：交互抓取 1.5–2.5s 抢回浏览器，批量抓取 6–10s 主动退开，
+        # 否则三个批量任务每 2 秒一起回头抢，交互那张只能靠概率赢。
         logger.info(
             "Snapshot deferred, shared browser profile is busy. url=%s",
             asset.bookmark.url,
         )
-        raise RetryTask(delay=random.uniform(1.5, 2.5)) from None
+        delay = random.uniform(1.5, 2.5) if is_interactive else random.uniform(6, 10)
+        raise RetryTask(delay=delay) from None
     except Exception as error:
         # 刷新以获取 assets.create_snapshot 设置的最新状态
         asset.refresh_from_db()
@@ -341,6 +427,11 @@ def _create_html_snapshot_task(asset_id: int):
                 exc_info=error,
             )
         _resume_articles_after_snapshot(asset)
+
+    # 抓完（成功、跳过、失败都算收尾）把派发链接上：这张只占自己一个批量槽，
+    # 慢页不再堵住后面排队的快照。让位重排（ProfileBusy）不点火——那条消息
+    # 自己会重试，由重试成功那次续链，避免同一张资产被重复派发。
+    _trigger_html_snapshot_dispatcher()
 
 
 def create_missing_html_snapshots(user: User, batch_size: int = 200) -> int:

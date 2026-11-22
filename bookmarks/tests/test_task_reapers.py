@@ -1,11 +1,12 @@
 from datetime import timedelta
+from unittest import mock
 
 from django.test import TestCase
 from django.utils import timezone
 from huey.contrib.djhuey import HUEY as huey
 
 from bookmarks.models import FaviconCache, TaskLease, TaskRun
-from bookmarks.services import task_reapers, task_runs, tasks
+from bookmarks.services import task_dispatch, task_reapers, task_runs, tasks
 
 
 class QueueModeHueyMixin:
@@ -182,3 +183,52 @@ class PruneExpiredLeasesTestCase(TestCase):
         )
 
         self.assertEqual(task_reapers.prune_expired_leases(), 0)
+
+
+class FaviconQueueCheckTestCase(QueueModeHueyMixin, TestCase):
+    """reaper 判断「域名任务是否还在队列」的两个细节：
+
+    1. 域名位要通配 user_id：任务可能由用户操作触发（真实 user_id），
+       也可能由定时刷新触发（0）。原来的 (0, domain) 精确比对会漏掉前者，
+       于是把「还在排队」误判成卡死、重复入队。
+    2. 队列索引只扫一次：200 个候选不能变成 200 次全量反序列化。
+    """
+
+    def _pending(self, domain, queued_at):
+        return FaviconCache.objects.create(
+            domain=domain,
+            status=FaviconCache.STATUS_PENDING,
+            queued_at=queued_at,
+        )
+
+    def test_task_enqueued_with_real_user_should_count_as_queued(self):
+        cache = self._pending("user.example.com", timezone.now() - timedelta(hours=2))
+        # PENDING 状态下 _enqueue_favicon_task 会被「已在队列」守卫挡掉，
+        # 这里直接入队，模拟「用户操作触发、带真实 user_id」的任务
+        task_dispatch.enqueue(tasks._fetch_domain_favicon_task, 7, cache.domain)
+
+        requeued = task_reapers.reap_stale_favicon_pending()
+
+        self.assertEqual(requeued, 0)
+        self.assertEqual(self.queued_favicon_domains(), ["user.example.com"])
+
+    def test_queue_index_should_be_built_once_per_run(self):
+        for index in range(3):
+            self._pending(
+                f"stale{index}.example.com", timezone.now() - timedelta(hours=2)
+            )
+
+        calls = []
+        original = task_reapers.task_dispatch.queued_index
+
+        def counting_index():
+            calls.append(1)
+            return original()
+
+        with mock.patch.object(
+            task_reapers.task_dispatch, "queued_index", side_effect=counting_index
+        ):
+            requeued = task_reapers.reap_stale_favicon_pending()
+
+        self.assertEqual(requeued, 3)
+        self.assertEqual(len(calls), 1)
