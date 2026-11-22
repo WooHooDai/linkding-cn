@@ -72,6 +72,11 @@ class BookmarkForm(forms.ModelForm):
 
     def __init__(self, request: HttpRequest, instance: Bookmark = None):
         self.request = request
+        # 中间件在真实请求上挂 user_profile；脱离请求上下文构造表单（测试、
+        # 脚本、后台任务）时没有这个属性，这里退化成「用户级偏好为空」的默认值。
+        user_profile = getattr(request, "user_profile", None)
+        # 同理：脱离请求上下文时没有 user，跳过「是否已收藏」的预查
+        user = getattr(request, "user", None)
 
         # 命中自动标签规则的标签随首屏一起填进标签框：等 check 接口抓完网页元数据
         # 再补，用户可能已经离开标签框，甚至已经提交
@@ -81,14 +86,17 @@ class BookmarkForm(forms.ModelForm):
         if not url and instance is not None:
             url = instance.url
         self.auto_tags = auto_tagging.get_tags_for_url(
-            request.user_profile.auto_tagging_rules, url
+            user_profile.auto_tagging_rules if user_profile else [], url
         )
         # 已经收藏过的 URL 只展示规则标签、不预填：保存时会走更新分支，标签应当以
         # 书签原有标签为准，凭空多出来的规则标签会盖掉用户当初的选择
         self.auto_tags_applied = []
         if instance is None:
-            already_bookmarked = (
-                bool(url) and Bookmark.query_existing(request.user, url).exists()
+            already_bookmarked = bool(
+                url
+                and user is not None
+                and getattr(user, "is_authenticated", False)
+                and Bookmark.query_existing(user, url).exists()
             )
             if not already_bookmarked:
                 self.auto_tags_applied = self.auto_tags
@@ -105,8 +113,8 @@ class BookmarkForm(forms.ModelForm):
                     request.GET.get("tags"), self.auto_tags_applied
                 ),
                 "auto_close": "auto_close" in request.GET,
-                "unread": request.user_profile.default_mark_unread,
-                "shared": request.user_profile.default_mark_shared,
+                "unread": bool(user_profile and user_profile.default_mark_unread),
+                "shared": bool(user_profile and user_profile.default_mark_shared),
             }
         if instance is not None and request.method == "GET":
             initial = {"tag_string": build_tag_string(instance.tag_names, " ")}

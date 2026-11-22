@@ -52,6 +52,9 @@ def bookmark_search(context, search: BookmarkSearch, mode: str = ""):
             preferences_form.fields["date_filter_by"].choices
             + trash_date_filter_choices
         )
+        # 排序也要补回收站独有的两项：视图工具栏用 trash_sort_choices，
+        # 筛选面板这里漏了，两边下拉不一致
+        preferences_form.fields["sort"].choices = BookmarkSearchForm.trash_sort_choices()
     else:
         preferences_form = BookmarkSearchForm(
             search,
