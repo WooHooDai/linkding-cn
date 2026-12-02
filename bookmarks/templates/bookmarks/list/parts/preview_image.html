@@ -6,7 +6,7 @@
     {% if bookmark_list.show_preview_image_placeholders %}
       <div class="preview-image-container">
         <div class="preview-image placeholder">
-          <div class="img"/>
+          <div class="img"></div>
         </div>
         <img class="preview-image" src="{{ bookmark_item.preview_image_remote_url }}" referrerpolicy="strict-origin-when-cross-origin" alt="" loading="lazy" onload="this.classList.add('loaded')" onerror="this.classList.add('error')"/>
       </div>
@@ -15,7 +15,7 @@
     {% endif %}
   {% elif bookmark_list.show_preview_image_placeholders %}
     <div class="preview-image placeholder">
-      <div class="img"/>
+      <div class="img"></div>
     </div>
   {% endif %}
 {% endif %}

@@ -932,6 +932,50 @@ class BookmarkListTemplateTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
 
         self.assertPreviewImagePlaceholder(html)
 
+    def assertNoSelfClosingDiv(self, html: str):
+        # HTML5 解析器不把 <div ... /> 当作自闭合，会忽略结尾的 "/"，
+        # 导致后续兄弟节点被解析进预览框，把标题/描述/标签挤进缩略图区域。
+        self.assertNotRegex(html, r"<div[^>]*/>")
+
+    def test_preview_image_placeholder_should_not_swallow_sibling_content(self):
+        profile = self.get_or_create_test_user().profile
+        profile.enable_preview_images = True
+        profile.enable_preview_image_placeholders = True
+        profile.save()
+
+        self.setup_bookmark()
+        html = self.render_template()
+
+        self.assertNoSelfClosingDiv(html)
+        soup = self.make_soup(html)
+        placeholder = soup.select_one(".preview-image.placeholder")
+        self.assertIsNotNone(placeholder)
+        # 占位框内部只应有一个空的 .img，不应包含书签列表项的任何内容
+        children = placeholder.find_all(True, recursive=False)
+        self.assertEqual(len(children), 1)
+        self.assertEqual(children[0].get("class"), ["img"])
+        title = soup.select_one(".title")
+        self.assertIsNotNone(title)
+        self.assertNotIn(placeholder, list(title.parents))
+
+    def test_preview_image_placeholder_container_should_not_swallow_sibling_content(self):
+        profile = self.get_or_create_test_user().profile
+        profile.enable_preview_images = True
+        profile.enable_preview_image_placeholders = True
+        profile.save()
+
+        bookmark = self.setup_bookmark()
+        bookmark.preview_image_remote_url = "https://example.com/preview.png"
+        bookmark.save(update_fields=["preview_image_remote_url"])
+        html = self.render_template()
+
+        self.assertNoSelfClosingDiv(html)
+        soup = self.make_soup(html)
+        container = soup.select_one(".preview-image-container")
+        self.assertIsNotNone(container)
+        # 外层容器应只包裹占位框与图片，标题等兄弟节点不能被吞进去
+        self.assertIsNone(container.select_one(".title"))
+
     def test_favicon_should_be_visible_when_favicons_enabled(self):
         profile = self.get_or_create_test_user().profile
         profile.enable_favicons = True
