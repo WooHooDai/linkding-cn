@@ -5164,11 +5164,6 @@ msgid "No filters yet"
 msgstr "暂无过滤器"
 
 msgid ""
-"Sharing is turned off, so the shared bookmarks option falls back to all "
-"bookmarks."
-msgstr "分享已关闭，选择分享书签会回落到全部书签。"
-
-msgid ""
 "A filter brings its own filter conditions, so the default filters saved on "
 "the bookmarks page are not applied here. Adjust the filter's conditions if "
 "needed."

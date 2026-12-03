@@ -88,13 +88,28 @@ class RootViewTestCase(TestCase, BookmarkFactoryMixin):
         response = self.client.get(reverse("linkding:root"))
         self.assertRedirects(response, reverse("linkding:bookmarks.shared"))
 
-    def test_shared_home_page_falls_back_when_sharing_is_disabled(self):
+    def test_shared_home_page_does_not_depend_on_sharing_setting(self):
+        # 分享范围只决定自己的书签是否对外可见；他人的分享仍可浏览，
+        # 所以关掉分享后自定义主页照旧落在分享书签页
         user = self.setup_user()
         self.set_home_target(user, UserProfile.HOME_TARGET_SHARED)
         self.client.force_login(user)
 
         response = self.client.get(reverse("linkding:root"))
-        self.assertRedirects(response, reverse("linkding:bookmarks.index"))
+        self.assertRedirects(response, reverse("linkding:bookmarks.shared"))
+
+    def test_shared_home_page_shows_other_users_bookmarks_when_own_sharing_is_disabled(
+        self,
+    ):
+        user = self.setup_user()
+        other_user = self.setup_user(enable_sharing=True)
+        self.setup_bookmark(shared=True, user=other_user, title="Shared by other")
+        self.set_home_target(user, UserProfile.HOME_TARGET_SHARED)
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("linkding:root"), follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Shared by other")
 
     def test_authenticated_user_redirected_to_highlights_home_page(self):
         user = self.setup_user()

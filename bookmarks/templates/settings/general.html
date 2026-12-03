@@ -280,15 +280,9 @@
                     {% for value, label in home_target_form.home_target.field.choices %}
                       <option value="{{ value }}"
                               {% if home_target_form.home_target.value == value %}selected{% endif %}
-                              {% if value == 'shared' and not request.user_profile.enable_sharing and not request.user_profile.enable_public_sharing and home_target_form.home_target.value != value %}disabled{% endif %}
                               {% if value == 'bundle' and not home_target_form.has_bundles and home_target_form.home_target.value != value %}disabled{% endif %}>{{ label }}</option>
                     {% endfor %}
                   </select>
-                  {% if not request.user_profile.enable_sharing and not request.user_profile.enable_public_sharing %}
-                    <div class="form-input-hint">
-                      {% translate "Sharing is turned off, so the shared bookmarks option falls back to all bookmarks." %}
-                    </div>
-                  {% endif %}
                   <div class="field-errors" data-field-error-for="home_target"></div>
                 </div>
               </div>

@@ -25,15 +25,14 @@ def root(request):
 
 
 def _home_url(request) -> str:
-    """把 home_target 解析成既有路由；任何失效配置都回落到全部书签。"""
+    """把 home_target 解析成既有路由；失效配置回落到全部书签。"""
     profile = request.user_profile
     target = (profile.home_target or "").strip()
 
     if target == UserProfile.HOME_TARGET_SHARED:
-        # 关掉分享后可能残留这个配置，回落到全部书签而不是一个空页面
-        if profile.enable_sharing or profile.enable_public_sharing:
-            return reverse("linkding:bookmarks.shared")
-        return reverse("linkding:bookmarks.index")
+        # 分享范围只决定自己的书签是否对他人可见，不影响浏览他人的分享，
+        # 因此这里不随分享开关回落——关掉分享后用户仍可能想从这里看别人的书签
+        return reverse("linkding:bookmarks.shared")
 
     if target == UserProfile.HOME_TARGET_HIGHLIGHTS:
         return reverse("linkding:bookmarks.highlights")
