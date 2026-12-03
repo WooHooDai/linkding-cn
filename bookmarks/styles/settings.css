@@ -1143,6 +1143,21 @@
       align-items: center;
     }
 
+    /* 整行都是控件的行（皮肤选择）必须保持纵向堆叠：跟着双列走会让控件
+       按 44vw 收窄，网格退化成右侧一列 104px 的卡片 */
+    .settings-row.settings-row-stack {
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--unit-2);
+    }
+
+    .settings-row.settings-row-stack > .settings-control {
+      width: 100%;
+      max-width: none;
+      flex: 0 0 auto;
+      justify-content: flex-start;
+    }
+
     .settings-copy {
       flex: 1 1 auto;
     }
