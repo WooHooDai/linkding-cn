@@ -154,7 +154,7 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
             "Group by date",
             "Tag search mode",
             "Search chips",
-            "Random button",
+            "Tool management",
             "Display Favicons",
             "Expand notes",
             "Display preview images",
@@ -192,7 +192,7 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         # 关键长文案仍在
         page = self.panel("page").get_text(" ", strip=True)
         self.assertIn("Group bookmarks by when they were added", page)
-        self.assertIn("It shuffles the bookmark list, or opens a random bookmark.", page)
+        self.assertIn("Reorder, show or hide toolbar buttons", page)
 
     # --- 页面页 ---
 
@@ -248,28 +248,26 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
             panel.select_one('[data-drawer-row="collapse_groups"]').has_attr("hidden")
         )
 
-    def test_random_rows_follow_button_and_mode(self):
-        panel = self.panel("page")
-        self.assertFalse(
-            panel.select_one('[data-drawer-row="random_mode"]').has_attr("hidden")
-        )
-        self.assertTrue(
-            panel.select_one('[data-drawer-row="random_target"]').has_attr("hidden")
-        )
+    def test_random_settings_live_under_random_item(self):
+        # 随机模式 / 随机目标搬进「工具管理」的随机项，折叠着，模式决定目标的显隐
+        page = self.panel("page")
+        extra = page.select_one("[data-drawer-order-extra]")
+        self.assertIsNotNone(extra)
+        self.assertTrue(extra.has_attr("hidden"))
+        self.assertIsNotNone(extra.select_one('[name="random_mode"]'))
+        target = extra.select_one('[data-drawer-row="random_target"]')
+        self.assertIsNotNone(target)
+        self.assertTrue(target.has_attr("hidden"))
 
         self.user.profile.random_mode = UserProfile.RANDOM_MODE_SINGLE
         self.user.profile.save()
-        panel = self.panel("page")
+        extra = self.panel("page").select_one("[data-drawer-order-extra]")
         self.assertFalse(
-            panel.select_one('[data-drawer-row="random_target"]').has_attr("hidden")
+            extra.select_one('[data-drawer-row="random_target"]').has_attr("hidden")
         )
 
-        self.user.profile.enable_random_button = False
-        self.user.profile.save()
-        panel = self.panel("page")
-        self.assertTrue(
-            panel.select_one('[data-drawer-row="random_mode"]').has_attr("hidden")
-        )
+        # 独立的「随机按钮」开关已移除，启用与否只由随机项自己的开关表达
+        self.assertIsNone(self.drawer().select_one('[name="enable_random_button"]'))
 
     def test_sidebar_group_owns_module_settings(self):
         panel = self.panel("page")
@@ -399,6 +397,77 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
                     item.select_one("[data-item-enabled]").has_attr("checked")
                 )
 
+    def test_toolbar_action_order_panel_lists_both_zones(self):
+        # 默认全部落在首行；更多行空着
+        page = self.panel("page")
+        primary = page.select(
+            '[data-drawer-order-list="toolbar_action_order"][data-drawer-zone="primary"] [data-item-key]'
+        )
+        more = page.select(
+            '[data-drawer-order-list="toolbar_action_order"][data-drawer-zone="more"] [data-item-key]'
+        )
+        self.assertEqual(
+            [item.get("data-item-key") for item in primary],
+            ["random", "bulk_edit", "layout", "sidebar"],
+        )
+        self.assertEqual(
+            [item.get("data-item-key") for item in more],
+            ["sort", "group", "group_toggle"],
+        )
+        # 两个区都有内容时都不画虚线框
+        for zone in ("primary", "more"):
+            with self.subTest(zone=zone):
+                zone_list = page.select_one(
+                    f'[data-drawer-order-list="toolbar_action_order"][data-drawer-zone="{zone}"]'
+                )
+                self.assertIsNone(zone_list.get("data-empty"))
+                placeholder = zone_list.find_next_sibling(
+                    attrs={"data-drawer-order-placeholder": True}
+                )
+                self.assertIsNotNone(placeholder)
+                self.assertIsNotNone(placeholder.get("hidden"))
+
+        # 每一项都有启用开关，只有布局没有（禁用了就再也进不来这个抽屉）
+        switches = [
+            item.get("data-order-key")
+            for item in page.select("[data-drawer-order-enabled]")
+        ]
+        self.assertEqual(
+            switches,
+            [
+                "random",
+                "bulk_edit",
+                "sidebar",
+                "sort",
+                "group",
+                "group_toggle",
+            ],
+        )
+
+        self.user.profile.toolbar_action_order = [
+            {"key": "sort", "zone": "more"},
+            {"key": "random", "zone": "more"},
+            {"key": "sidebar", "zone": "primary"},
+        ]
+        self.user.profile.save()
+
+        page = self.panel("page")
+        keys = lambda zone: [
+            item.get("data-item-key")
+            for item in page.select(
+                f'[data-drawer-order-list="toolbar_action_order"][data-drawer-zone="{zone}"] [data-item-key]'
+            )
+        ]
+        self.assertEqual(keys("more")[:2], ["sort", "random"])
+        self.assertEqual(keys("primary")[:2], ["sidebar", "bulk_edit"])
+        # 旧数据只有 key/zone，读出来按启用处理；布局永远启用
+        self.assertIsNotNone(
+            page.select_one('[data-item-key="sort"] [data-drawer-order-enabled]').get("checked")
+        )
+        self.assertIsNone(
+            page.select_one('[data-item-key="layout"] [data-drawer-order-enabled]')
+        )
+
     def test_quick_tags_row_opens_the_editor(self):
         panel = self.panel("bookmark")
         self.assertIsNotNone(panel.select_one("[data-drawer-quick-tags]"))
@@ -421,7 +490,7 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
             "sticky_pagination": "dom",
             "show_sidebar": "dom",
             "bookmark_toolbar_auto_hide": "dom",
-            "enable_random_button": "dom",
+            "random_mode": "dom",
             "theme": "reload",
         }
         for field, apply in expected.items():
@@ -443,7 +512,10 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertEqual(rendered - quick_fields, set())
 
         lists = {el["data-drawer-list"] for el in drawer.select("[data-drawer-list]")}
-        self.assertEqual(lists - quick_fields, set())
+        order_lists = {
+            el["data-drawer-order-list"] for el in drawer.select("[data-drawer-order-list]")
+        }
+        self.assertEqual((lists | order_lists) - quick_fields, set())
 
 
 class QuickTagsFragmentViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):

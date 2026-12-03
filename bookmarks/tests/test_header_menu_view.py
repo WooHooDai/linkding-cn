@@ -1,3 +1,5 @@
+import json
+
 from django.test import TestCase
 from django.urls import reverse
 
@@ -33,11 +35,9 @@ class BookmarkHeaderMenuViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.user.profile.save()
 
         soup = self.render_index()
-        # 两个控件都在 DOM 里，只靠 hidden 表达关闭，抽屉里才能即时切换
-        self.assertTrue(
-            soup.select_one("form[data-random-control]").has_attr("hidden")
-        )
-        self.assertTrue(soup.select_one("[ld-random-single]").has_attr("hidden"))
+        # 停用后整项不再渲染，工具栏里不留空壳
+        self.assertIsNone(soup.select_one("form[data-random-control]"))
+        self.assertIsNone(soup.select_one("[ld-random-single]"))
 
     def test_save_view_mode_through_quick_endpoint(self):
         response = self.client.post(
@@ -89,6 +89,117 @@ class BookmarkHeaderMenuViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
             self.assertIsNotNone(soup.select_one("[data-tools-toggle]"), url_name)
             self.assertIsNone(soup.select_one(".header-more"), url_name)
 
+    def test_toolbar_action_order_moves_buttons_between_rows(self):
+        self.user.profile.toolbar_action_order = [
+            {"key": "sort", "zone": "more"},
+            {"key": "group_toggle", "zone": "more"},
+            {"key": "layout", "zone": "primary"},
+            {"key": "bulk_edit", "zone": "primary"},
+            {"key": "random", "zone": "primary"},
+            {"key": "sidebar", "zone": "primary"},
+            {"key": "group", "zone": "primary"},
+        ]
+        self.user.profile.save()
+
+        soup = self.render_index()
+        actions = soup.select_one(".header-actions")
+        tools = soup.select_one(".header-row-tools")
+        self.assertIsNotNone(tools)
+        # 服务端一律按收起出，记着展开的由前端打开
+        self.assertTrue(tools.has_attr("hidden"))
+        self.assertIsNone(soup.select_one("[data-tools-toggle]").get("hidden"))
+        self.assertIsNotNone(tools.select_one("[data-sort-pref]"))
+        self.assertIsNotNone(tools.select_one("[data-group-expand-all]"))
+        self.assertIsNone(actions.select_one("[data-sort-pref]"))
+        self.assertIsNotNone(actions.select_one("[data-layout-drawer-toggle]"))
+
+        # 顺序按配置原样落地：首行里 layout 在 bulk_edit 之后
+        keys = [
+            item.get("data-toolbar-action")
+            for item in actions.select("[data-toolbar-action]")
+            if item.get("data-toolbar-action")
+        ]
+        self.assertEqual(keys[:2], ["layout", "bulk_edit"])
+
+    def test_toolbar_action_order_survives_save_and_reload(self):
+        # 排序必须真的落到 profile：「改一次就恢复默认」曾经是这里的回归点
+        order = [
+            {"key": "bulk_edit", "zone": "more", "enabled": True},
+            {"key": "random", "zone": "primary", "enabled": True},
+            {"key": "layout", "zone": "primary", "enabled": True},
+        ]
+        response = self.client.post(
+            reverse("linkding:settings.save"),
+            {
+                "form_id": "profile_quick",
+                "form_fields": "toolbar_action_order",
+                "toolbar_action_order": json.dumps(order),
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+
+        self.user.profile.refresh_from_db()
+        stored = {
+            item["key"]: item["zone"] for item in self.user.profile.get_toolbar_action_order()
+        }
+        self.assertEqual(stored["bulk_edit"], "more")
+        self.assertEqual(stored["layout"], "primary")
+
+        soup = self.render_index()
+        self.assertIsNone(soup.select_one('.header-actions [data-toolbar-action="bulk_edit"]'))
+        self.assertIsNotNone(
+            soup.select_one('.header-row-tools [data-toolbar-action="bulk_edit"]')
+        )
+
+    def test_other_quick_search_save_keeps_toolbar_order(self):
+        # 单独存别的偏好时，没有提交的排序不能被重置成默认
+        self.user.profile.toolbar_action_order = [
+            {"key": "random", "zone": "primary", "enabled": True},
+            {"key": "bulk_edit", "zone": "more", "enabled": True},
+            {"key": "layout", "zone": "primary", "enabled": True},
+        ]
+        self.user.profile.save()
+
+        response = self.client.post(
+            reverse("linkding:settings.save"),
+            {
+                "form_id": "profile_quick",
+                "form_fields": "bookmark_view_mode",
+                "bookmark_view_mode": "compact",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.user.profile.refresh_from_db()
+        stored = {
+            item["key"]: item["zone"] for item in self.user.profile.get_toolbar_action_order()
+        }
+        self.assertEqual(stored["bulk_edit"], "more")
+
+    def test_disabled_tool_button_is_not_rendered(self):
+        self.user.profile.toolbar_action_order = [
+            {"key": "random", "zone": "primary", "enabled": False},
+            {"key": "bulk_edit", "zone": "primary", "enabled": False},
+            {"key": "layout", "zone": "primary", "enabled": False},
+            {"key": "sidebar", "zone": "primary", "enabled": True},
+            {"key": "sort", "zone": "more", "enabled": False},
+            {"key": "group", "zone": "more", "enabled": False},
+            {"key": "group_toggle", "zone": "more", "enabled": False},
+        ]
+        self.user.profile.save()
+
+        soup = self.render_index()
+        actions = soup.select_one(".header-actions")
+        self.assertIsNone(actions.select_one("form[data-random-control]"))
+        self.assertIsNone(actions.select_one(".bulk-edit-active-toggle"))
+        # 布局不允许禁用，即便存进来是 false 也得照旧渲染
+        self.assertIsNotNone(actions.select_one("[data-layout-drawer-toggle]"))
+        self.assertIsNotNone(actions.select_one("[data-sidebar-toggle]"))
+        # 更多里一项都不剩：整行和开合一起收起来
+        self.assertIsNone(soup.select_one("[data-sort-pref]"))
+        self.assertTrue(soup.select_one("[data-tools-toggle]").has_attr("hidden"))
+
     def test_shared_toolbar_has_no_bulk_or_group_controls(self):
         # 分享页可能被匿名访问，批量与分组（写 profile）都不摆上来
         soup = self.make_soup(
@@ -103,21 +214,28 @@ class BookmarkHeaderMenuViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
     def test_index_toolbar_splits_search_and_list_controls(self):
         soup = self.render_index()
         main = soup.select_one(".section-header")
+        actions = main.select_one(".header-actions")
+        self.assertIsNotNone(actions)
+
+        # 默认首行：随机、批量编辑、布局、侧边栏
+        self.assertIsNotNone(main.select_one("#bookmark-search-container"))
+        self.assertIsNotNone(actions.select_one("form[data-random-control]"))
+        self.assertIsNotNone(actions.select_one(".bulk-edit-active-toggle"))
+        self.assertIsNotNone(actions.select_one("[data-layout-drawer-toggle]"))
+        self.assertIsNotNone(actions.select_one("[data-sidebar-toggle]"))
+        self.assertIsNone(actions.select_one("[data-sort-pref]"))
+        self.assertIsNone(actions.select_one("[data-toolbar-pref='group_by_date']"))
+
+        # 默认更多：排序依据、分组依据、展开 / 折叠全部分组，整行收起但开合按钮在
         tools = soup.select_one(".header-row-tools")
         self.assertIsNotNone(tools)
-
-        # 搜索 + 常驻操作在第一行
-        self.assertIsNotNone(main.select_one("#bookmark-search-container"))
-        self.assertIsNotNone(main.select_one(".header-actions .bulk-edit-active-toggle"))
-        self.assertIsNotNone(main.select_one("[data-tools-toggle]"))
-
-        # 排序 / 分组 / 全部展开折叠在第二行
+        self.assertTrue(tools.has_attr("hidden"))
+        self.assertIsNone(soup.select_one("[data-tools-toggle]").get("hidden"))
         self.assertIsNotNone(tools.select_one("[data-sort-pref]"))
         self.assertIsNotNone(tools.select_one("[data-toolbar-pref='group_by_date']"))
         self.assertIsNotNone(tools.select_one("[data-group-expand-all]"))
         self.assertIsNotNone(tools.select_one("[data-group-collapse-all]"))
         self.assertIsNone(tools.select_one(".group-toggle-all"))
-        self.assertIsNone(tools.select_one(".header-actions"))
 
         # 排序只在工具栏出现，筛选面板里不再有它，也没有 hidden 替它提交
         self.assertIsNone(

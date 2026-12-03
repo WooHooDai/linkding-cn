@@ -281,8 +281,9 @@ body.sidebar-push
    order / 换行都失控（标题按 100% 换行时搜索框仍留在原行） */
 .bookmarks-page #bookmark-search-container {
   display: flex;
-  flex: 1 1 0;
-  min-width: 0;
+  /* basis 给下限：取 0 时按钮再挤这行也判定「放得下」，搜索框会被压到没法用 */
+  flex: 1 1 12rem;
+  min-width: 12rem;
 }
 
 /* ── 搜索框骨架：书签页与高亮页共用（.search-container 目前只有这两处用） ── */
@@ -407,9 +408,10 @@ body.sidebar-push
 }
 
 #bookmark-search-container {
-  /* basis 用 0：auto 会让输入框的 min-content 宽把整行撑出视口 */
-  flex: 1 1 0;
-  min-width: 0;
+  /* basis 用固定下限而不是 0：0 会永远「放得下」，按钮多了也不会换行，搜索框被压没；
+     auto 又会用输入框的 min-content 宽把整行撑出视口。12rem 两头都不犯。 */
+  flex: 1 1 12rem;
+  min-width: 12rem;
 }
 
 .header-controls-wide {

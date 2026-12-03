@@ -1478,6 +1478,50 @@ class UserProfile(models.Model):
         TOOLBAR_MODULE_STATUSES: _("Bookmark status"),
     }
 
+    # 页面工具栏的功能按钮：顺序与分区（首行 / 更多）由用户拖拽决定。
+    # 首行统一图标形态；更多行宽屏保留带文字的形态，默认收起。
+    TOOLBAR_ACTION_BULK_EDIT = "bulk_edit"
+    TOOLBAR_ACTION_RANDOM = "random"
+    TOOLBAR_ACTION_LAYOUT = "layout"
+    TOOLBAR_ACTION_SIDEBAR = "sidebar"
+    TOOLBAR_ACTION_SORT = "sort"
+    TOOLBAR_ACTION_GROUP = "group"
+    TOOLBAR_ACTION_GROUP_TOGGLE = "group_toggle"
+    # 这里的顺序就是缺省顺序：随机、批量编辑、布局、侧边栏在首行，排序/分组在「更多」
+    TOOLBAR_ACTION_KEYS = [
+        TOOLBAR_ACTION_RANDOM,
+        TOOLBAR_ACTION_BULK_EDIT,
+        TOOLBAR_ACTION_LAYOUT,
+        TOOLBAR_ACTION_SIDEBAR,
+        TOOLBAR_ACTION_SORT,
+        TOOLBAR_ACTION_GROUP,
+        TOOLBAR_ACTION_GROUP_TOGGLE,
+    ]
+    # 缺省分区：核心的四个动作留在首行，排序/分组与开合待在「更多」里
+    TOOLBAR_ACTION_DEFAULT_ZONES = {
+        TOOLBAR_ACTION_RANDOM: "primary",
+        TOOLBAR_ACTION_BULK_EDIT: "primary",
+        TOOLBAR_ACTION_LAYOUT: "primary",
+        TOOLBAR_ACTION_SIDEBAR: "primary",
+        TOOLBAR_ACTION_SORT: "more",
+        TOOLBAR_ACTION_GROUP: "more",
+        TOOLBAR_ACTION_GROUP_TOGGLE: "more",
+    }
+    # 布局是入口本身，不允许被禁用，否则抽屉里再没地方改回来
+    TOOLBAR_ACTION_REQUIRED = TOOLBAR_ACTION_LAYOUT
+    TOOLBAR_ACTION_LABELS = {
+        TOOLBAR_ACTION_BULK_EDIT: _("Bulk edit"),
+        TOOLBAR_ACTION_RANDOM: _("Random"),
+        TOOLBAR_ACTION_LAYOUT: _("Layout"),
+        TOOLBAR_ACTION_SIDEBAR: _("Sidebar"),
+        TOOLBAR_ACTION_SORT: _("Sort by"),
+        TOOLBAR_ACTION_GROUP: _("Group by"),
+        TOOLBAR_ACTION_GROUP_TOGGLE: _("Expand / collapse all groups"),
+    }
+    TOOLBAR_ACTION_ZONE_PRIMARY = "primary"
+    TOOLBAR_ACTION_ZONE_MORE = "more"
+    TOOLBAR_ACTION_ZONES = [TOOLBAR_ACTION_ZONE_PRIMARY, TOOLBAR_ACTION_ZONE_MORE]
+
     ACTION_READ = "read"
     ACTION_VIEW = "view"
     ACTION_HIGHLIGHT = "highlight"
@@ -1800,6 +1844,7 @@ class UserProfile(models.Model):
     bookmark_quick_tags = models.JSONField(default=list, blank=True, null=False)
     bookmark_toolbar_modules = models.JSONField(default=list, blank=True, null=False)
     bookmark_toolbar_auto_hide = models.BooleanField(default=False, null=False)
+    toolbar_action_order = models.JSONField(default=list, blank=True, null=False)
 
     # 随机按钮设置
     RANDOM_MODE_LIST = "list"
@@ -2196,6 +2241,97 @@ class UserProfile(models.Model):
         ]
 
     @classmethod
+    def default_toolbar_action_order(cls) -> list[dict]:
+        return [
+            {"key": key, "zone": cls.TOOLBAR_ACTION_DEFAULT_ZONES[key], "enabled": True}
+            for key in cls.TOOLBAR_ACTION_KEYS
+        ]
+
+    @classmethod
+    def normalize_toolbar_action_order(cls, raw: list | None) -> list[dict]:
+        """校验键、分区与启用状态，去重并补全缺项；未知键和非法值一律丢弃/归位。
+
+        旧数据只有 {key, zone}，enabled 缺省视为启用；布局不允许禁用。
+        """
+        defaults = {
+            item["key"]: item for item in cls.default_toolbar_action_order()
+        }
+        if not isinstance(raw, list) or len(raw) == 0:
+            return cls.default_toolbar_action_order()
+
+        normalized = []
+        seen = set()
+        for item in raw:
+            key = item.get("key") if isinstance(item, dict) else item
+            if key not in defaults or key in seen:
+                continue
+            zone = item.get("zone") if isinstance(item, dict) else None
+            if zone not in cls.TOOLBAR_ACTION_ZONES:
+                zone = defaults[key]["zone"]
+            enabled = item.get("enabled", True) if isinstance(item, dict) else True
+            if key == cls.TOOLBAR_ACTION_REQUIRED:
+                enabled = True
+            normalized.append({"key": key, "zone": zone, "enabled": bool(enabled)})
+            seen.add(key)
+
+        for key, default in defaults.items():
+            if key not in seen:
+                normalized.append(dict(default))
+
+        return normalized
+
+    def get_toolbar_action_order(self) -> list[dict]:
+        order = self.normalize_toolbar_action_order(self.toolbar_action_order)
+        # 随机按钮与旧的 enable_random_button 共用一份状态：新数据写了 enabled 就以它为准，
+        # 只有旧格式（没写 enabled）才回落到那个布尔字段
+        raw = self.toolbar_action_order
+        random_entry = None
+        if isinstance(raw, list):
+            random_entry = next(
+                (
+                    item
+                    for item in raw
+                    if isinstance(item, dict)
+                    and item.get("key") == self.TOOLBAR_ACTION_RANDOM
+                ),
+                None,
+            )
+        for item in order:
+            if item["key"] == self.TOOLBAR_ACTION_RANDOM:
+                if random_entry is not None and "enabled" in random_entry:
+                    item["enabled"] = bool(random_entry["enabled"])
+                else:
+                    item["enabled"] = bool(self.enable_random_button)
+        return order
+
+    def get_toolbar_action_items(
+        self, zone: str = None, include_disabled: bool = False
+    ) -> list[dict]:
+        return [
+            {**item, "label": self.TOOLBAR_ACTION_LABELS[item["key"]]}
+            for item in self.get_toolbar_action_order()
+            if (zone is None or item["zone"] == zone)
+            and (include_disabled or item["enabled"])
+        ]
+
+    def get_toolbar_primary_action_items(self, include_disabled: bool = False) -> list[dict]:
+        return self.get_toolbar_action_items(
+            self.TOOLBAR_ACTION_ZONE_PRIMARY, include_disabled
+        )
+
+    def get_toolbar_more_action_items(self, include_disabled: bool = False) -> list[dict]:
+        return self.get_toolbar_action_items(
+            self.TOOLBAR_ACTION_ZONE_MORE, include_disabled
+        )
+
+    # 抽屉「工具管理」两个区要连禁用的项一起列出来，模板里没法传参，单独给两个入口
+    def get_toolbar_manage_primary_items(self) -> list[dict]:
+        return self.get_toolbar_primary_action_items(include_disabled=True)
+
+    def get_toolbar_manage_more_items(self) -> list[dict]:
+        return self.get_toolbar_more_action_items(include_disabled=True)
+
+    @classmethod
     def default_bookmark_actions(cls) -> list[dict]:
         # 高亮动作默认关闭
         defaults = {key: True for key in cls.ACTION_KEYS}
@@ -2440,6 +2576,7 @@ class UserProfileForm(forms.ModelForm):
             "bookmark_quick_edits",
             "bookmark_quick_tags",
             "bookmark_toolbar_modules",
+            "toolbar_action_order",
             "bookmark_toolbar_auto_hide",
             "bookmark_action_display_mode",
             "bookmark_status_display_mode",
@@ -2489,6 +2626,8 @@ class UserProfileQuickSettingsForm(forms.ModelForm):
     bookmark_quick_edits = forms.CharField()
     bookmark_quick_tags = forms.CharField(required=False)
     bookmark_toolbar_modules = forms.CharField()
+    # 用 JSONField：POST 里是 JSON 字符串，内部（补全未提交字段时）直接是列表，两者都能收
+    toolbar_action_order = forms.JSONField(required=False)
 
     bookmark_table_columns = forms.JSONField(required=False)
 
@@ -2533,6 +2672,7 @@ class UserProfileQuickSettingsForm(forms.ModelForm):
             "bookmark_action_display_mode",
             "bookmark_status_display_mode",
             "bookmark_quick_edit_display_mode",
+            "toolbar_action_order",
             "bookmark_toolbar_auto_hide",
             "permanent_notes",
             "default_mark_unread",
@@ -2597,6 +2737,10 @@ class UserProfileQuickSettingsForm(forms.ModelForm):
             )
             self.fields["bookmark_toolbar_modules"].initial = json.dumps(
                 self.instance.get_bookmark_toolbar_modules()
+            )
+            # 不提交这个字段时也得带上现值，否则每次改别的偏好都会把它重置成默认
+            self.fields["toolbar_action_order"].initial = json.dumps(
+                self.instance.get_toolbar_action_order()
             )
 
     @property
@@ -2691,6 +2835,20 @@ class UserProfileQuickSettingsForm(forms.ModelForm):
             raise forms.ValidationError(_("Invalid toolbar configuration.")) from None
 
         return UserProfile.normalize_bookmark_toolbar_modules(parsed_value)
+
+    def clean_toolbar_action_order(self):
+        raw_value = self.cleaned_data.get("toolbar_action_order")
+        if isinstance(raw_value, (list, dict)):
+            parsed_value = raw_value
+        elif not raw_value:
+            return UserProfile.default_toolbar_action_order()
+        else:
+            try:
+                parsed_value = json.loads(raw_value)
+            except (TypeError, ValueError):
+                raise forms.ValidationError(_("Invalid toolbar configuration.")) from None
+
+        return UserProfile.normalize_toolbar_action_order(parsed_value)
 
     @property
     def bookmark_action_items(self) -> list[dict]:

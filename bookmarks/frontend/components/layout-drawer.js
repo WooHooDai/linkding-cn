@@ -302,6 +302,18 @@ class LayoutDrawer extends Behavior {
       this.togglePanel(disclosure);
       return;
     }
+    const orderFold = event.target.closest("[data-drawer-order-fold]");
+    if (orderFold) {
+      const extra = orderFold
+        .closest(".ld-module-item-order")
+        ?.querySelector("[data-drawer-order-extra]");
+      if (extra) {
+        const expanded = orderFold.getAttribute("aria-expanded") === "true";
+        orderFold.setAttribute("aria-expanded", String(!expanded));
+        extra.hidden = expanded;
+      }
+      return;
+    }
     if (event.target.closest("[data-layout-groups-expand]")) {
       this.setAllGroups(true);
       return;
@@ -597,6 +609,116 @@ class LayoutDrawer extends Behavior {
         }),
       );
     });
+    // 工具排序：两个区共用一组，可以跨区拖；落点决定 zone
+    this.element.querySelectorAll("[data-drawer-order-list]").forEach((list) => {
+      this.sortables.push(
+        new Sortable(list, {
+          group: "toolbar-actions",
+          animation: 120,
+          draggable: "[data-item-key]",
+          handle: ".ld-module-handle",
+          ghostClass: "ld-module-ghost",
+          // 空区只有虚线框那么大，放大命中范围才好往里丢
+          emptyInsertThreshold: 30,
+          onEnd: () => this.saveToolbarActionOrder(),
+        }),
+      );
+    });
+    this.syncToolbarOrderEmpty();
+  }
+
+  // 空区画虚线框并提示可拖入；两块列表都不空时提示隐藏
+  syncToolbarOrderEmpty() {
+    this.element
+      .querySelectorAll('[data-drawer-order-list="toolbar_action_order"]')
+      .forEach((list) => {
+        const empty = !list.querySelector("[data-item-key]");
+        list.toggleAttribute("data-empty", empty);
+        const placeholder = list
+          .closest(".ld-order-drop")
+          ?.querySelector("[data-drawer-order-placeholder]");
+        if (placeholder) placeholder.hidden = !empty;
+      });
+  }
+
+  saveToolbarActionOrder() {
+    this.syncToolbarOrderEmpty();
+    const items = [];
+    let enabledChanged = false;
+    this.element
+      .querySelectorAll('[data-drawer-order-list="toolbar_action_order"]')
+      .forEach((list) => {
+        const zone = list.dataset.drawerZone || "primary";
+        list.querySelectorAll("[data-item-key]").forEach((item) => {
+          const toggle = item.querySelector("[data-drawer-order-enabled]");
+          const enabled = toggle ? toggle.checked : true;
+          if (item.dataset.itemEnabled !== (enabled ? "1" : "0")) {
+            enabledChanged = true;
+            item.dataset.itemEnabled = enabled ? "1" : "0";
+          }
+          items.push({ key: item.dataset.itemKey, zone, enabled });
+        });
+      });
+    if (!items.length) return;
+    // 顺序可原地重排；启用状态会连带整行的显隐，重建更稳
+    this.save(
+      "toolbar_action_order",
+      JSON.stringify(items),
+      enabledChanged ? "reload" : "dom",
+    );
+  }
+
+  // 就地重排工具栏：按顺序把每个按钮搬进对应那行，空的更多行连同开合一起收起
+  applyToolbarActionOrder(raw) {
+    let order;
+    try {
+      order = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!Array.isArray(order)) return;
+
+    const primary = document.querySelector('[data-toolbar-zone="primary"]');
+    // 高亮页的工具栏没有「更多」行，落点只有首行
+    const more = document.querySelector('.header-row-tools[data-toolbar-zone="more"]');
+    if (!primary) return;
+
+    order.forEach((item) => {
+      const key = typeof item === "string" ? item : item?.key;
+      if (!key) return;
+      const target = item?.zone === "more" && more ? more : primary;
+      document
+        .querySelectorAll(`[data-toolbar-action="${CSS.escape(key)}"]`)
+        .forEach((el) => {
+          el.dataset.toolbarZone = target === more ? "more" : "primary";
+          target.appendChild(el);
+        });
+    });
+
+    if (!more) return;
+    // 条件项（随机关着、分组关着时的展开/折叠）不算「有内容」
+    const hasMore = Array.from(
+      more.querySelectorAll("[data-toolbar-action]"),
+    ).some((item) => {
+      if (item.dataset.toolbarAction === "group_toggle") {
+        return !item.querySelector(".header-group-actions[hidden]");
+      }
+      return !item.hasAttribute("hidden");
+    });
+    more.hidden = !hasMore;
+    const toggle = document.querySelector("[data-tools-toggle]");
+    if (toggle) {
+      toggle.hidden = !hasMore;
+      if (!hasMore) {
+        toggle.setAttribute("aria-expanded", "false");
+        toggle
+          .closest(".section-header")
+          ?.classList.add("tools-collapsed");
+      } else {
+        more.hidden =
+          toggle.getAttribute("aria-expanded") !== "true";
+      }
+    }
   }
 
   serializeList(list) {
@@ -638,6 +760,11 @@ class LayoutDrawer extends Behavior {
       const select = this.element.querySelector("[data-language-select]");
       if (select) select.disabled = true;
       event.target.closest("form")?.requestSubmit();
+      return;
+    }
+
+    if (event.target.closest("[data-drawer-order-enabled]")) {
+      this.saveToolbarActionOrder();
       return;
     }
 
@@ -851,6 +978,11 @@ class LayoutDrawer extends Behavior {
   applyDomPref(field, value) {
     const enabled = Boolean(value);
 
+    if (field === "toolbar_action_order") {
+      this.applyToolbarActionOrder(value);
+      return;
+    }
+
     const stickySelector = STICKY_SELECTORS[field];
     if (stickySelector) {
       document
@@ -926,9 +1058,6 @@ class LayoutDrawer extends Behavior {
     const previewOn = Boolean(
       this.element.querySelector('[name="enable_preview_images"]')?.checked,
     );
-    const randomOn = Boolean(
-      this.element.querySelector('[name="enable_random_button"]')?.checked,
-    );
     const randomMode =
       this.element.querySelector('[name="random_mode"]')?.value || "list";
     const grouped = Boolean(
@@ -942,8 +1071,9 @@ class LayoutDrawer extends Behavior {
     const visible = {
       preview_placeholders: listOnly && previewOn,
       toolbar_auto_hide: listOnly,
-      random_mode: randomOn,
-      random_target: randomOn && randomMode === "single",
+      // 随机项自己的展开折叠控制这行的可见性，这里只管模式联动
+      random_mode: true,
+      random_target: randomMode === "single",
       collapse_groups: grouped,
       description_max_lines:
         descriptionStyle === "separate" && mode !== "table",
@@ -985,10 +1115,19 @@ class LayoutDrawer extends Behavior {
     if (row) row.hidden = hidden;
   }
 
+  // 「随机」的启用开关已经搬到「工具管理」里；老的全量设置页仍用同名字段
+  randomEnabled() {
+    const toggle = this.element.querySelector(
+      '[data-drawer-order-enabled][data-order-key="random"]',
+    );
+    if (toggle) return toggle.checked;
+    return Boolean(
+      this.element.querySelector('[name="enable_random_button"]')?.checked,
+    );
+  }
+
   syncRandomControls() {
-    const enabled = this.element.querySelector(
-      '[name="enable_random_button"]',
-    )?.checked;
+    const enabled = this.randomEnabled();
     const mode =
       this.element.querySelector('[name="random_mode"]')?.value || "list";
     const target =

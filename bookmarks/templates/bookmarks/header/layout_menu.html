@@ -1,7 +1,8 @@
 {% load i18n %}
 {# 「布局」抽屉的触发按钮：所有列表页共用。列表偏好不再进「更多」菜单，窄屏也用它。 #}
-<button type="button" class="btn header-layout-toggle"
+<button type="button" class="btn header-layout-toggle header-tool-btn"
         data-layout-drawer-toggle
+        data-toolbar-action="layout"
         aria-controls="layout-drawer"
         aria-expanded="false"
         aria-label="{% translate 'Layout' %}"

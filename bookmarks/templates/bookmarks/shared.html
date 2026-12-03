@@ -19,23 +19,8 @@
         <div id="bookmark-search-container">
           {% bookmark_search bookmark_list.search mode='shared' %}
         </div>
-        <div class="header-actions">
-          {% random_sort bookmark_list.search %}
-          {% include 'bookmarks/header/layout_menu.html' %}
-          {% include 'bookmarks/sidebar/components/toggle_button.html' %}
-        </div>
-        <button type="button" class="btn header-tools-toggle" data-tools-toggle
-                aria-expanded="true" aria-controls="bookmark-tools-row"
-                aria-label="{% translate 'More tools' %}" title="{% translate 'More tools' %}">
-          <svg class="ld-chevron" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <polyline points="6 8 10 12 14 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </button>
-        <div class="header-break" aria-hidden="true"></div>
-        <div class="header-row-tools" id="bookmark-tools-row" data-tools-row>
-          {# 访客没有 profile，分组开关写不进去，这里只留排序 #}
-          {% include 'bookmarks/header/toolbar_tools.html' with hide_group=True %}
-        </div>
+        {# 访客没有可写的 profile，也没有分组设置，这里只保留随机与排序 #}
+        {% include 'bookmarks/header/toolbar_actions.html' with show_bulk_edit=False show_random=True show_sort=True show_group=False show_sidebar_toggle=True row_id='bookmark-tools-row' %}
       </div>
 
       <form class="bookmark-actions"

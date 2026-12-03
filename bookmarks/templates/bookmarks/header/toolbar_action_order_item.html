@@ -1,0 +1,64 @@
+{% load i18n %}
+{% comment %}
+「工具管理」里的一行：把手、名称、展开（只有随机项有额外设置）、启用开关。
+布局是入口本身，不给开关，免得禁用之后再也进不来这个抽屉。
+{% endcomment %}
+<li class="ld-module-item ld-module-item-order" data-item-key="{{ item.key }}"
+    data-item-enabled="{% if item.enabled %}1{% else %}0{% endif %}">
+  <button type="button" class="ld-module-handle"
+          aria-label="{% translate 'Drag to reorder' %}" tabindex="-1">
+    <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-grip"></use></svg>
+  </button>
+  <span class="ld-module-name">{{ item.label }}</span>
+  {% if item.key == 'random' %}
+    <button type="button" class="ld-order-fold" data-drawer-order-fold
+            aria-expanded="false" aria-controls="drawer-order-random-settings"
+            aria-label="{% translate 'Expand' %}">
+      <svg class="ld-chevron" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <polyline points="6 8 10 12 14 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  {% elif item.key != 'layout' %}
+    <span class="ld-order-fold-spacer" aria-hidden="true"></span>
+  {% endif %}
+  {% if item.key != 'layout' %}
+    <label class="form-switch ld-switch ld-order-switch">
+      <input type="checkbox" data-drawer-order-enabled data-order-key="{{ item.key }}"
+             aria-label="{{ item.label }}"
+             {% if item.enabled %}checked{% endif %}>
+      <i class="form-icon"></i>
+    </label>
+  {% endif %}
+  {% if item.key == 'random' %}
+    {# 随机按钮展开后就是它自己的模式与目标，不再占「页面」里的整行 #}
+    <div class="ld-order-extra" id="drawer-order-random-settings" data-drawer-order-extra hidden>
+      <div class="ld-row" data-drawer-row="random_mode">
+        <div class="ld-row-text">
+          <span class="ld-row-label">{% translate "Random mode" %}</span>
+        </div>
+        <div class="ld-row-control">
+          <select class="form-select input-sm ld-control-select"
+                  name="random_mode" data-pref="random_mode" data-pref-apply="dom">
+            <option value="list" {% if request.user_profile.random_mode == 'list' %}selected{% endif %}>{% translate "List" %}</option>
+            <option value="single" {% if request.user_profile.random_mode == 'single' %}selected{% endif %}>{% translate "Single" %}</option>
+          </select>
+        </div>
+      </div>
+      <div class="ld-row" data-drawer-row="random_target"
+           {% if request.user_profile.random_mode != 'single' %}hidden{% endif %}>
+        <div class="ld-row-text">
+          <span class="ld-row-label">{% translate "Random target" %}</span>
+        </div>
+        <div class="ld-row-control">
+          <select class="form-select input-sm ld-control-select"
+                  name="random_target" data-pref="random_target" data-pref-apply="dom">
+            <option value="url" {% if request.user_profile.random_target == 'url' %}selected{% endif %}>{% translate "URL" %}</option>
+            <option value="reader" {% if request.user_profile.random_target == 'reader' %}selected{% endif %}>{% translate "Reader" %}</option>
+            <option value="snapshot" {% if request.user_profile.random_target == 'snapshot' %}selected{% endif %}>{% translate "Snapshot" %}</option>
+            <option value="details" {% if request.user_profile.random_target == 'details' %}selected{% endif %}>{% translate "Details" %}</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+</li>

@@ -1,0 +1,40 @@
+{% load i18n %}
+{% comment %}
+排序依据：两种形态随「区域 + 视口」切换。
+- 更多行：宽屏用带文字的图标 + 下拉；窄屏压成图标按钮。
+- 首行：一律图标按钮（透明 select 铺满），与批量/随机/布局/侧边栏同节奏。
+{% endcomment %}
+<div class="header-action-item" data-toolbar-action="sort" data-toolbar-zone="{{ zone }}">
+  <div class="header-tool-variant header-tool-variant-wide">
+    <div class="input-group header-tool-group">
+      <span class="input-group-addon text-secondary" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M3 9l4 -4l4 4m-4 -4v14"/><path d="M21 15l-4 4l-4 -4m4 4v-14"/></svg>
+      </span>
+      <select class="form-select header-tool-select"
+              {% if bookmark_list.search.bundle or not request.user.is_authenticated %}data-toolbar-nav="sort"{% else %}data-sort-pref{% endif %}
+              title="{% translate 'Sort by' %}">
+        {% for value, label in sort_choices %}
+          <option value="{{ value }}"{% if bookmark_list.search.sort == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <div class="header-tool-variant header-tool-variant-compact">
+    <span class="btn header-tool-icon header-tool-picker" title="{% translate 'Sort by' %}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"
+           fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+           stroke-linejoin="round" aria-hidden="true">
+        <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+        <path d="M3 9l4 -4l4 4m-4 -4v14"/><path d="M21 15l-4 4l-4 -4m4 4v-14"/>
+      </svg>
+      <select class="header-tool-picker-native"
+              {% if bookmark_list.search.bundle or not request.user.is_authenticated %}data-toolbar-nav="sort"{% else %}data-sort-pref{% endif %}
+              aria-label="{% translate 'Sort by' %}">
+        {% for value, label in sort_choices %}
+          <option value="{{ value }}"{% if bookmark_list.search.sort == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </span>
+  </div>
+</div>

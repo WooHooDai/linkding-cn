@@ -149,24 +149,8 @@
       </div>
       </div>
 
-      {# 列表级操作常驻：它们不跟第二行一起收起 #}
-      <div class="header-actions">
-        {% include 'bookmarks/bulk_edit/toggle.html' %}
-        <a class="btn" title="{% translate 'Random sort' %}" data-hl-random
-           {% if not request.user_profile.highlights_enable_random_button %}hidden{% endif %}
-           href="{% url 'linkding:bookmarks.highlights' %}?{% if search_q %}q={{ search_q|urlencode }}&{% endif %}{% if colors_raw %}colors={{ colors_raw|urlencode }}&{% endif %}{% if note_filter %}note_filter={{ note_filter }}&{% endif %}sort=random{% if group_by != 'none' %}&group_by={{ group_by }}{% endif %}{% if date_filter_by %}&date_filter_by={{ date_filter_by }}{% endif %}{% if date_filter_start %}&date_filter_start={{ date_filter_start }}{% endif %}{% if date_filter_end %}&date_filter_end={{ date_filter_end }}{% endif %}{% if bookmark_id %}&bookmark_id={{ bookmark_id }}{% endif %}">
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" stroke-width="2"
-               stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
-            <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
-            <path d="M18 4l3 3l-3 3"></path>
-            <path d="M18 20l3 -3l-3 -3"></path>
-            <path d="M3 7h3a5 5 0 0 1 5 5a5 5 0 0 1 -5 5h-3"></path>
-            <path d="M21 7h-3a5 5 0 0 0 -5 5a5 5 0 0 0 5 5h3"></path>
-          </svg>
-        </a>
-        {% include 'bookmarks/header/layout_menu.html' %}
-        {% include 'bookmarks/sidebar/components/toggle_button.html' %}
-      </div>
+      {# 功能按钮顺序与书签页共用同一份配置；排序/分组仍在下面自己的工具行里 #}
+      {% include 'bookmarks/header/toolbar_actions.html' with show_bulk_edit=True show_random=True random_variant='highlights' show_sort=False show_group=False hide_more_row=True row_id='highlights-tools-row' %}
       <button type="button" class="btn header-tools-toggle" data-tools-toggle
               aria-expanded="true" aria-controls="highlights-tools-row"
               aria-label="{% translate 'More tools' %}" title="{% translate 'More tools' %}">

@@ -1,0 +1,27 @@
+{% load i18n %}
+{% comment %}
+全部展开 / 折叠：与分组依据是状态依赖，不跟它绑顺序；分组关掉时整组不出现。
+外层沿用 header-group-actions，列表工具栏按 data-grouped 回填显隐。
+{% endcomment %}
+<div class="header-action-item" data-toolbar-action="group_toggle" data-toolbar-zone="{{ zone }}">
+  <div class="header-group-actions" {% if not bookmark_list.group_by_date %}hidden{% endif %}>
+    <button type="button" class="btn header-tool-icon" data-group-expand-all
+            aria-label="{% translate 'Expand all' %}" title="{% translate 'Expand all' %}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"
+           fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+           stroke-linejoin="round" aria-hidden="true">
+        <path d="M7 6l5 5l5 -5"></path>
+        <path d="M7 12l5 5l5 -5"></path>
+      </svg>
+    </button>
+    <button type="button" class="btn header-tool-icon" data-group-collapse-all
+            aria-label="{% translate 'Collapse all' %}" title="{% translate 'Collapse all' %}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"
+           fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+           stroke-linejoin="round" aria-hidden="true">
+        <path d="M7 11l5 -5l5 5"></path>
+        <path d="M7 17l5 -5l5 5"></path>
+      </svg>
+    </button>
+  </div>
+</div>

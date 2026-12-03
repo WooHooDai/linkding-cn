@@ -593,6 +593,17 @@ def save(request: HttpRequest):
 
     saved_instance = form.save()
     if form_id == "profile_quick":
+        # 「随机」这一项的启用状态沿用旧的 enable_random_button，
+        # 只有确实提交了工具排序时才回写，避免别的单字段保存把它带偏
+        if "toolbar_action_order" in _parse_form_fields(request.POST.get("form_fields")):
+            order = form.cleaned_data.get("toolbar_action_order") or []
+            random_enabled = next(
+                (item["enabled"] for item in order if item.get("key") == "random"),
+                saved_instance.enable_random_button,
+            )
+            if saved_instance.enable_random_button != random_enabled:
+                saved_instance.enable_random_button = random_enabled
+                saved_instance.save(update_fields=["enable_random_button"])
         _schedule_profile_side_effects(request, profile_before, saved_instance)
         # 清理不再使用的图标缓存文件
         new_icon_names = {

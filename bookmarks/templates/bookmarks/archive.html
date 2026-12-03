@@ -20,23 +20,7 @@
         <div id="bookmark-search-container">
           {% bookmark_search bookmark_list.search mode='archived' %}
         </div>
-        <div class="header-actions">
-          {% include 'bookmarks/bulk_edit/toggle.html' %}
-          {% random_sort bookmark_list.search %}
-          {% include 'bookmarks/header/layout_menu.html' %}
-          {% include 'bookmarks/sidebar/components/toggle_button.html' %}
-        </div>
-        <button type="button" class="btn header-tools-toggle" data-tools-toggle
-                aria-expanded="true" aria-controls="bookmark-tools-row"
-                aria-label="{% translate 'More tools' %}" title="{% translate 'More tools' %}">
-          <svg class="ld-chevron" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <polyline points="6 8 10 12 14 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </button>
-        <div class="header-break" aria-hidden="true"></div>
-        <div class="header-row-tools" id="bookmark-tools-row" data-tools-row>
-          {% include 'bookmarks/header/toolbar_tools.html' %}
-        </div>
+        {% include 'bookmarks/header/toolbar_actions.html' with show_bulk_edit=True show_random=True show_sort=True show_group=True row_id='bookmark-tools-row' %}
       </div>
 
       <form class="bookmark-actions"

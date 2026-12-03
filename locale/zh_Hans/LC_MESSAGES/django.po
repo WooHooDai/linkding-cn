@@ -5175,3 +5175,30 @@ msgid ""
 msgstr ""
 "由于智能过滤器自身拥有筛选项，因此书签页的默认筛选项不会被应用到过滤器界面，"
 "有需要可以修改过滤器的筛选条件。"
+
+#: bookmarks/models.py:1479
+msgid "Expand / collapse"
+msgstr "全部展开 / 折叠"
+
+msgid "Expand / collapse all groups"
+msgstr "展开 / 折叠全部分组"
+
+#: bookmarks/templates/bookmarks/header/layout_drawer_page.html
+msgid "Tool management"
+msgstr "工具管理"
+
+msgid "Top row"
+msgstr "首行"
+
+msgid "More"
+msgstr "更多"
+
+msgid "Drop here"
+msgstr "可拖拽到此处"
+
+msgid ""
+"Reorder, show or hide toolbar buttons. Drag a button between the top row and "
+"More to change where it appears; buttons in More stay hidden until expanded."
+msgstr ""
+"拖动调整工具栏按钮的顺序，也可以逐个启用或停用；"
+"在「首行」和「更多」之间拖动可改变按钮出现的位置，「更多」里的按钮只在展开后出现。"

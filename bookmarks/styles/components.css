@@ -184,12 +184,10 @@
 
 #bookmark-search-container {
   order: 2;
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-#bookmark-search-container {
-  order: 2;
+  /* basis 给一个下限：取 0 时按钮再多这行也判定「放得下」，搜索框会被一路压没。
+     有了下限，放不下就自然换行，最坏是工具栏多占一行。 */
+  flex: 1 1 12rem;
+  min-width: 12rem;
 }
 
 /* 容器内只剩搜索框一层，撑满即可；旧页靠 max-width + margin-left:auto 贴右。
@@ -229,6 +227,11 @@
   padding: 0;
 }
 
+/* 更多行为空时不出现开合按钮 */
+.header-tools-toggle[hidden] {
+  display: none;
+}
+
 .header-tools-toggle .ld-chevron {
   margin-inline-end: 0;
   transform: rotate(-90deg);
@@ -253,7 +256,7 @@
   display: none;
 }
 
-/* 搜索行右端的常驻操作：批量 / 随机 / 布局 / 侧边栏 */
+/* 搜索行右端的常驻操作：默认全部落在这一行，顺序由布局抽屉决定 */
 .header-actions {
   display: flex;
   align-items: center;
@@ -261,15 +264,55 @@
   flex: 0 0 auto;
 }
 
-/* 窄屏收第二行时这组也在第二行里，要一起走；宽屏时它属于第一行，不受影响。
-   用 class + 断点判断，视口跨断点时状态自然正确。 */
-@media (max-width: 600px) {
-  .tools-collapsed .header-actions {
-    display: none;
-  }
-  .tools-peek .header-actions {
-    display: flex;
-  }
+/* 全被挪去「更多」时这层空壳别再占一格间距，否则搜索框和开合之间会是双倍 */
+.header-actions:not(:has([data-toolbar-action])) {
+  display: none;
+}
+
+/* 统一成正方形的图标按钮带：首行与更多行都适用 */
+.header-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--control-size);
+  height: var(--control-size);
+  padding: 0;
+}
+
+.header-tool-btn[hidden] {
+  display: none;
+}
+
+/* 功能项：排序/分组这类带两种形态的项，外层包一层，行内重排只搬这一层 */
+.header-action-item {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+}
+
+.header-action-item[hidden] {
+  display: none;
+}
+
+.header-tool-variant {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* 形态随「区域」定：首行一律图标；更多行宽屏带文字、窄屏收回图标 */
+.header-tool-variant-compact {
+  display: none;
+}
+
+[data-toolbar-zone="primary"] .header-tool-variant-wide {
+  display: none;
+}
+
+[data-toolbar-zone="primary"] .header-tool-variant-compact {
+  display: flex;
 }
 
 /* 这一组统一成正方形，视觉上是一条按钮带 */
@@ -370,12 +413,23 @@
     gap: var(--unit-1);
   }
 
-  /* 窄屏：标题独占，搜索 + 开合一行，操作 + 排序分组一行 */
+  /* 窄屏：标题独占，搜索 + 开合一行，操作 + 更多行各占一行 */
   #bookmark-search-container {
     flex: 1 1 0;
+    min-width: 0;
   }
   .header-tools-toggle {
     order: 3;
+  }
+  .header-tools-toggle[hidden] {
+    display: none;
+  }
+  /* 形态按视口回落到图标：更多行在窄屏也压成一条按钮带 */
+  .header-tool-variant-wide {
+    display: none;
+  }
+  .header-tool-variant-compact {
+    display: flex;
   }
   /* 光靠 flex 自然换行不够：搜索框 basis 为 0 时永远「放得下」，操作组会一起挤进同一行 */
   .header-break {

@@ -667,6 +667,117 @@ body:has(.highlights-page) .layout-drawer-header {
   background: var(--body-color-contrast);
 }
 
+/* ---------- 功能排序：首行 / 更多两个区 ---------- */
+
+.ld-order-panel {
+  padding: 0 var(--unit-4) var(--unit-2);
+}
+
+.ld-order-zone {
+  margin-bottom: var(--unit-2);
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.ld-order-zone-label {
+  padding-inline: var(--unit-1);
+  margin-bottom: var(--unit-1);
+  color: var(--secondary-text-color);
+  font-size: var(--font-size-sm);
+}
+
+/* 空区也要有个可落点：拖空了还能把按钮拖回去，中间写一句提示 */
+.ld-order-drop {
+  position: relative;
+}
+
+.ld-order-list {
+  min-height: var(--control-size);
+  padding: 0;
+}
+
+/* 空白状态用属性标记：列表里还有模板换行时 :empty 判不准 */
+.ld-order-list[data-empty] {
+  border: 1px dashed var(--border-color);
+  border-radius: var(--border-radius);
+}
+
+/* 只作提示与虚线框，不挡拖拽命中 */
+.ld-order-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--border-radius);
+  color: var(--secondary-text-color);
+  font-size: var(--font-size-sm);
+  pointer-events: none;
+}
+
+.ld-order-empty[hidden] {
+  display: none;
+}
+
+/* 把手、名称、展开（没有就占位）、启用开关 */
+.ld-module-item-order {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+
+/* 禁用的行只灰掉名字，位置照旧，方便再打开 */
+.ld-module-item-order[data-item-enabled="0"] .ld-module-name {
+  color: var(--secondary-text-color);
+}
+
+.ld-order-fold,
+.ld-order-fold-spacer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--secondary-text-color);
+  cursor: pointer;
+}
+
+.ld-order-fold .ld-chevron {
+  margin: 0;
+  transform: rotate(-90deg);
+  transition: transform 0.15s ease;
+}
+
+.ld-order-fold[aria-expanded="true"] .ld-chevron {
+  transform: rotate(0deg);
+}
+
+/* 随机项的额外设置：跨满整行，紧跟在它自己那一行下面 */
+.ld-order-extra {
+  grid-column: 1 / -1;
+  padding-bottom: var(--unit-1);
+}
+
+.ld-order-extra[hidden] {
+  display: none;
+}
+
+.ld-order-extra .ld-row {
+  grid-template-columns: minmax(0, 1fr) 96px;
+  /* 左端缩进到名称那一列，看着是这项自己的子设置 */
+  padding-inline: 40px 0;
+}
+
+.ld-order-switch {
+  margin: 0;
+  justify-self: end;
+}
+
 @media (max-width: 840px) {
   .layout-drawer {
     width: 100%;

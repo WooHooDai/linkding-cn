@@ -179,51 +179,53 @@
 
   <div class="ld-row">
     <div class="ld-row-text">
-      <span class="ld-row-label">{% translate "Random button" %}<span class="ld-help" data-drawer-help>
+      <span class="ld-row-label">{% translate "Tool management" %}<span class="ld-help" data-drawer-help>
               <button type="button" class="ld-help-button"
                       aria-label="{% translate 'More info' %}" aria-expanded="false">
                 <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-info"></use></svg>
               </button>
-              <span class="ld-help-text" hidden>{% translate "Whether to show a random button in the toolbar. It shuffles the bookmark list, or opens a random bookmark." %}</span>
+              <span class="ld-help-text" hidden>{% translate "Reorder, show or hide toolbar buttons. Drag a button between the top row and More to change where it appears; buttons in More stay hidden until expanded." %}</span>
             </span></span>
     </div>
     <div class="ld-row-control">
-      <label class="form-switch ld-switch">
-        <input type="checkbox" name="enable_random_button"
-               data-pref="enable_random_button" data-pref-apply="dom"
-               {% if request.user_profile.enable_random_button %}checked{% endif %}>
-        <i class="form-icon"></i>
-      </label>
+      <button type="button" class="ld-disclosure" data-drawer-disclosure="toolbar-action-order"
+              aria-expanded="false" aria-controls="drawer-toolbar-action-order"
+              aria-label="{% translate 'Expand' %}">
+        <svg class="ld-chevron icon" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <polyline points="6 8 10 12 14 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
     </div>
   </div>
-
-  <div class="ld-row" data-drawer-row="random_mode"
-       {% if not request.user_profile.enable_random_button %}hidden{% endif %}>
-    <div class="ld-row-text">
-      <span class="ld-row-label">{% translate "Random mode" %}</span>
+  <div class="ld-order-panel" id="drawer-toolbar-action-order"
+       data-drawer-panel="toolbar-action-order" hidden>
+    <div class="ld-order-zone">
+      <div class="ld-order-zone-label">{% translate "Top row" %}</div>
+      <div class="ld-order-drop">
+        <ul class="ld-module-list ld-order-list" data-drawer-order-list="toolbar_action_order"
+            data-drawer-zone="primary"
+            {% if not request.user_profile.get_toolbar_manage_primary_items %}data-empty{% endif %}>
+          {% for item in request.user_profile.get_toolbar_manage_primary_items %}
+            {% include 'bookmarks/header/toolbar_action_order_item.html' %}
+          {% endfor %}
+        </ul>
+        <p class="ld-order-empty" data-drawer-order-placeholder
+           {% if request.user_profile.get_toolbar_manage_primary_items %}hidden{% endif %}>{% translate "Drop here" %}</p>
+      </div>
     </div>
-    <div class="ld-row-control">
-      <select class="form-select input-sm ld-control-select"
-              name="random_mode" data-pref="random_mode" data-pref-apply="dom">
-        <option value="list" {% if request.user_profile.random_mode == 'list' %}selected{% endif %}>{% translate "List" %}</option>
-        <option value="single" {% if request.user_profile.random_mode == 'single' %}selected{% endif %}>{% translate "Single" %}</option>
-      </select>
-    </div>
-  </div>
-
-  <div class="ld-row" data-drawer-row="random_target"
-       {% if not request.user_profile.enable_random_button or request.user_profile.random_mode != 'single' %}hidden{% endif %}>
-    <div class="ld-row-text">
-      <span class="ld-row-label">{% translate "Random target" %}</span>
-    </div>
-    <div class="ld-row-control">
-      <select class="form-select input-sm ld-control-select"
-              name="random_target" data-pref="random_target" data-pref-apply="dom">
-        <option value="url" {% if request.user_profile.random_target == 'url' %}selected{% endif %}>{% translate "URL" %}</option>
-        <option value="reader" {% if request.user_profile.random_target == 'reader' %}selected{% endif %}>{% translate "Reader" %}</option>
-        <option value="snapshot" {% if request.user_profile.random_target == 'snapshot' %}selected{% endif %}>{% translate "Snapshot" %}</option>
-        <option value="details" {% if request.user_profile.random_target == 'details' %}selected{% endif %}>{% translate "Details" %}</option>
-      </select>
+    <div class="ld-order-zone">
+      <div class="ld-order-zone-label">{% translate "More" %}</div>
+      <div class="ld-order-drop">
+        <ul class="ld-module-list ld-order-list" data-drawer-order-list="toolbar_action_order"
+            data-drawer-zone="more"
+            {% if not request.user_profile.get_toolbar_manage_more_items %}data-empty{% endif %}>
+          {% for item in request.user_profile.get_toolbar_manage_more_items %}
+            {% include 'bookmarks/header/toolbar_action_order_item.html' %}
+          {% endfor %}
+        </ul>
+        <p class="ld-order-empty" data-drawer-order-placeholder
+           {% if request.user_profile.get_toolbar_manage_more_items %}hidden{% endif %}>{% translate "Drop here" %}</p>
+      </div>
     </div>
   </div>
 </details>

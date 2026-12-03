@@ -1,0 +1,17 @@
+{% load i18n %}
+{% comment %}
+高亮页的随机入口：链接形式，筛选条件原样带走；显隐由「随机按钮」偏好控制。
+{% endcomment %}
+<a class="btn header-action-item" title="{% translate 'Random sort' %}" data-hl-random
+   data-toolbar-action="random"
+   {% if not request.user_profile.highlights_enable_random_button %}hidden{% endif %}
+   href="{% url 'linkding:bookmarks.highlights' %}?{% if search_q %}q={{ search_q|urlencode }}&{% endif %}{% if colors_raw %}colors={{ colors_raw|urlencode }}&{% endif %}{% if note_filter %}note_filter={{ note_filter }}&{% endif %}sort=random{% if group_by != 'none' %}&group_by={{ group_by }}{% endif %}{% if date_filter_by %}&date_filter_by={{ date_filter_by }}{% endif %}{% if date_filter_start %}&date_filter_start={{ date_filter_start }}{% endif %}{% if date_filter_end %}&date_filter_end={{ date_filter_end }}{% endif %}{% if bookmark_id %}&bookmark_id={{ bookmark_id }}{% endif %}">
+  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" stroke-width="2"
+       stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
+    <path d="M18 4l3 3l-3 3"></path>
+    <path d="M18 20l3 -3l-3 -3"></path>
+    <path d="M3 7h3a5 5 0 0 1 5 5a5 5 0 0 1 -5 5h-3"></path>
+    <path d="M21 7h-3a5 5 0 0 0 -5 5a5 5 0 0 0 5 5h3"></path>
+  </svg>
+</a>

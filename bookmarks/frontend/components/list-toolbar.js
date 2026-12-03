@@ -4,15 +4,16 @@ import { gettext } from "../utils/i18n.js";
 import { showToast } from "./toast.js";
 import { refreshBookmarkList } from "../utils/list-refresh.js";
 
-// 列表工具栏第二行：排序 / 分组 / 全部展开折叠 + 操作按钮。
+// 列表工具栏第二行（「更多」）：排序 / 分组 / 展开折叠等被拖进去的项。
 // 开合状态只记在本地，不进 profile——它跟视口宽度和当下任务走，不是长期偏好。
+// 默认收起：顺序可由用户自定义后，更多行是「可选的第二行」而不是默认的一行。
 const EXPANDED_KEY = "ld:list-toolbar:expanded";
 
 function readExpanded() {
   try {
-    return localStorage.getItem(EXPANDED_KEY) !== "false";
+    return localStorage.getItem(EXPANDED_KEY) === "true";
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -96,11 +97,26 @@ class ListToolbar extends Behavior {
     return this.toggle?.getAttribute("aria-expanded") === "true";
   }
 
+  // 更多行里是否有「实际能看见」的项：随机按钮关着、分组关着时的展开/折叠
+  // 这类条件项不算，免得点开一个什么都没有的箭头
+  toolsHasItems() {
+    return Array.from(
+      this.tools.querySelectorAll("[data-toolbar-action]"),
+    ).some((item) => {
+      if (item.dataset.toolbarAction === "group_toggle") {
+        return !item.querySelector(".header-group-actions[hidden]");
+      }
+      return !item.hasAttribute("hidden");
+    });
+  }
+
   setExpanded(expanded, { persist = true } = {}) {
     if (!this.tools || !this.toggle) return;
-    this.applyVisibility(expanded);
-    this.toggle.setAttribute("aria-expanded", String(expanded));
-    this.element.classList.toggle("tools-collapsed", !expanded);
+    const hasItems = this.toolsHasItems();
+    this.toggle.hidden = !hasItems;
+    this.applyVisibility(expanded && hasItems);
+    this.toggle.setAttribute("aria-expanded", String(expanded && hasItems));
+    this.element.classList.toggle("tools-collapsed", !(expanded && hasItems));
     if (persist) writeExpanded(expanded);
   }
 
@@ -137,6 +153,8 @@ class ListToolbar extends Behavior {
     this.element
       .querySelectorAll(".header-group-actions")
       .forEach((actions) => (actions.hidden = !grouped));
+    // 展开/折叠是条件项：分组开关变了，更多行可能从「有内容」变成「空」，重算一次
+    this.setExpanded(this.isExpanded(), { persist: false });
   }
 
   onListUpdated() {
