@@ -287,10 +287,6 @@ body.sidebar-push
 
 /* ── 搜索框骨架：书签页与高亮页共用（.search-container 目前只有这两处用） ── */
 .search-container {
-  /* 回车按钮的显隐看这一层：侧栏开合、工具栏按钮增减都会改宽度，
-     用视口断点判断会算错 */
-  container-type: inline-size;
-
   & form {
     width: 100%;
     /* 回车按钮浮在输入框里，相对 form 定位 */
@@ -352,26 +348,6 @@ body.sidebar-push
     &:focus-visible {
       outline: var(--focus-outline);
       outline-offset: calc(var(--focus-outline-offset) * -1);
-    }
-  }
-
-  /* 空输入框没有可提交的内容：按钮不出现，右侧也不留位 */
-  & form:has(.search-token-editor[data-empty="true"]) {
-    --search-submit-space: 0px;
-
-    & .search-submit {
-      display: none;
-    }
-  }
-
-  /* 搜索栏连 280px 都不到时就不显示按钮，右侧也不再留它的位置 */
-  @container (max-width: 279px) {
-    & form {
-      --search-submit-space: 0px;
-    }
-
-    & .search-submit {
-      display: none;
     }
   }
 
