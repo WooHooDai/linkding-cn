@@ -2,11 +2,10 @@
 <turbo-frame id="api-modal">
   <form method="post"
         action="{% url 'linkding:settings.integrations.create_api_token' %}"
-        data-turbo-frame="api-section">
+        data-turbo-frame="api-modal">
     {% csrf_token %}
     <ld-modal class="modal active"
               data-close-url="{% url 'linkding:settings.integrations.create_api_token' %}?close=1"
-              data-turbo-action="replace"
               data-turbo-frame="api-modal">
       <a class="modal-overlay"
          href="{% url 'linkding:settings.integrations.create_api_token' %}?close=1"

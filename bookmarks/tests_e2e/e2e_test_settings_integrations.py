@@ -20,10 +20,16 @@ class SettingsIntegrationsE2ETestCase(LinkdingE2ETestCase):
 
             modal.get_by_role("link", name="Cancel").click()
             expect(modal).to_be_hidden()
+            # 关闭弹窗只是把 frame 清空，地址栏应停留在设置页
+            self.assertEqual(
+                page.url,
+                self.live_server_url + reverse("linkding:settings.integrations"),
+            )
 
     def test_create_api_token_closes_modal_and_shows_new_token(self):
         with sync_playwright() as p:
             page = self.open(reverse("linkding:settings.integrations"), p)
+            page.context.grant_permissions(["clipboard-read", "clipboard-write"])
 
             page.get_by_role("link", name="Create").click()
 
@@ -34,7 +40,13 @@ class SettingsIntegrationsE2ETestCase(LinkdingE2ETestCase):
             modal.get_by_role("button", name="Create token").click()
 
             expect(modal).to_be_hidden()
-            expect(page.locator("#new-token-key")).to_be_visible()
+            token_input = page.locator("#new-token-key")
+            expect(token_input).to_be_visible()
+
+            token = token_input.input_value()
+            self.assertTrue(token)
+            self.assertEqual(page.evaluate("navigator.clipboard.readText()"), token)
+            expect(page.locator(".toast-text").first).to_have_text("Copied!")
 
     def test_should_toggle_bookmarklet_variants(self):
         with sync_playwright() as p:

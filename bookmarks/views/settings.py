@@ -693,9 +693,6 @@ def create_api_token(request: HttpRequest):
         token = ApiToken(user=request.user, name=name)
         token.save()
 
-        request.session["api_token_key"] = token.key
-        request.session["api_token_name"] = token.name
-
         messages.success(
             request,
             _('API token "%(token_name)s" created successfully')
@@ -728,10 +725,15 @@ def create_api_token(request: HttpRequest):
                 {},
                 method="morph",
             )
+            # key 只在这次响应里回填，不再进 session；否则下次整页加载
+            # 会从 session 里再取出来显示一遍，令牌就不是「只显示一次」了
             return HttpResponse(
                 api_section_stream.content.decode() + api_modal_stream.content.decode(),
                 content_type="text/vnd.turbo-stream.html",
             )
+
+        request.session["api_token_key"] = token.key
+        request.session["api_token_name"] = token.name
 
         return HttpResponseRedirect(reverse("linkding:settings.integrations"))
 

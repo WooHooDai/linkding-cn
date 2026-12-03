@@ -125,11 +125,23 @@ export class Modal extends HeadlessElement {
     this.dispatchEvent(new CustomEvent("modal:close"));
 
     const closeUrl = this.dataset.closeUrl;
-    const frame = this.dataset.turboFrame;
-    const action = this.dataset.turboAction || "replace";
-    if (closeUrl) {
-      Turbo.visit(closeUrl, { action, frame });
+    if (!closeUrl) {
+      return;
     }
+
+    // 关闭弹窗是「回到原页面」的辅助动作：显式声明 data-turbo-action 时才更新历史。
+    // 默认不带 action，否则 Turbo 会把 ?close=1 这类关闭地址写进地址栏，
+    // 页面看起来像是跳到了弹窗的中间态 URL。
+    const options = {};
+    const frame = this.dataset.turboFrame;
+    if (frame) {
+      options.frame = frame;
+    }
+    const action = this.dataset.turboAction;
+    if (action) {
+      options.action = action;
+    }
+    Turbo.visit(closeUrl, options);
   }
 }
 

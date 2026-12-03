@@ -53,6 +53,30 @@ class SettingsIntegrationsViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestM
         self.assertIn('target="api-modal"', content)
         self.assertIn('id="new-token-key"', content)
 
+    def test_create_api_token_modal_posts_into_modal_frame(self):
+        response = self.client.get(
+            reverse("linkding:settings.integrations.create_api_token"),
+            HTTP_TURBO_FRAME="api-modal",
+        )
+        soup = self.make_soup(response.content.decode())
+
+        form = soup.find("form")
+        self.assertEqual(form.get("data-turbo-frame"), "api-modal")
+
+    def test_create_api_token_turbo_post_does_not_keep_key_for_later_page_loads(self):
+        response = self.client.post(
+            reverse("linkding:settings.integrations.create_api_token"),
+            {"name": "My Turbo Token"},
+            HTTP_ACCEPT="text/vnd.turbo-stream.html",
+            HTTP_TURBO_FRAME="api-modal",
+        )
+        token = ApiToken.objects.first()
+        self.assertContains(response, token.key)
+
+        # 令牌只在流式响应里出现一次，后续整页加载不能再从 session 里翻出来
+        response = self.client.get(reverse("linkding:settings.integrations"))
+        self.assertNotContains(response, token.key)
+
     def test_create_api_token_with_empty_name(self):
         self.client.post(
             reverse("linkding:settings.integrations.create_api_token"),
