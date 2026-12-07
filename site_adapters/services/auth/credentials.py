@@ -963,8 +963,28 @@ def _probe_cookie_tier(*, store: str, username: str, hostnames: list[str],
     return None
 
 
+def allow_auto_credentials(cookie_config: dict | None) -> bool:
+    """Whether framework-generated (auto) cookies may be used for this section.
+
+    ``login`` sections are login-state only: an anonymous cookie refreshed by
+    the browser cannot unlock member-only content and would surface a login
+    wall as page content. Such sections therefore resolve manual credentials
+    (user or shared, both explicitly pasted) only.
+
+    Exception: a login section whose refresh declares ``url``/``wait_cookie``
+    refreshes from a persistent profile that is itself logged in, so the auto
+    cookie it produces may still be authenticated.
+    """
+    cfg = cookie_config or {}
+    if cfg.get('type', 'auto') != 'login':
+        return True
+    refresh = cfg.get('refresh') or {}
+    return bool(refresh.get('url') or refresh.get('wait_cookie'))
+
+
 def resolve_cookie(*, username: str, hostnames: list[str], scope: str = '',
-                   allow_domain_scope: bool = True) -> dict | None:
+                   allow_domain_scope: bool = True,
+                   include_auto: bool = True) -> dict | None:
     """Resolve the best cookie across stores and scopes.
 
     Order (hostnames are tried in the given order within every tier):
@@ -980,6 +1000,8 @@ def resolve_cookie(*, username: str, hostnames: list[str], scope: str = '',
     scope: the section scope for the calling section ('' for domain-level).
     allow_domain_scope: False blocks the domain tiers entirely, used when the
         section declares a different cookie type than the domain.
+    include_auto: False restricts the lookup to manual credentials, used by
+        login sections (see allow_auto_credentials).
 
     Returns the hit dict from _probe_cookie_tier, or None.
     """
@@ -990,7 +1012,7 @@ def resolve_cookie(*, username: str, hostnames: list[str], scope: str = '',
         scopes.append(scope)
     if allow_domain_scope or not scope:
         scopes.append('')
-    for manual_only in (True, False):
+    for manual_only in ((True, False) if include_auto else (True,)):
         source_filter = 'manual' if manual_only else None
         for store in _COOKIE_STORES:
             for scope_candidate in scopes:

@@ -325,6 +325,30 @@ def _metadata_dict_is_empty(result: dict) -> bool:
     )
 
 
+LOGIN_COOKIE_REQUIRED_ERROR = (
+    "需要登录凭据：手工 Cookie 已失效或未配置，请在站点适配器设置中更新"
+)
+
+
+def _metadata_error_text(exc: Exception, config: dict | None) -> str:
+    """Map a failed metadata request to a user-facing reason.
+
+    ``login`` sections cannot be rescued by an anonymous browser refresh, so a
+    401/403 there means the pasted login cookie is stale or missing — say that
+    instead of surfacing a bare HTTP error.
+    """
+    cookie_config = (config or {}).get("cookie") or {}
+    if cookie_config.get("type") == "login":
+        invalid_status = (
+            cookie_config.get("verify", {})
+            .get("http_head_probe", {})
+            .get("invalid_status", [401, 403])
+        )
+        if getattr(exc, "status_code", None) in invalid_status:
+            return LOGIN_COOKIE_REQUIRED_ERROR
+    return str(exc)
+
+
 def _load_with_hooks(
     url: str,
     config: dict,
@@ -774,11 +798,24 @@ def _load_website_metadata(
 
             if (
                 cookie_config
+                and cookie_config.get("type") == "login"
+                and exc.status_code in invalid_status
+            ):
+                # login 段没有可用的匿名刷新通道：直接告诉用户更新手工 cookie
+                if include_sources:
+                    return _empty_metadata(url), {
+                        "error": LOGIN_COOKIE_REQUIRED_ERROR
+                    }
+                return _empty_metadata(url, error=LOGIN_COOKIE_REQUIRED_ERROR)
+
+            if (
+                cookie_config
                 and _should_refresh_cookie(cookie_config)
                 and exc.status_code in invalid_status
                 and attempt < max_retries
             ):
                 domain_key = config.get("_domain_key")
+                diag = {}
                 logger.info(
                     "Non-retryable status %s for %s, attempting cookie refresh",
                     exc.status_code,
@@ -801,14 +838,27 @@ def _load_website_metadata(
                     force_refresh=True,
                     cookie_str=config.get("_user_cookie"),
                     cookie_origin=config.get("_cookie_origin"),
+                    diag=diag,
                 )
                 if new_cookie:
                     config["_user_cookie"] = new_cookie
-                    logger.info(
-                        "Cookie refreshed for %s after %s, retrying request",
-                        domain_key,
-                        exc.status_code,
-                    )
+                    if diag.get("origin") is not None:
+                        config["_cookie_origin"] = diag["origin"]
+                    if diag.get("reason") == "manual_fallback":
+                        logger.info(
+                            "Manual cookie rejected for %s after %s, "
+                            "retrying with %s/%s credential",
+                            domain_key,
+                            exc.status_code,
+                            diag["origin"]["store"],
+                            diag["origin"]["scope"] or "domain",
+                        )
+                    else:
+                        logger.info(
+                            "Cookie refreshed for %s after %s, retrying request",
+                            domain_key,
+                            exc.status_code,
+                        )
                     continue
                 else:
                     logger.warning(
@@ -818,13 +868,17 @@ def _load_website_metadata(
                     )
 
             if include_sources:
-                return _empty_metadata(url), {"error": str(exc)}
-            return _empty_metadata(url, error=str(exc))
+                return _empty_metadata(url), {
+                    "error": _metadata_error_text(exc, config)
+                }
+            return _empty_metadata(url, error=_metadata_error_text(exc, config))
         except Exception as exc:
             logger.error("Unexpected metadata request failure. url=%s", exc_info=exc)
             if include_sources:
-                return _empty_metadata(url), {"error": str(exc)}
-            return _empty_metadata(url, error=str(exc))
+                return _empty_metadata(url), {
+                    "error": _metadata_error_text(exc, config)
+                }
+            return _empty_metadata(url, error=_metadata_error_text(exc, config))
 
     if last_exc is not None:
         logger.warning(
@@ -833,8 +887,10 @@ def _load_website_metadata(
             url,
         )
         if include_sources:
-            return _empty_metadata(url), {"error": str(last_exc)}
-        return _empty_metadata(url, error=str(last_exc))
+            return _empty_metadata(url), {
+                "error": _metadata_error_text(last_exc, config)
+            }
+        return _empty_metadata(url, error=_metadata_error_text(last_exc, config))
 
     try:
         start = timezone.now()
@@ -933,6 +989,7 @@ def fetch_page_html(url: str, config: dict = None, username: str = "") -> str:
         and not _cookie_string_from_config(config)
     ):
         domain_key = config.get("_domain_key")
+        diag = {}
         new_cookie = verify_and_refresh(
             cookie_config=cookie_config,
             url=fetch_url,
@@ -949,9 +1006,12 @@ def fetch_page_html(url: str, config: dict = None, username: str = "") -> str:
             scope=scope,
             cookie_str=config.get("_user_cookie"),
             cookie_origin=config.get("_cookie_origin"),
+            diag=diag,
         )
         if new_cookie:
             config["_user_cookie"] = new_cookie
+            if diag.get("origin") is not None:
+                config["_cookie_origin"] = diag["origin"]
 
     max_retries, _ = _metadata_budget()
     config = _cap_metadata_timeout(config)
@@ -976,6 +1036,7 @@ def fetch_page_html(url: str, config: dict = None, username: str = "") -> str:
                 and attempt < max_retries
             ):
                 domain_key = config.get("_domain_key")
+                diag = {}
                 new_cookie = verify_and_refresh(
                     cookie_config=cookie_config,
                     url=fetch_url,
@@ -993,9 +1054,12 @@ def fetch_page_html(url: str, config: dict = None, username: str = "") -> str:
                     force_refresh=True,
                     cookie_str=config.get("_user_cookie"),
                     cookie_origin=config.get("_cookie_origin"),
+                    diag=diag,
                 )
                 if new_cookie:
                     config["_user_cookie"] = new_cookie
+                    if diag.get("origin") is not None:
+                        config["_cookie_origin"] = diag["origin"]
                     continue
             raise
         except RetryableMetadataError as exc:

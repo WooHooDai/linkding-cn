@@ -1043,6 +1043,7 @@ def verify_and_refresh(
     credential_domain: str = "",
     cookie_str: str | None = None,
     cookie_origin: dict | None = None,
+    diag: dict | None = None,
 ) -> str | None:
     """
     完整的 cookie 验证 + 刷新流程。
@@ -1058,7 +1059,13 @@ def verify_and_refresh(
         向上回退，写入一律落该域；为空时退化为 domain_key。
     cookie_str: 已解析的 cookie（None 时内部解析）
     cookie_origin: resolve_cookie() 的命中 dict（含 store/scope/domain/manual）
+    diag: 可选输出字典，回填 reason（login_cookie_required /
+        manual_fallback / refreshed / refresh_failed）与 origin（本次返回
+        凭据的来源，已剔除 value），供调用方更新 config 与错误提示。
     返回 cookie 字符串（可能为 None）。
+
+    失效手工凭据的处理按 cookie type 分叉：auto 段回退到已有的自动凭据
+    （没有再开浏览器刷新）；login 段不做匿名回退，直接要求更新手工凭据。
 
     force_refresh: 即使已有 cookie，也先执行一次浏览器刷新（用于 replace
     hook 返回空结果、现有 cookie 可能失效的场景）。
@@ -1070,7 +1077,9 @@ def verify_and_refresh(
     from urllib.parse import urlparse
 
     from site_adapters.services.auth.credentials import (
+        _get_cookie_expired_meta,
         _mark_cookie_expired,
+        allow_auto_credentials,
         get_shared_cookie,
         get_user_cookie,
         resolve_cookie,
@@ -1108,7 +1117,29 @@ def verify_and_refresh(
 
     # 凭据解析：调用方可传入与 resolver 同源的命中结果（config['_cookie_origin']），
     # 避免「解析到的凭据」与「刷新/写回的凭据」各按一套顺序查找而不一致。
+    cookie_type = (cookie_config or {}).get("type", "auto")
+    include_auto = allow_auto_credentials(cookie_config)
+    diag_out = diag if diag is not None else {}
+
+    def _record(reason: str, origin: dict | None = None):
+        """回填诊断信息（origin 不含 value，避免泄漏凭据）。"""
+        diag_out["reason"] = reason
+        diag_out["origin"] = (
+            {k: v for k, v in origin.items() if k != "value"} if origin else None
+        )
+
     hit = cookie_origin if cookie_origin else None
+    # 传入的 origin 可能指向上一轮刚被标记失效的手工凭据（调用方通常只更新
+    # _user_cookie），此时重新解析现有凭据，避免把 shared 的失败记到用户凭据头上。
+    if hit and hit.get("manual") and hit.get("store"):
+        stale_meta = _get_cookie_expired_meta(
+            cred_source=username if hit["store"] == "user" else "shared",
+            domain=hit.get("domain", save_domain),
+            scope=hit.get("scope", scope),
+        )
+        if stale_meta.get("cookie_status") == "invalid":
+            hit = None
+            cookie_str = None
     if hit and not cookie_str:
         cookie_str = hit.get("value")
     if not hit and cookie_str:
@@ -1123,7 +1154,7 @@ def verify_and_refresh(
     if not hit and not cookie_str:
         hit = resolve_cookie(
             username=username, hostnames=lookup_hosts, scope=scope,
-            allow_domain_scope=True,
+            allow_domain_scope=True, include_auto=include_auto,
         )
         if hit:
             cookie_str = hit["value"]
@@ -1132,6 +1163,8 @@ def verify_and_refresh(
     origin_scope = hit.get("scope", scope) if hit else scope
     origin_domain = hit.get("domain", save_domain) if hit else save_domain
     origin_manual = bool(hit.get("manual")) if hit else False
+    if hit:
+        _record("resolved", hit)
 
     def _write_target() -> tuple[str, str, str]:
         """刷新结果的写回落点 (store, scope, domain)。
@@ -1199,19 +1232,19 @@ def verify_and_refresh(
             return found
         current = resolve_cookie(
             username=username, hostnames=lookup_hosts, scope=scope,
-            allow_domain_scope=True,
+            allow_domain_scope=True, include_auto=include_auto,
         )
         return current["value"] if current else None
 
-    def _mark_manual_rejected(*, probe_invalid: bool = False):
-        """把被判定失效的手工凭据标记为过期。
+    def _mark_manual_rejected(*, probe_invalid: bool = False) -> bool:
+        """把被判定失效的手工凭据标记为过期，返回是否真的标记了。
 
         probe_invalid=True：L1/L2 探针已明确判定失效，直接标记；
         否则仅在触发请求自身收到 401/403 时标记（force_refresh 场景）。
         不标记的话每轮都会优先选中这份失效的手工凭据、反复触发浏览器刷新。
         """
         if dry_run or not origin_manual or not hit:
-            return
+            return False
         invalid_status = (
             cookie_config.get("verify", {})
             .get("http_head_probe", {})
@@ -1219,7 +1252,7 @@ def verify_and_refresh(
         )
         status = verify_context.get("status") or 0
         if not probe_invalid and status not in invalid_status:
-            return
+            return False
         cred_source = username if source == "user" and username else "shared"
         try:
             _mark_cookie_expired(
@@ -1232,8 +1265,10 @@ def verify_and_refresh(
                 "store=%s scope=%s domain=%s",
                 status, cred_source, origin_scope or "domain", origin_domain,
             )
+            return True
         except Exception as e:
             logger.error("Failed to mark rejected manual cookie: %s", e)
+            return False
 
     def _refresh_locked() -> str | None:
         """域名+profile 锁内刷新：并发只启动一次浏览器，其余线程复用刷新结果。
@@ -1280,14 +1315,55 @@ def verify_and_refresh(
         """dry_run 模式下跳过浏览器刷新与一切写副作用，仅记录。"""
         if dry_run:
             logger.info("dry_run: skip browser refresh for %s (%s)", domain_key, reason)
+            _record("dry_run_skip", hit)
             return None
+        manual_invalid = False
         if reason in ("l1_invalid", "l2_invalid"):
             # 探针已明确判定失效（与请求状态无关）
-            _mark_manual_rejected(probe_invalid=True)
+            manual_invalid = _mark_manual_rejected(probe_invalid=True)
         elif reason != "no_cookie":
             # force_refresh：只有触发请求本身是 401/403 才算凭据失效
-            _mark_manual_rejected()
-        return _refresh_locked()
+            manual_invalid = _mark_manual_rejected()
+
+        # login 段：手工凭据就是登录态本身，浏览器匿名刷新只会写进一份
+        # 游客凭据（登录墙当正文），直接要求用户更新手工 cookie。
+        if manual_invalid and cookie_type == "login":
+            logger.warning(
+                "Login-scope credential rejected for %s (status=%s); "
+                "anonymous refresh disabled, manual cookie required",
+                domain_key, verify_context.get("status") or 0,
+            )
+            _record("login_cookie_required", None)
+            return None
+
+        # auto 段：手工凭据失效时先复用已有的自动凭据，没有再开浏览器，
+        # 避免为一份仍在有效期内的 shared cookie 白跑一次浏览器。
+        if manual_invalid:
+            fallback = resolve_cookie(
+                username=username, hostnames=lookup_hosts, scope=scope,
+                allow_domain_scope=True, include_auto=include_auto,
+            )
+            if fallback:
+                logger.info(
+                    "Manual credential rejected for %s, falling back to %s/%s",
+                    domain_key, fallback["store"], fallback["scope"] or "domain",
+                )
+                _record("manual_fallback", fallback)
+                return fallback["value"]
+
+        refreshed = _refresh_locked()
+        if refreshed:
+            write_store, write_scope, target_domain = _write_target()
+            _record("refreshed", {
+                "store": write_store,
+                "scope": write_scope,
+                "domain": target_domain,
+                "manual": False,
+                "status": "ok",
+            })
+        else:
+            _record("refresh_failed", None)
+        return refreshed
 
     def _mark_expired_if_needed():
         """dry_run 模式下不把现有 cookie 标记过期（测试面板只读诊断）。"""

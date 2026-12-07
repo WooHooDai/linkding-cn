@@ -1584,6 +1584,39 @@ class MetadataRetryTestCase(TestCase):
         self.assertEqual(sources["error"], "Non-retryable metadata response: 403")
         self.assertIs(returned_config, config)
 
+    def test_login_cookie_403_reports_login_required(self):
+        """login 段 403 直接提示更新手工 Cookie，而不是暴露裸 HTTP 错误。"""
+        config = {
+            "cookie": {"type": "login"},
+            "_domain_key": "example.com",
+            "_effective_cookie_scope": "metadata",
+            "_user_cookie": "login=old",
+        }
+
+        with (
+            mock.patch(
+                "bookmarks.services.website_loader.get_metadata_config",
+                return_value=config,
+            ),
+            mock.patch.object(
+                website_loader,
+                "load_page",
+                side_effect=website_loader.NonRetryableMetadataError(
+                    "Non-retryable metadata response: 403", 403
+                ),
+            ),
+            mock.patch(
+                "bookmarks.services.website_loader._should_refresh_cookie",
+                return_value=False,
+            ),
+        ):
+            metadata, sources, _ = website_loader.load_website_metadata_for_test(
+                "https://example.com/post"
+            )
+
+        self.assertIsNone(metadata.title)
+        self.assertEqual(sources["error"], website_loader.LOGIN_COOKIE_REQUIRED_ERROR)
+
 
 class UseBrowserTestCase(TestCase):
     """Tests for use_browser config in load_page."""

@@ -28,6 +28,7 @@ from site_adapters.services.auth.cookies import (
 from site_adapters.services.auth.credentials import (
     _merge_headers_block,
     _normalize_headers_block,
+    allow_auto_credentials,
     get_best_basic_auth,
     get_best_header,
     get_best_headers,
@@ -358,6 +359,7 @@ def _build_section_config(full_config: dict, section: str, base_dir: str, userna
                 username=username, hostnames=lookup_hosts,
                 scope=effective_cookie_scope,
                 allow_domain_scope=allow_domain_scope,
+                include_auto=allow_auto_credentials(cookie_config),
             )
             user_cookie_str = cookie_hit['value'] if cookie_hit else None
 

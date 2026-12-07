@@ -480,6 +480,35 @@ class ResolverHeaderInjectionTestCase(TestCase):
             self.assertEqual(config.get('_user_cookie'), 'section=1')
             self.assertEqual(config['_cookie_origin']['scope'], 'metadata')
 
+    def test_login_section_ignores_auto_cookie(self):
+        """login 段只认手工凭据：匿名自动 cookie 对登录墙没有意义。"""
+        self.setup_adapter('example.com', {
+            'metadata': {
+                'auth': {'cookie': {'type': 'login'}},
+                'select_title': ['h1'],
+            },
+        })
+        with override_settings(LD_SITE_ADAPTERS_DIR=self.base_dir):
+            save_shared_cookie(domain='example.com', cookie_str='auto=guest',
+                               scope='metadata', source='auto')
+            config = get_metadata_config('https://example.com/page', username='user1')
+            self.assertIsNone(config.get('_user_cookie'))
+
+    def test_login_section_uses_manual_cookie(self):
+        """手工（用户或管理员）凭据在 login 段仍正常解析。"""
+        self.setup_adapter('example.com', {
+            'metadata': {
+                'auth': {'cookie': {'type': 'login'}},
+                'select_title': ['h1'],
+            },
+        })
+        with override_settings(LD_SITE_ADAPTERS_DIR=self.base_dir):
+            save_user_cookie(username='user1', domain='example.com',
+                             cookie_str='login=1')
+            config = get_metadata_config('https://example.com/page', username='user1')
+            self.assertEqual(config.get('_user_cookie'), 'login=1')
+            self.assertEqual(config['_cookie_origin']['store'], 'user')
+
 
 class GetAuthForRequestTestCase(TestCase):
     """Tests for get_auth_for_request() header injection."""

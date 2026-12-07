@@ -650,6 +650,7 @@ def _test_reader(url, base_dir, username, entries):
 def _test_credential(url, base_dir, username, entries):
     """Test and display credential state for a URL (cookie + headers + token)."""
     from site_adapters.services.auth.credentials import (
+        allow_auto_credentials,
         get_user_cookie, get_shared_cookie,
         get_best_header, get_user_header, get_shared_header,
         get_best_token, get_user_token, get_shared_token,
@@ -671,20 +672,22 @@ def _test_credential(url, base_dir, username, entries):
     cookie_info = None
     if auth_req.get('cookie'):
         cookie_type = auth_req.get('cookie_type', 'auto')
+        cookie_config = config.get('cookie', {}) if config else {}
+        include_auto = allow_auto_credentials(cookie_config)
         lookup_hosts = []
         for _h in ((config.get('_credential_domain', '') if config else '') or hostname, hostname):
             if _h and _h not in lookup_hosts:
                 lookup_hosts.append(_h)
 
         # Before state（与 resolver 同一套层级顺序，含跨 scope 回退）
-        before_hit = resolve_cookie(username=username, hostnames=lookup_hosts, scope=test_scope)
+        before_hit = resolve_cookie(username=username, hostnames=lookup_hosts,
+                                    scope=test_scope, include_auto=include_auto)
         before_best = before_hit['value'] if before_hit else None
         has_user_before = bool(before_hit and before_hit['store'] == 'user')
         has_shared_before = bool(before_hit and before_hit['store'] == 'shared')
 
         # Refresh（只读诊断：测试面板不启动浏览器、不写回凭据、不标过期，
         # 仅做 L1/L2 只读探测，避免"测试"动作产生全局写副作用）
-        cookie_config = config.get('cookie', {}) if config else {}
         before = before_best
         after = verify_and_refresh(cookie_config=cookie_config, url=url, domain_key=domain_key,
                                    credential_domain=config.get('_credential_domain', ''),
@@ -696,7 +699,8 @@ def _test_credential(url, base_dir, username, entries):
         refreshed = bool(after and (not before or after != before))
 
         # After state
-        after_hit = resolve_cookie(username=username, hostnames=lookup_hosts, scope=test_scope)
+        after_hit = resolve_cookie(username=username, hostnames=lookup_hosts,
+                                   scope=test_scope, include_auto=include_auto)
         after_best = after_hit['value'] if after_hit else None
         after_best_status = 'ok' if after_hit else 'not_found'
         after_user, after_user_status = get_user_cookie(username=username, hostname=hostname, scope=test_scope) if username else (None, '')

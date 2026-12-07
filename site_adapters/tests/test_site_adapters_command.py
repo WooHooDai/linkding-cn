@@ -264,8 +264,8 @@ class SiteAdaptersCommandTestCase(TestCase):
         refresh.assert_called_once()
         self.assertEqual(refresh.call_args[0][1], "https://example.io/")
 
-    def test_manual_cookie_not_overwritten_by_anonymous_refresh(self):
-        """失效的手工凭据被标记过期；刷新结果写回共享 section，不覆盖手工凭据。"""
+    def test_manual_cookie_rejected_falls_back_to_existing_shared(self):
+        """失效的手工凭据先回退到已有自动凭据：不开浏览器、不覆盖手工凭据。"""
         from site_adapters.services.auth.credentials import (
             get_user_cookie, get_shared_cookie,
             save_user_cookie, save_shared_cookie,
@@ -277,9 +277,46 @@ class SiteAdaptersCommandTestCase(TestCase):
 
         with mock.patch(
             "site_adapters.services.auth.cookies.refresh_cookie_declarative",
+        ) as refresh:
+            result = verify_and_refresh(
+                cookie_config={"type": "auto",
+                               "refresh": {"wait_cookie": "sid", "timeout": 30}},
+                url="https://www.example.net/post/1",
+                domain_key="*.example.net",
+                credential_domain="example.net",
+                verify_context={"url": "https://www.example.net/post/1",
+                                "status": 403, "title": "", "body_preview": ""},
+                username="u1",
+                scope="metadata",
+                force_refresh=True,
+                cookie_str="login=old",
+                cookie_origin={"value": "login=old", "store": "user", "scope": "",
+                               "domain": "example.net", "manual": True},
+            )
+
+        self.assertEqual(result, "auto=stale")
+        refresh.assert_not_called()
+        # 手工凭据被标记过期，且值没有被替换
+        user_cookie, status = get_user_cookie(
+            username="u1", hostname="example.net", scope="")
+        self.assertIsNone(user_cookie)
+        self.assertEqual(status, "invalid")
+        shared, _ = get_shared_cookie(hostname="example.net", scope="metadata")
+        self.assertEqual(shared, "auto=stale")
+
+    def test_manual_cookie_rejected_refreshes_without_shared(self):
+        """没有可回退的自动凭据时才开浏览器，刷新结果写回共享 section。"""
+        from site_adapters.services.auth.credentials import (
+            get_user_cookie, get_shared_cookie, save_user_cookie,
+        )
+
+        save_user_cookie(username="u1", domain="example.net", cookie_str="login=old")
+
+        with mock.patch(
+            "site_adapters.services.auth.cookies.refresh_cookie_declarative",
             return_value=[{"name": "session", "value": "fresh",
                            "domain": ".example.com", "path": "/"}],
-        ):
+        ) as refresh:
             result = verify_and_refresh(
                 cookie_config={"type": "auto",
                                "refresh": {"wait_cookie": "sid", "timeout": 30}},
@@ -297,11 +334,47 @@ class SiteAdaptersCommandTestCase(TestCase):
             )
 
         self.assertEqual(result, "session=fresh")
-        # 手工凭据被标记过期，且值没有被匿名刷新结果覆盖
+        refresh.assert_called_once()
         user_cookie, status = get_user_cookie(
             username="u1", hostname="example.net", scope="")
         self.assertIsNone(user_cookie)
         self.assertEqual(status, "invalid")
-        # 刷新结果落在共享 section scope
         shared, _ = get_shared_cookie(hostname="example.net", scope="metadata")
         self.assertEqual(shared, "session=fresh")
+
+    def test_login_manual_cookie_rejected_requires_user_cookie(self):
+        """login 段失效后不做匿名刷新，也不回退 shared。"""
+        from site_adapters.services.auth.credentials import (
+            get_user_cookie, save_user_cookie,
+        )
+
+        save_user_cookie(username="u1", domain="example.net", cookie_str="login=old")
+
+        with mock.patch(
+            "site_adapters.services.auth.cookies.refresh_cookie_declarative",
+        ) as refresh:
+            diag = {}
+            result = verify_and_refresh(
+                cookie_config={"type": "login",
+                               "refresh": {"wait_cookie": "sid", "timeout": 30}},
+                url="https://www.example.net/post/1",
+                domain_key="*.example.net",
+                credential_domain="example.net",
+                verify_context={"url": "https://www.example.net/post/1",
+                                "status": 403, "title": "", "body_preview": ""},
+                username="u1",
+                scope="metadata",
+                force_refresh=True,
+                cookie_str="login=old",
+                cookie_origin={"value": "login=old", "store": "user", "scope": "",
+                               "domain": "example.net", "manual": True},
+                diag=diag,
+            )
+
+        self.assertIsNone(result)
+        refresh.assert_not_called()
+        self.assertEqual(diag.get("reason"), "login_cookie_required")
+        user_cookie, status = get_user_cookie(
+            username="u1", hostname="example.net", scope="")
+        self.assertIsNone(user_cookie)
+        self.assertEqual(status, "invalid")
