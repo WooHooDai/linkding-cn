@@ -1908,6 +1908,7 @@ class BookmarkListContext:
             user_profile.enable_sharing or user_profile.enable_public_sharing
         )
         self.show_favicons = user_profile.enable_favicons
+        self.show_author = user_profile.display_author
         self.show_preview_images = user_profile.enable_preview_images
         self.show_preview_image_placeholders = (
             user_profile.enable_preview_image_placeholders

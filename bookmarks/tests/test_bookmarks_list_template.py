@@ -1015,6 +1015,29 @@ class BookmarkListTemplateTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         html = self.render_template()
         self.assertFaviconHidden(html, bookmark)
 
+    def assertAuthor(self, html: str, author: str, visible=True):
+        soup = self.make_soup(html)
+        link = soup.select_one(".title .author")
+        if not visible:
+            self.assertIsNone(link)
+            return
+        self.assertIsNotNone(link)
+        self.assertEqual(link.get_text(strip=True), author)
+
+    def test_author_should_be_visible_by_default(self):
+        self.setup_bookmark(author="John Doe")
+        html = self.render_template()
+        self.assertAuthor(html, "John Doe", True)
+
+    def test_author_should_be_hidden_when_author_display_disabled(self):
+        profile = self.get_or_create_test_user().profile
+        profile.display_author = False
+        profile.save()
+
+        self.setup_bookmark(author="John Doe")
+        html = self.render_template()
+        self.assertAuthor(html, "John Doe", False)
+
     def test_bookmark_url_should_be_hidden_by_default(self):
         profile = self.get_or_create_test_user().profile
         profile.save()

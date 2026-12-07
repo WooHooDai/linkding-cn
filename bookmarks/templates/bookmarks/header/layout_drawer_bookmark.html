@@ -32,38 +32,17 @@
     </div>
   </div>
 
-  {# 只对默认视图有意义的项：表格/紧凑视图下隐藏 #}
-  <div class="ld-row" data-drawer-views="list"
-       {% if request.user_profile.bookmark_view_mode != 'list' %}hidden{% endif %}>
+  {# 只对列表/紧凑视图有意义：表格视图的作者列由表格自己的列配置管 #}
+  <div class="ld-row" data-drawer-views="list,compact"
+       {% if request.user_profile.bookmark_view_mode == 'table' %}hidden{% endif %}>
     <div class="ld-row-text">
-      <span class="ld-row-label">{% translate "Show URL" %}</span>
+      <span class="ld-row-label">{% translate "Display Author" %}</span>
     </div>
     <div class="ld-row-control">
       <label class="form-switch ld-switch">
-        <input type="checkbox" name="display_url"
-               data-pref="display_url" data-pref-apply="fragment"
-               {% if request.user_profile.display_url %}checked{% endif %}>
-        <i class="form-icon"></i>
-      </label>
-    </div>
-  </div>
-
-  <div class="ld-row" data-drawer-views="list"
-       {% if request.user_profile.bookmark_view_mode != 'list' %}hidden{% endif %}>
-    <div class="ld-row-text">
-      <span class="ld-row-label">{% translate "Expand note" %}<span class="ld-help" data-drawer-help>
-              <button type="button" class="ld-help-button"
-                      aria-label="{% translate 'More info' %}" aria-expanded="false">
-                <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-info"></use></svg>
-              </button>
-              <span class="ld-help-text" hidden>{% translate "Keep the note expanded by default instead of toggling it individually." %} {% translate "You can also temporarily show all notes with the keyboard shortcut" %} <code>e</code>.</span>
-            </span></span>
-    </div>
-    <div class="ld-row-control">
-      <label class="form-switch ld-switch">
-        <input type="checkbox" name="permanent_notes"
-               data-pref="permanent_notes" data-pref-apply="fragment"
-               {% if request.user_profile.permanent_notes %}checked{% endif %}>
+        <input type="checkbox" name="display_author"
+               data-pref="display_author" data-pref-apply="fragment"
+               {% if request.user_profile.display_author %}checked{% endif %}>
         <i class="form-icon"></i>
       </label>
     </div>
@@ -106,6 +85,43 @@
         <input type="checkbox" name="enable_preview_image_placeholders"
                data-pref="enable_preview_image_placeholders" data-pref-apply="fragment"
                {% if request.user_profile.enable_preview_image_placeholders %}checked{% endif %}>
+        <i class="form-icon"></i>
+      </label>
+    </div>
+  </div>
+
+  {# 只对默认视图有意义的项：表格/紧凑视图下隐藏 #}
+  <div class="ld-row" data-drawer-views="list"
+       {% if request.user_profile.bookmark_view_mode != 'list' %}hidden{% endif %}>
+    <div class="ld-row-text">
+      <span class="ld-row-label">{% translate "Show URL" %}</span>
+    </div>
+    <div class="ld-row-control">
+      <label class="form-switch ld-switch">
+        <input type="checkbox" name="display_url"
+               data-pref="display_url" data-pref-apply="fragment"
+               {% if request.user_profile.display_url %}checked{% endif %}>
+        <i class="form-icon"></i>
+      </label>
+    </div>
+  </div>
+
+  <div class="ld-row" data-drawer-views="list"
+       {% if request.user_profile.bookmark_view_mode != 'list' %}hidden{% endif %}>
+    <div class="ld-row-text">
+      <span class="ld-row-label">{% translate "Expand note" %}<span class="ld-help" data-drawer-help>
+              <button type="button" class="ld-help-button"
+                      aria-label="{% translate 'More info' %}" aria-expanded="false">
+                <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-info"></use></svg>
+              </button>
+              <span class="ld-help-text" hidden>{% translate "Keep the note expanded by default instead of toggling it individually." %} {% translate "You can also temporarily show all notes with the keyboard shortcut" %} <code>e</code>.</span>
+            </span></span>
+    </div>
+    <div class="ld-row-control">
+      <label class="form-switch ld-switch">
+        <input type="checkbox" name="permanent_notes"
+               data-pref="permanent_notes" data-pref-apply="fragment"
+               {% if request.user_profile.permanent_notes %}checked{% endif %}>
         <i class="form-icon"></i>
       </label>
     </div>

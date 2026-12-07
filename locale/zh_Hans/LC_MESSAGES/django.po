@@ -1632,6 +1632,10 @@ msgstr "内容"
 msgid "Display Favicons"
 msgstr "显示 Favicons"
 
+#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:33
+msgid "Display Author"
+msgstr "显示作者"
+
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:13
 msgid ""
 "Enabling this feature downloads all missing favicons in the background."

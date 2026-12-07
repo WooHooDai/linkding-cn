@@ -12,7 +12,7 @@
   <a href="{{ bookmark_item.url }}" target="{{ bookmark_list.link_target }}" rel="noopener" class="title-link truncate"{% if bookmark_item.auto_read %} data-auto-read{% endif %}>
     <span>{{ bookmark_item.title }}</span>
   </a>
-  {% if bookmark_item.author %}
+  {% if bookmark_list.show_author and bookmark_item.author %}
   <a href="?{% add_author_to_query bookmark_item.author %}" class="author" title="{% translate 'Author' %}"><span class="author-inner">{{ bookmark_item.author }}</span></a>
   {% endif %}
 </div>

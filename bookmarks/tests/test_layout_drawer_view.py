@@ -288,7 +288,7 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
 
     def test_list_only_rows_hidden_in_other_views(self):
         panel = self.panel("bookmark")
-        for field in ("display_url", "enable_preview_images"):
+        for field in ("display_url", "display_author", "enable_preview_images"):
             with self.subTest(field=field):
                 self.assertIsNotNone(panel.select_one(f'input[name="{field}"]'))
 
@@ -296,7 +296,12 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.user.profile.save()
         panel = self.panel("bookmark")
         # 表格视图下这些项没有意义：行仍在 DOM，但带 hidden
-        for field in ("display_url", "permanent_notes", "enable_preview_images"):
+        for field in (
+            "display_url",
+            "display_author",
+            "permanent_notes",
+            "enable_preview_images",
+        ):
             with self.subTest(field=field):
                 row = panel.select_one(f'[data-drawer-views] input[name="{field}"]')
                 self.assertIsNotNone(row)

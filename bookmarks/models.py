@@ -1716,6 +1716,8 @@ class UserProfile(models.Model):
     enable_sharing = models.BooleanField(default=False, null=False)
     enable_public_sharing = models.BooleanField(default=False, null=False)
     enable_favicons = models.BooleanField(default=True, null=False)
+    # 列表/紧凑视图在标题后显示书签作者；表格视图的作者列由列配置自己管
+    display_author = models.BooleanField(default=True, null=False)
     enable_preview_images = models.BooleanField(default=False, null=False)
     enable_preview_image_placeholders = models.BooleanField(default=True, null=False)
     display_url = models.BooleanField(default=False, null=False)
@@ -2528,6 +2530,7 @@ class UserProfileForm(forms.ModelForm):
             "enable_sharing",
             "enable_public_sharing",
             "enable_favicons",
+            "display_author",
             "enable_preview_images",
             "enable_preview_image_placeholders",
             "enable_automatic_html_snapshots",
@@ -2645,6 +2648,7 @@ class UserProfileQuickSettingsForm(forms.ModelForm):
             "auto_mark_read",
             "default_mark_shared",
             "enable_favicons",
+            "display_author",
             "enable_preview_images",
             "enable_preview_image_placeholders",
             "enable_automatic_html_snapshots",
