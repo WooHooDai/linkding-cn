@@ -30,7 +30,7 @@ class SearchKeyword:
 SEARCH_FIELDS = (
     SearchField("title", _("Title")),
     SearchField("desc", _("Description")),
-    SearchField("notes", _("Notes")),
+    SearchField("note", _("Note")),
     SearchField("url", _("URL")),
     SearchField("domain", _("Domain"), value_source="domains"),
     SearchField("author", _("Author"), value_source="authors"),

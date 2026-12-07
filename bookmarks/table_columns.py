@@ -54,7 +54,7 @@ LABELS = {
     "author": _("Author"),
     "tags": _("Tags"),
     "desc": _("Description"),
-    "notes": _("Notes"),
+    "notes": _("Note"),
     "date": _("Date"),
     "status": _("Status"),
     "domain": _("Domain"),

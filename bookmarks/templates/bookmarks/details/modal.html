@@ -336,7 +336,7 @@
           {% if details.is_editable or details.bookmark.notes %}
             <div class="detail-row">
               <div class="detail-label">
-                {% translate "Notes" %}
+                {% translate "Note" %}
                 {% if details.is_editable %}
                   <button type="button" class="detail-clear-btn" data-clear-field="notes"
                           title="{% translate 'Clear' %}" aria-label="{% translate 'Clear' %}">
@@ -349,7 +349,7 @@
               <div class="detail-cell">
                 {% if details.is_editable %}
                   <textarea class="detail-textarea detail-textarea-notes" data-field="notes"
-                            placeholder="{% translate 'Click to edit notes' %}"
+                            placeholder="{% translate 'Click to edit note' %}"
                             rows="1">{{ details.bookmark.notes|default_if_none:'' }}</textarea>
                 {% else %}
                   <div class="info-value-readonly">{{ details.bookmark.notes }}</div>

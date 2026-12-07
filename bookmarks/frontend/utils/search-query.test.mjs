@@ -12,7 +12,7 @@ globalThis.document = {
             fields: [
               { name: "title", label: "标题", value_source: null },
               { name: "desc", label: "描述", value_source: null },
-              { name: "notes", label: "笔记", value_source: null },
+              { name: "note", label: "笔记", value_source: null },
               { name: "url", label: "URL", value_source: null },
               { name: "domain", label: "域名", value_source: "domains" },
               { name: "author", label: "作者", value_source: "authors" },

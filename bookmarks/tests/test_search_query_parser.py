@@ -385,7 +385,7 @@ class SearchQueryTokenizerTest(TestCase):
         for field_name in (
             "title",
             "desc",
-            "notes",
+            "note",
             "url",
             "domain",
             "author",

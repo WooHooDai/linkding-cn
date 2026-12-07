@@ -250,7 +250,7 @@ class QueriesTestCase(TestCase, BookmarkFactoryMixin):
         for field_name in (
             "title",
             "desc",
-            "notes",
+            "note",
             "url",
             "domain",
             "author",
@@ -2186,8 +2186,8 @@ class QueriesTestCase(TestCase, BookmarkFactoryMixin):
         self.assertCountEqual(list(query), [bm_title])
 
     @patch("bookmarks.models.LEGACY_SEARCH_ENABLED", True)
-    def test_field_search_desc_and_notes_with_parentheses(self):
-        """desc:(...) 与 notes:(...) 生效 (legacy search mode)"""
+    def test_field_search_desc_and_note_with_parentheses(self):
+        """desc:(...) 与 note:(...) 生效 (legacy search mode)"""
         self.profile.legacy_search = True
         self.profile.save()
         bm_desc = self.setup_bookmark(description="foo bar")
@@ -2201,9 +2201,21 @@ class QueriesTestCase(TestCase, BookmarkFactoryMixin):
         self.assertCountEqual(list(query1), [bm_desc])
 
         query2 = queries.query_bookmarks(
-            self.user, self.profile, BookmarkSearch(q="notes:(baz qux)")
+            self.user, self.profile, BookmarkSearch(q="note:(baz qux)")
         )
         self.assertCountEqual(list(query2), [bm_notes])
+
+    def test_field_search_note_in_new_mode(self):
+        """note:(...) 仅匹配笔记，不匹配标题/描述/URL (new search mode)"""
+        bm_note = self.setup_bookmark(notes="foo bar")
+        self.setup_bookmark(title="foo bar")
+        self.setup_bookmark(description="foo bar")
+        self.setup_bookmark(url="https://example.com/foo bar")
+
+        query = queries.query_bookmarks(
+            self.user, self.profile, BookmarkSearch(q="note:(foo bar)")
+        )
+        self.assertCountEqual(list(query), [bm_note])
 
     def test_field_search_desc_combined_with_tag_and_operator(self):
         """desc:(...) and #tag 在新搜索模式下应返回交集结果"""

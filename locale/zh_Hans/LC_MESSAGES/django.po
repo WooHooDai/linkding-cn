@@ -706,7 +706,7 @@ msgstr "删除"
 #: bookmarks/models.py:1215
 #: bookmarks/templates/bookmarks/list/parts/statuses.html:10
 msgctxt "bookmark_status"
-msgid "Notes"
+msgid "Note"
 msgstr "笔记"
 
 #: bookmarks/models.py:1216
@@ -754,7 +754,7 @@ msgstr "描述"
 #: bookmarks/templates/bookmarks/form.html:98
 #: bookmarks/templates/bookmarks/list/parts/statuses.html:7
 #: bookmarks/views/bookmarks.py:1155
-msgid "Notes"
+msgid "Note"
 msgstr "笔记"
 
 #: bookmarks/models.py:1258
@@ -929,7 +929,7 @@ msgid "Focus search"
 msgstr "聚焦搜索框"
 
 #: bookmarks/models.py:2597 bookmarks/templates/settings/general.html:877
-msgid "Show notes"
+msgid "Show note"
 msgstr "显示笔记"
 
 #: bookmarks/models.py:2721
@@ -1426,7 +1426,7 @@ msgid "Click to edit description"
 msgstr "点击编辑描述"
 
 #: bookmarks/templates/bookmarks/details/modal.html:302
-msgid "Click to edit notes"
+msgid "Click to edit note"
 msgstr "点击编辑笔记"
 
 #: bookmarks/templates/bookmarks/details/modal.html:341
@@ -1499,7 +1499,7 @@ msgid "This URL is already bookmarked."
 msgstr "该 URL 书签已存在。"
 
 #: bookmarks/templates/bookmarks/form.html:101
-msgid "Additional notes. Markdown is supported."
+msgid "Additional note. Markdown is supported."
 msgstr "额外的笔记，支持 Markdown 格式。"
 
 #: bookmarks/templates/bookmarks/form.html:157
@@ -1642,11 +1642,11 @@ msgid "Show URL"
 msgstr "显示 URL"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:45
-msgid "Expand notes"
+msgid "Expand note"
 msgstr "展开笔记"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:50
-msgid "Keep notes expanded by default instead of toggling them individually."
+msgid "Keep the note expanded by default instead of toggling it individually."
 msgstr "默认展开笔记，而不是逐个切换。"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:50
@@ -2202,7 +2202,8 @@ msgid "Edit author"
 msgstr "编辑作者"
 
 #: bookmarks/templates/bookmarks/list/parts/actions.html:122
-msgid "Edit notes"
+msgctxt "bookmark_note"
+msgid "Edit note"
 msgstr "编辑笔记"
 
 #: bookmarks/templates/bookmarks/list/parts/actions.html:129
@@ -3075,7 +3076,7 @@ msgid "Open the add bookmark page."
 msgstr "打开添加书签页面"
 
 #: bookmarks/templates/settings/general.html:879
-msgid "Keep the notes permanently visible on the page."
+msgid "Keep the note permanently visible on the page."
 msgstr "笔记在页面上常驻显示"
 
 #: bookmarks/templates/settings/general.html:891
@@ -4950,7 +4951,7 @@ msgid ""
 msgstr "自定义书签列表的键盘快捷键。选择一个单键，或选择“禁用”关闭某个快捷键。"
 
 msgid ""
-"Put the title, author, tags, description or notes under the mouse cursor "
+"Put the title, author, tags, description or note under the mouse cursor "
 "into edit mode."
 msgstr "当前鼠标光标下的标题、作者、标签、描述、笔记进入编辑模式"
 

@@ -51,12 +51,12 @@
   <div class="ld-row" data-drawer-views="list"
        {% if request.user_profile.bookmark_view_mode != 'list' %}hidden{% endif %}>
     <div class="ld-row-text">
-      <span class="ld-row-label">{% translate "Expand notes" %}<span class="ld-help" data-drawer-help>
+      <span class="ld-row-label">{% translate "Expand note" %}<span class="ld-help" data-drawer-help>
               <button type="button" class="ld-help-button"
                       aria-label="{% translate 'More info' %}" aria-expanded="false">
                 <svg width="16" height="16" aria-hidden="true"><use href="#ld-icon-info"></use></svg>
               </button>
-              <span class="ld-help-text" hidden>{% translate "Keep notes expanded by default instead of toggling them individually." %} {% translate "You can also temporarily show all notes with the keyboard shortcut" %} <code>e</code>.</span>
+              <span class="ld-help-text" hidden>{% translate "Keep the note expanded by default instead of toggling it individually." %} {% translate "You can also temporarily show all notes with the keyboard shortcut" %} <code>e</code>.</span>
             </span></span>
     </div>
     <div class="ld-row-control">

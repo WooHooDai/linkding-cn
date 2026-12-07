@@ -221,7 +221,7 @@ def _field_term_expression_to_q(field_name: str, term: str) -> Q:
         return Q(description__icontains=term)
     if field_name == "author":
         return Q(author__icontains=term)
-    if field_name == "notes":
+    if field_name == "note":
         return Q(notes__icontains=term)
     if field_name == "url":
         return Q(url__icontains=term)
@@ -246,7 +246,7 @@ def _annotation_field_term_expression_to_q(field_name: str, term: str) -> Q:
         return Q(bookmark__description__icontains=term)
     if field_name == "author":
         return Q(bookmark__author__icontains=term)
-    if field_name == "notes":
+    if field_name == "note":
         return Q(bookmark__notes__icontains=term)
     if field_name == "url":
         return Q(bookmark__url__icontains=term)
@@ -667,8 +667,8 @@ def _apply_filters(
 def _apply_field_terms_filters(query_set: QuerySet, field_terms: dict) -> QuerySet:
     """筛选field_term.
 
-    支持的fields: title, desc, author, notes, url, domain
-    - title/desc/author/notes/url：包含
+    支持的fields: title, desc, author, note, url, domain
+    - title/desc/author/note/url：包含
     - domain：严格匹配http/https的host
     """
     if not field_terms:
@@ -683,7 +683,7 @@ def _apply_field_terms_filters(query_set: QuerySet, field_terms: dict) -> QueryS
     for term in field_terms.get("author", []):
         query_set = query_set.filter(author__icontains=term)
 
-    for term in field_terms.get("notes", []):
+    for term in field_terms.get("note", []):
         query_set = query_set.filter(notes__icontains=term)
 
     for term in field_terms.get("url", []):
@@ -1091,7 +1091,7 @@ def parse_query_string(query_string):
 
     语法说明:
     - Field terms:
-        - 以title|desc|notes|url|domain开头，后跟:和非转义的(，然后是内容，直到匹配的)
+        - 以title|desc|note|url|domain开头，后跟:和非转义的(，然后是内容，直到匹配的)
         - 如果(被转义为\，则token被视为普通搜索项，如title:\(hello\) -> 搜索项'title:(hello)'
         - 在(...)中允许空格。)可以被转义为\\)
     - 保留的特性：#tag, !untagged, !unread
@@ -1145,7 +1145,7 @@ def _tokenize_query_string(query_string):
             break
 
         # 检查是否为field_term，若是则进行提取
-        field_prefixes = ("title:", "desc:", "notes:", "url:", "domain:", "author:")
+        field_prefixes = ("title:", "desc:", "note:", "url:", "domain:", "author:")
         is_field_term = False
         field_prefix = None
 
@@ -1245,7 +1245,7 @@ def _parse_tokens(tokens):
     field_terms = {
         "title": [],
         "desc": [],
-        "notes": [],
+        "note": [],
         "url": [],
         "domain": [],
         "author": [],
@@ -1286,7 +1286,7 @@ def _parse_tokens(tokens):
 
 
 # 旧引擎（legacy search）支持的字段前缀，与 _parse_tokens 的 field_terms 键保持一致
-_FIELD_PREFIXES = ("title:", "desc:", "notes:", "url:", "domain:", "author:")
+_FIELD_PREFIXES = ("title:", "desc:", "note:", "url:", "domain:", "author:")
 
 
 def _is_field_term(token):

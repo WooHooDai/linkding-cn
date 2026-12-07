@@ -40,7 +40,7 @@ msgid "Confirm"
 msgstr "确认"
 
 #: bookmarks/frontend/components/bookmark-page.js:627
-msgid "Enter notes here"
+msgid "Enter note here"
 msgstr "在此输入笔记"
 
 #: bookmarks/frontend/components/bookmark-page.js:746
@@ -355,11 +355,11 @@ msgstr "点击编辑描述"
 
 #: bookmarks/frontend/reader/reader-sidebar.js:472
 #: bookmarks/frontend/reader/reader-sidebar.js:596
-msgid "Notes"
+msgid "Note"
 msgstr "笔记"
 
 #: bookmarks/frontend/reader/reader-sidebar.js:474
-msgid "Click to edit notes"
+msgid "Click to edit note"
 msgstr "点击编辑笔记"
 
 #: bookmarks/frontend/reader/reader-sidebar.js:481

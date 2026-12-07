@@ -151,7 +151,7 @@ class BookmarkFormE2ETestCase(LinkdingE2ETestCase):
                 page.locator("#id_description").input_value(),
             )
             self.assertEqual(
-                existing_bookmark.notes, page.get_by_label("Notes").input_value()
+                existing_bookmark.notes, page.get_by_label("Note").input_value()
             )
             self.assertEqual(tag_names, page.get_by_label("Tags").input_value())
             self.assertTrue(tag_names, page.get_by_label("Mark as unread").is_checked())

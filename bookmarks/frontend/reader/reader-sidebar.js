@@ -478,9 +478,9 @@ export class ReaderSidebar extends LitElement {
       </div>
 
       <div class="info-section">
-        <div class="info-label">${gettext("Notes")}</div>
+        <div class="info-label">${gettext("Note")}</div>
         <textarea class="info-textarea" .value=${bm.notes || ""}
-          placeholder=${gettext("Click to edit notes")} rows="1"
+          placeholder=${gettext("Click to edit note")} rows="1"
           @input=${(e) => { e.target.style.height = "auto"; e.target.style.height = e.target.scrollHeight + "px"; e.target.classList.toggle("overflows", e.target.scrollHeight > e.target.clientHeight); }}
           @blur=${(e) => this._saveField("notes", e.target.value)}
           @keydown=${this._escapeBlur}></textarea>
@@ -608,7 +608,7 @@ export class ReaderSidebar extends LitElement {
 
       ${bm.notes ? html`
       <div class="info-section">
-        <div class="info-label">${gettext("Notes")}</div>
+        <div class="info-label">${gettext("Note")}</div>
         <div class="info-value-readonly">${bm.notes}</div>
       </div>` : html``}
     </div>`;

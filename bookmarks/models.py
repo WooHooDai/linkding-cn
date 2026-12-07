@@ -1596,7 +1596,7 @@ class UserProfile(models.Model):
     # 顺序即设置页与工具栏的默认顺序：健康状态默认在最后
     STATUS_KEYS = [STATUS_NOTES, STATUS_SHARE, STATUS_UNREAD, STATUS_HEALTH]
     STATUS_LABELS = {
-        STATUS_NOTES: pgettext_lazy("bookmark_status", "Notes"),
+        STATUS_NOTES: pgettext_lazy("bookmark_status", "Note"),
         STATUS_SHARE: pgettext_lazy("bookmark_status", "Share"),
         STATUS_UNREAD: pgettext_lazy("bookmark_status", "Unread"),
         STATUS_HEALTH: pgettext_lazy("bookmark_status", "Health status"),
@@ -1625,7 +1625,7 @@ class UserProfile(models.Model):
         QUICK_EDIT_TITLE: _("Title"),
         QUICK_EDIT_DESCRIPTION: _("Description"),
         QUICK_EDIT_AUTHOR: _("Author"),
-        QUICK_EDIT_NOTES: _("Notes"),
+        QUICK_EDIT_NOTES: _("Note"),
         QUICK_EDIT_TAGS: _("Tags"),
     }
     QUICK_EDIT_ICONS = {
@@ -3204,7 +3204,7 @@ class UserProfileShortcutsForm(forms.ModelForm):
         UserProfile.SHORTCUT_NEW_BOOKMARK: _("New bookmark"),
         UserProfile.SHORTCUT_FOCUS_SEARCH: _("Focus search"),
         UserProfile.SHORTCUT_QUICK_EDIT: _("Quick edit"),
-        UserProfile.SHORTCUT_TOGGLE_NOTES: _("Show notes"),
+        UserProfile.SHORTCUT_TOGGLE_NOTES: _("Show note"),
     }
     # 可绑定的单键：仅 26 个英文字母与 0-9 数字
     SHORTCUT_KEY_CHOICES = [

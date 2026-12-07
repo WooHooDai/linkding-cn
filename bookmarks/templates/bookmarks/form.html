@@ -99,12 +99,12 @@
   <div class="form-group">
     <details class="notes"{% if form.has_notes %} open{% endif %}>
       <summary>
-        <span class="form-label d-inline-block">{% translate "Notes" %}</span>
+        <span class="form-label d-inline-block">{% translate "Note" %}</span>
       </summary>
-      <label for="{{ form.notes.id_for_label }}" class="text-assistive">{% translate "Notes" %}</label>
+      <label for="{{ form.notes.id_for_label }}" class="text-assistive">{% translate "Note" %}</label>
       {% formfield form.notes has_help=True class="form-input" rows="8" %}
       <div id="{{ form.notes.auto_id }}_help" class="form-input-hint">
-        {% translate "Additional notes. Markdown is supported." %}
+        {% translate "Additional note. Markdown is supported." %}
       </div>
     </details>
     {{ form.notes.errors }}

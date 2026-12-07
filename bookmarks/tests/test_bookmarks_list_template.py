@@ -207,7 +207,7 @@ class BookmarkListTemplateTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertInHTML(
             """
         <button type="button" class="btn btn-link btn-sm toggle-notes"
-                title="Notes">
+                title="Note">
           <svg class="action-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16">
             <use xlink:href="#ld-icon-note"></use>
           </svg>
@@ -1844,7 +1844,7 @@ class BookmarkTableViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         ]
         self.assertEqual(
             labels,
-            ["Title", "Author", "Date", "Tags", "Description", "Notes", "Status"],
+            ["Title", "Author", "Date", "Tags", "Description", "Note", "Status"],
         )
 
         row = bodyUl.select_one("li[ld-bookmark-item]")

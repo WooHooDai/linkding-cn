@@ -1189,7 +1189,7 @@ def _metadata_edit_message(stats: dict) -> str:
         "title": _("Title"),
         "description": _("Description"),
         "author": _("Author"),
-        "notes": _("Notes"),
+        "notes": _("Note"),
     }
     details = [
         f"{label} {stats['fields'].get(field, 0)}"

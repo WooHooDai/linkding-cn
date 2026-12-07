@@ -6,10 +6,10 @@
       {% if status.enabled %}
         {% if status.key == "notes" and bookmark_item.notes and not bookmark_list.show_notes and not hide_notes %}
           <button type="button" class="btn btn-link btn-sm toggle-notes"
-                  {% if bookmark_list.status_display_mode == "icon" %}title="{% translate 'Notes' %}"{% endif %}>
+                  {% if bookmark_list.status_display_mode == "icon" %}title="{% translate 'Note' %}"{% endif %}>
             {% if bookmark_list.status_display_mode == "icon" %}
               <svg class="action-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><use xlink:href="#ld-icon-note"></use></svg>
-            {% else %}{% translate "Notes" context "bookmark_status" %}{% endif %}
+            {% else %}{% translate "Note" context "bookmark_status" %}{% endif %}
           </button>
         {% elif status.key == "share" and bookmark_item.is_editable and bookmark_list.sharing_enabled %}
           {% if bookmark_item.shared %}

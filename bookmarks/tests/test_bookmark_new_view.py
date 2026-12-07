@@ -266,12 +266,12 @@ class BookmarkNewViewTestCase(TestCase, BookmarkFactoryMixin):
             """
             <details class="notes" open>
                 <summary>
-                    <span class="form-label d-inline-block">Notes</span>
+                    <span class="form-label d-inline-block">Note</span>
                 </summary>
-                <label for="id_notes" class="text-assistive">Notes</label>
+                <label for="id_notes" class="text-assistive">Note</label>
                 <textarea name="notes" cols="40" rows="8" aria-describedby="id_notes_help" class="form-input" id="id_notes">**Find** more info [here](http://example.com)</textarea>
                 <div id="id_notes_help" class="form-input-hint">
-                    Additional notes. Markdown is supported.
+                    Additional note. Markdown is supported.
                 </div>
             </details>
             """,

@@ -63,7 +63,7 @@ export const bookmarkRowNotes = {
     this.notesEditor.className = "inline-edit-textarea";
     this.notesEditor.rows = 1;
     this.notesEditor.value = "";
-    this.notesEditor.placeholder = gettext("Enter notes here");
+    this.notesEditor.placeholder = gettext("Enter note here");
     this.notesEditor.style.display = "block";
 
     notesContainer.appendChild(this.notesMarkdown);

@@ -156,7 +156,7 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
             "Search chips",
             "Tool management",
             "Display Favicons",
-            "Expand notes",
+            "Expand note",
             "Display preview images",
             "Display preview image placeholders",
             "Description style",
