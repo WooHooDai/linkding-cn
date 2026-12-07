@@ -636,6 +636,8 @@ def _refresh_and_retry(url: str, config: dict, username: str) -> str | None:
         username=username,
         scope=scope,
         force_refresh=True,
+        cookie_str=config.get("_user_cookie"),
+        cookie_origin=config.get("_cookie_origin"),
     )
 
 
@@ -677,6 +679,8 @@ def _maybe_acquire_cookie(url: str, config: dict, username: str) -> None:
         verify_context={"url": url, "status": 0, "title": "", "body_preview": ""},
         username=username,
         scope=scope,
+        cookie_str=config.get("_user_cookie"),
+        cookie_origin=config.get("_cookie_origin"),
     )
     if new_cookie:
         config["_user_cookie"] = new_cookie

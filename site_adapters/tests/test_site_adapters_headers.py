@@ -24,6 +24,7 @@ from site_adapters.services.auth.credentials import (
     save_user_header,
     save_shared_header,
     save_user_cookie,
+    save_shared_cookie,
     delete_user_header,
     delete_shared_header,
 )
@@ -421,6 +422,63 @@ class ResolverHeaderInjectionTestCase(TestCase):
                              cookie_str='session=abc')
             config = get_metadata_config('https://example.com/page', username='user1')
             self.assertIsNone(config.get('_user_cookie'))
+
+    def test_manual_user_domain_cookie_beats_shared_section_cookie(self):
+        """A user's manual domain cookie outranks an auto shared section cookie.
+
+        Regression: a stale auto-refreshed section cookie used to shadow a
+        freshly pasted domain-level cookie, so the manual credential was never
+        used for metadata.
+        """
+        self.setup_adapter('example.com', {
+            'metadata': {
+                'auth': {'cookie': {'type': 'auto'}},
+                'select_title': ['h1'],
+            },
+        })
+        with override_settings(LD_SITE_ADAPTERS_DIR=self.base_dir):
+            save_shared_cookie(domain='example.com', cookie_str='auto=stale',
+                               scope='metadata', source='auto')
+            save_user_cookie(username='user1', domain='example.com',
+                             cookie_str='login=1')
+            config = get_metadata_config('https://example.com/page', username='user1')
+            self.assertEqual(config.get('_user_cookie'), 'login=1')
+            self.assertEqual(config['_cookie_origin']['store'], 'user')
+            self.assertEqual(config['_cookie_origin']['scope'], '')
+            self.assertTrue(config['_cookie_origin']['manual'])
+
+    def test_shared_section_cookie_still_used_without_manual_cookie(self):
+        """Without a manual credential the auto section cookie is used as before."""
+        self.setup_adapter('example.com', {
+            'metadata': {
+                'auth': {'cookie': {'type': 'auto'}},
+                'select_title': ['h1'],
+            },
+        })
+        with override_settings(LD_SITE_ADAPTERS_DIR=self.base_dir):
+            save_shared_cookie(domain='example.com', cookie_str='auto=fresh',
+                               scope='metadata', source='auto')
+            config = get_metadata_config('https://example.com/page', username='user1')
+            self.assertEqual(config.get('_user_cookie'), 'auto=fresh')
+            self.assertEqual(config['_cookie_origin']['store'], 'shared')
+            self.assertEqual(config['_cookie_origin']['scope'], 'metadata')
+
+    def test_manual_user_section_cookie_beats_user_domain_cookie(self):
+        """Within the user store the section credential stays more specific."""
+        self.setup_adapter('example.com', {
+            'metadata': {
+                'auth': {'cookie': {'type': 'auto'}},
+                'select_title': ['h1'],
+            },
+        })
+        with override_settings(LD_SITE_ADAPTERS_DIR=self.base_dir):
+            save_user_cookie(username='user1', domain='example.com',
+                             cookie_str='domain=1')
+            save_user_cookie(username='user1', domain='example.com',
+                             cookie_str='section=1', scope='metadata')
+            config = get_metadata_config('https://example.com/page', username='user1')
+            self.assertEqual(config.get('_user_cookie'), 'section=1')
+            self.assertEqual(config['_cookie_origin']['scope'], 'metadata')
 
 
 class GetAuthForRequestTestCase(TestCase):

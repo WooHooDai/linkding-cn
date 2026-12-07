@@ -23,9 +23,14 @@ const {
   timeout = 30000,
   licenseKey = "",
   user_data_dir = "",
+  user_agent = "",
 } = input;
 const outPath = cookie_file || outputPath;
 const waitForCookie = wait_cookie || waitCookie;
+// 反爬站点按 UA 指纹判定：Playwright 默认的 Linux headless UA 会直接被
+// 挑战页挡住（zhihu 表现为永远拿不到 __zse_ck）。刷新必须使用与 HTTP
+// 抓取一致的桌面 UA，由 Python 端经 user_agent 传入。
+const userAgent = user_agent || "";
 
 if (!url || !outPath) {
   console.error("Missing required fields: url, cookie_file");
@@ -123,10 +128,12 @@ async function getLauncher() {
   let browser, context;
   if (launcher.persistentContext) {
     // Persistent context: browser and context are the same object.
-    context = await launcher.persistentContext();
+    context = await launcher.persistentContext(
+      userAgent ? { userAgent } : undefined
+    );
   } else {
     browser = await launch(opts);
-    context = await browser.newContext();
+    context = await browser.newContext(userAgent ? { userAgent } : {});
   }
   const page = await context.newPage();
 

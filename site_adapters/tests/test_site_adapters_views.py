@@ -345,7 +345,8 @@ class SiteAdaptersViewsTestCase(TestCase):
 
         def mock_verify_and_refresh(*, cookie_config, url, domain_key, verify_context,
                                     username="", scope="", dry_run=False,
-                                    credential_domain=""):
+                                    credential_domain="", cookie_str=None,
+                                    cookie_origin=None):
             from site_adapters.services.auth.credentials import save_shared_cookie
             save_shared_cookie(domain="example.com", cookie_str="session=abc", scope=scope)
             return "session=abc"
@@ -770,3 +771,53 @@ class SiteAdaptersViewsTestCase(TestCase):
         self.assertEqual(payload["type"], "snapshot")
         self.assertEqual(payload["error"], f"(blocked) {reason}")
         self.assertNotIn("Test failed", payload["error"])
+
+    def test_save_credential_honours_scope(self):
+        """The scope selected in the credential dialog must be persisted."""
+        from site_adapters.services.auth.credentials import (
+            get_user_cookie, delete_user_cookie,
+        )
+        url = reverse("linkding:settings.adapters")
+
+        response = self.client.post(url, {
+            "action": "save_credential",
+            "domain": "example.com",
+            "type": "cookie",
+            "value": "session=abc",
+            "scope": "metadata",
+        })
+        self.assertEqual(response.status_code, 302)
+
+        scoped, _ = get_user_cookie(
+            username="site-adapter-user", hostname="example.com", scope="metadata")
+        domain, _ = get_user_cookie(
+            username="site-adapter-user", hostname="example.com", scope="")
+        self.assertEqual(scoped, "session=abc")
+        self.assertIsNone(domain)
+
+        self.client.post(url, {
+            "action": "delete_credential",
+            "domain": "example.com",
+            "type": "cookie",
+            "scope": "metadata",
+        })
+        after, _ = get_user_cookie(
+            username="site-adapter-user", hostname="example.com", scope="metadata")
+        self.assertIsNone(after)
+
+    def test_save_credential_unknown_scope_falls_back_to_domain(self):
+        """A stale/invalid scope value must not write into an arbitrary scope."""
+        from site_adapters.services.auth.credentials import get_user_cookie
+        self.client.post(reverse("linkding:settings.adapters"), {
+            "action": "save_credential",
+            "domain": "example.com",
+            "type": "cookie",
+            "value": "session=abc",
+            "scope": "bogus",
+        })
+        domain, _ = get_user_cookie(
+            username="site-adapter-user", hostname="example.com", scope="")
+        self.assertEqual(domain, "session=abc")
+        user_dir = os.path.join(
+            self.base_dir, "credentials", "users", "site-adapter-user", "example.com")
+        self.assertEqual(os.listdir(user_dir), ["cookie.json"])

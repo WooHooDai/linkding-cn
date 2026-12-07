@@ -793,14 +793,36 @@ def _should_refresh_cookie(cookie_config: dict) -> bool:
     return bool(refresh)
 
 
+def _refresh_user_agent(cookie_config: dict | None) -> str:
+    """Browser UA used for cookie refresh.
+
+    The refresh browser must present the same desktop UA family as the
+    HTTP/metadata requests: Playwright's default Linux headless UA is
+    fingerprinted by anti-bot sites (e.g. zhihu serves the ‹zh-zse-ck›
+    challenge and never sets ``__zse_ck``). ``refresh.user_agent`` overrides
+    the global default when a site needs a specific identity.
+    """
+    refresh = (cookie_config or {}).get("refresh") or {}
+    ua = refresh.get("user_agent") if isinstance(refresh, dict) else ""
+    if ua:
+        return ua
+    try:
+        from django.conf import settings as django_settings
+
+        return getattr(django_settings, "LD_DEFAULT_USER_AGENT", "") or ""
+    except Exception:
+        return ""
+
+
 def refresh_cookie_declarative(
-    refresh_config: dict, url: str, domain_key: str
+    refresh_config: dict, url: str, domain_key: str, user_agent: str = ""
 ) -> list | None:
     """
     声明式 cookie 刷新。使用内置 refresh_cookies.js。
     通过临时文件与 Node 子进程交换数据，返回 Playwright 格式 cookie 列表。
 
-    refresh_config: {url, wait_cookie, timeout}
+    refresh_config: {url, wait_cookie, timeout, user_agent}
+    user_agent: 浏览器 UA；为空时由脚本回落到引擎默认 UA。
     内置冷却期机制：失败后 60 秒内不再尝试。
     返回 cookie 列表或 None。
     """
@@ -893,6 +915,7 @@ def refresh_cookie_declarative(
             "timeout": timeout,
             "licenseKey": license_key,
             "user_data_dir": user_data_dir,
+            "user_agent": user_agent,
         }
         cmd = ["node", script_path]
         subprocess_timeout = max(timeout / 1000 + 30, 60)
@@ -1018,16 +1041,23 @@ def verify_and_refresh(
     force_refresh: bool = False,
     dry_run: bool = False,
     credential_domain: str = "",
+    cookie_str: str | None = None,
+    cookie_origin: dict | None = None,
 ) -> str | None:
     """
     完整的 cookie 验证 + 刷新流程。
 
-    凭据优先级：用户凭据 > 共享凭据（在同一 scope 内）。
-    刷新后写回对应的凭据存储（用户或共享），使用正确的 scope 文件。
+    凭据解析统一走 resolve_cookie()（手工 > 自动、用户 > 共享、
+    section scope > domain scope）；调用方可传入 resolver 的命中结果
+    （cookie_str / cookie_origin）以保证刷新与抓取用的是同一份凭据。
+    刷新结果写回「命中凭据」的 (store, scope)；手工凭据不会被浏览器
+    匿名结果覆盖，失效的手工凭据会被标记过期。
     cookie_config: 完整的 cookie 配置块（已合并）
     scope: effective scope ('' for domain-level, section name for section-level)
     credential_domain: 凭据归属域（声明 auth 的键）。读取仍先按真实 hostname
         向上回退，写入一律落该域；为空时退化为 domain_key。
+    cookie_str: 已解析的 cookie（None 时内部解析）
+    cookie_origin: resolve_cookie() 的命中 dict（含 store/scope/domain/manual）
     返回 cookie 字符串（可能为 None）。
 
     force_refresh: 即使已有 cookie，也先执行一次浏览器刷新（用于 replace
@@ -1040,9 +1070,10 @@ def verify_and_refresh(
     from urllib.parse import urlparse
 
     from site_adapters.services.auth.credentials import (
-        get_best_cookie,
+        _mark_cookie_expired,
         get_shared_cookie,
         get_user_cookie,
+        resolve_cookie,
         save_shared_cookie,
         save_user_cookie,
     )
@@ -1059,73 +1090,150 @@ def verify_and_refresh(
     for _host in (save_domain, lookup_hostname):
         if _host and _host not in lookup_hosts:
             lookup_hosts.append(_host)
-    # 继承来的 auth 若无显式 refresh.url，登录入口用归属站点的根，避免把
-    # 公开文章页当登录入口导致空刷新。
-    entry_url = url
+    # 刷新入口：显式 refresh.url 优先，否则使用真实页面 URL。历史上对
+    # 「继承 auth 且凭据归属域 ≠ 当前 host」的场景改走归属域根，本意是
+    # 避免把公开文章页当登录入口；这只对 login 型成立——auto 型要拿的是
+    # 反爬挑战 cookie（如 zhihu 的 __zse_ck），它只在真实页面上种下，
+    # 根路径拿不到，刷新会一直等到超时。
+    refresh_cfg = cookie_config.get("refresh", {}) if cookie_config else {}
+    explicit_entry = refresh_cfg.get("url") if isinstance(refresh_cfg, dict) else ""
+    entry_url = explicit_entry or url
     if (
-        credential_domain
-        and not cookie_config.get("refresh", {}).get("url")
+        not explicit_entry
+        and cookie_config.get("type", "auto") == "login"
+        and credential_domain
         and save_domain != lookup_hostname
     ):
         entry_url = f"https://{save_domain}/"
 
-    # 判断凭据来源
-    cookie_str = None
-    source = None  # 'user' | 'shared' | None
+    # 凭据解析：调用方可传入与 resolver 同源的命中结果（config['_cookie_origin']），
+    # 避免「解析到的凭据」与「刷新/写回的凭据」各按一套顺序查找而不一致。
+    hit = cookie_origin if cookie_origin else None
+    if hit and not cookie_str:
+        cookie_str = hit.get("value")
+    if not hit and cookie_str:
+        hit = {
+            "value": cookie_str,
+            "status": "ok",
+            "store": None,
+            "scope": scope,
+            "domain": save_domain,
+            "manual": False,
+        }
+    if not hit and not cookie_str:
+        hit = resolve_cookie(
+            username=username, hostnames=lookup_hosts, scope=scope,
+            allow_domain_scope=True,
+        )
+        if hit:
+            cookie_str = hit["value"]
 
-    if username:
-        for _host in lookup_hosts:
-            cookie_str, status = get_user_cookie(
-                username=username, hostname=_host, scope=scope
-            )
-            if cookie_str and status == "ok":
-                source = "user"
-                break
-            cookie_str = None
+    source = hit.get("store") if hit else None  # 'user' | 'shared' | None
+    origin_scope = hit.get("scope", scope) if hit else scope
+    origin_domain = hit.get("domain", save_domain) if hit else save_domain
+    origin_manual = bool(hit.get("manual")) if hit else False
 
-    if not cookie_str:
-        for _host in lookup_hosts:
-            cookie_str, status = get_shared_cookie(hostname=_host, scope=scope)
-            if cookie_str and status == "ok":
-                source = "shared"
-                break
-            cookie_str = None
+    def _write_target() -> tuple[str, str, str]:
+        """刷新结果的写回落点 (store, scope, domain)。
+
+           - 命中的是手工凭据：写共享存储的 section scope，且优先命中共享
+             存储里已有的目录（如 www.zhihu.com），避免新建影子目录；
+           - 命中的是自动凭据：写回它所在的 (store, scope)，domain 用命中
+             目录（DNS 回退时不要新建一份影子目录）。
+        """
+        if origin_manual:
+            domain = origin_domain
+            for _host in lookup_hosts:
+                resolved = _resolve_shared_credential_domain(_host)
+                if resolved:
+                    domain = resolved
+                    break
+            return "shared", scope, domain
+        store = source if source in ("user", "shared") else "shared"
+        return store, origin_scope, (origin_domain if hit else save_domain)
 
     def _save_cookies(cookie_list: list):
-        """将 cookie 列表保存到对应的凭据存储（使用正确的 scope）。"""
+        """刷新结果写回对应凭据存储，保持 (store, scope) 语义。
+
+        手工凭据（用户粘贴 / 管理员共享）不被浏览器匿名结果覆盖：改写共享
+        存储的 section scope，旧手工凭据由 _mark_manual_rejected() 标成过期，
+        后续请求自然回落到刷新后的那份。
+        """
         if not cookie_list:
             return
         cookie_str_save = _cookie_data_to_string(cookie_list)
         if not cookie_str_save:
             return
-        if source == "user" and username:
+        write_store, write_scope, target_domain = _write_target()
+        if write_store == "user" and username:
             save_user_cookie(
                 username=username,
-                domain=save_domain,
+                domain=target_domain,
                 cookie_str=cookie_str_save,
-                scope=scope,
+                scope=write_scope,
                 source="auto",
             )
         else:
             save_shared_cookie(
-                domain=save_domain,
+                domain=target_domain,
                 cookie_str=cookie_str_save,
-                scope=scope,
+                scope=write_scope,
                 source="auto",
             )
 
     def _peek_cookie() -> str | None:
-        """锁内复查当前 scope 凭据（等待锁期间其他线程可能已刷新）。"""
-        if source == "user" and username:
-            for _host in lookup_hosts:
-                c, _ = get_user_cookie(username=username, hostname=_host, scope=scope)
-                if c:
-                    return c
-        for _host in lookup_hosts:
-            c, _ = get_shared_cookie(hostname=_host, scope=scope)
-            if c:
-                return c
-        return None
+        """锁内复查当前凭据（等待锁期间其他线程可能已刷新）。
+
+        先读本线程将要写回的同一落点，再退回完整解析顺序。
+        """
+        write_store, write_scope, target_domain = _write_target()
+        if write_store == "user" and username:
+            found, _ = get_user_cookie(
+                username=username, hostname=target_domain, scope=write_scope,
+            )
+        else:
+            found, _ = get_shared_cookie(
+                hostname=target_domain, scope=write_scope,
+            )
+        if found:
+            return found
+        current = resolve_cookie(
+            username=username, hostnames=lookup_hosts, scope=scope,
+            allow_domain_scope=True,
+        )
+        return current["value"] if current else None
+
+    def _mark_manual_rejected(*, probe_invalid: bool = False):
+        """把被判定失效的手工凭据标记为过期。
+
+        probe_invalid=True：L1/L2 探针已明确判定失效，直接标记；
+        否则仅在触发请求自身收到 401/403 时标记（force_refresh 场景）。
+        不标记的话每轮都会优先选中这份失效的手工凭据、反复触发浏览器刷新。
+        """
+        if dry_run or not origin_manual or not hit:
+            return
+        invalid_status = (
+            cookie_config.get("verify", {})
+            .get("http_head_probe", {})
+            .get("invalid_status", [401, 403])
+        )
+        status = verify_context.get("status") or 0
+        if not probe_invalid and status not in invalid_status:
+            return
+        cred_source = username if source == "user" and username else "shared"
+        try:
+            _mark_cookie_expired(
+                cred_source=cred_source,
+                domain=origin_domain,
+                scope=origin_scope,
+            )
+            logger.info(
+                "Manual credential rejected (status=%s), marked expired: "
+                "store=%s scope=%s domain=%s",
+                status, cred_source, origin_scope or "domain", origin_domain,
+            )
+        except Exception as e:
+            logger.error("Failed to mark rejected manual cookie: %s", e)
 
     def _refresh_locked() -> str | None:
         """域名+profile 锁内刷新：并发只启动一次浏览器，其余线程复用刷新结果。
@@ -1148,7 +1256,8 @@ def verify_and_refresh(
             ):
                 return existing
             data = refresh_cookie_declarative(
-                cookie_config["refresh"], entry_url, save_domain
+                cookie_config["refresh"], entry_url, save_domain,
+                user_agent=_refresh_user_agent(cookie_config),
             )
             if not data:
                 # 空结果 / 失败：打复用窗口让等待线程复用旧 cookie，同时
@@ -1172,12 +1281,32 @@ def verify_and_refresh(
         if dry_run:
             logger.info("dry_run: skip browser refresh for %s (%s)", domain_key, reason)
             return None
+        if reason in ("l1_invalid", "l2_invalid"):
+            # 探针已明确判定失效（与请求状态无关）
+            _mark_manual_rejected(probe_invalid=True)
+        elif reason != "no_cookie":
+            # force_refresh：只有触发请求本身是 401/403 才算凭据失效
+            _mark_manual_rejected()
         return _refresh_locked()
 
     def _mark_expired_if_needed():
         """dry_run 模式下不把现有 cookie 标记过期（测试面板只读诊断）。"""
-        if not dry_run:
-            _mark_login_cookie_expired(source, username, save_domain, scope)
+        if dry_run:
+            return
+        if hit and source:
+            cred_source = username if source == "user" and username else "shared"
+            try:
+                _mark_cookie_expired(
+                    cred_source=cred_source, domain=origin_domain, scope=origin_scope,
+                )
+                logger.info(
+                    "Cookie marked as expired for %s (source=%s, scope=%s)",
+                    origin_domain, cred_source, origin_scope or "domain",
+                )
+            except Exception as e:
+                logger.error("Failed to mark cookie expired for %s: %s", domain_key, e)
+            return
+        _mark_login_cookie_expired(source, username, save_domain, scope)
 
     # Force refresh: replace hooks may return empty metadata even though a
     # cookie exists (e.g. the server rejected a just-acquired token).

@@ -279,6 +279,8 @@ def _verify_snapshot_cookie(url: str, filepath: str, config: dict) -> bool:
         credential_domain=config.get("_credential_domain", ""),
         verify_context={"url": config.get("_request_url", url), "html_path": filepath},
         scope=config.get('_effective_cookie_scope', ''),
+        cookie_str=config.get("_user_cookie"),
+        cookie_origin=config.get("_cookie_origin"),
     )
     if after and after != before:
         # 刷新成功后更新 _user_cookie 为新的 cookie 字符串
@@ -347,6 +349,8 @@ def create_snapshot(
                     credential_domain=config.get("_credential_domain", ""),
                     verify_context={"url": config.get("_request_url", url), "title": "", "body_preview": ""},
                     scope=config.get('_effective_cookie_scope', ''),
+                    cookie_str=config.get("_user_cookie"),
+                    cookie_origin=config.get("_cookie_origin"),
                 )
                 if new_cookie:
                     config["_user_cookie"] = new_cookie

@@ -161,6 +161,8 @@ class Command(BaseCommand):
                 credential_domain=config.get("_credential_domain", ""),
                 verify_context={"url": opts["url"], "status": 0, "title": "", "body_preview": ""},
                 scope=opts["section"],
+                cookie_str=config.get("_user_cookie"),
+                cookie_origin=config.get("_cookie_origin"),
             )
         self.stdout.write(json.dumps({
             "domain": domain_key,

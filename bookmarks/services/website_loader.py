@@ -356,6 +356,8 @@ def _load_with_hooks(
                 },
                 username=username,
                 scope=config.get("_effective_cookie_scope", ""),
+                cookie_str=config.get("_user_cookie"),
+                cookie_origin=config.get("_cookie_origin"),
             )
             # The refreshed credential is persisted by verify_and_refresh; a
             # rebuilt config makes it visible to the hook below.
@@ -434,6 +436,8 @@ def _load_with_hooks(
                         username=username,
                         scope=config.get("_effective_cookie_scope", ""),
                         force_refresh=True,
+                        cookie_str=config.get("_user_cookie"),
+                        cookie_origin=config.get("_cookie_origin"),
                     )
                     if new_cookie:
                         config["_user_cookie"] = new_cookie
@@ -708,6 +712,8 @@ def _load_website_metadata(
                     },
                     username=username,
                     scope=config.get("_effective_cookie_scope", ""),
+                    cookie_str=config.get("_user_cookie"),
+                    cookie_origin=config.get("_cookie_origin"),
                 )
                 if new_cookie:
                     config["_user_cookie"] = new_cookie
@@ -793,6 +799,8 @@ def _load_website_metadata(
                     username=username,
                     scope=config.get("_effective_cookie_scope", ""),
                     force_refresh=True,
+                    cookie_str=config.get("_user_cookie"),
+                    cookie_origin=config.get("_cookie_origin"),
                 )
                 if new_cookie:
                     config["_user_cookie"] = new_cookie
@@ -855,6 +863,8 @@ def _load_website_metadata(
                 credential_domain=config.get("_credential_domain", ""),
                 username=username,
                 scope=config.get("_effective_cookie_scope", ""),
+                cookie_str=config.get("_user_cookie"),
+                cookie_origin=config.get("_cookie_origin"),
             )
             if after and after != before:
                 # 写回 config：钩子（及调用方）要看到引擎实际使用的最新凭据
@@ -937,6 +947,8 @@ def fetch_page_html(url: str, config: dict = None, username: str = "") -> str:
             },
             username=username,
             scope=scope,
+            cookie_str=config.get("_user_cookie"),
+            cookie_origin=config.get("_cookie_origin"),
         )
         if new_cookie:
             config["_user_cookie"] = new_cookie
@@ -979,6 +991,8 @@ def fetch_page_html(url: str, config: dict = None, username: str = "") -> str:
                     username=username,
                     scope=scope,
                     force_refresh=True,
+                    cookie_str=config.get("_user_cookie"),
+                    cookie_origin=config.get("_cookie_origin"),
                 )
                 if new_cookie:
                     config["_user_cookie"] = new_cookie

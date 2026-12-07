@@ -29,10 +29,10 @@ from site_adapters.services.auth.credentials import (
     _merge_headers_block,
     _normalize_headers_block,
     get_best_basic_auth,
-    get_best_cookie,
     get_best_header,
     get_best_headers,
     get_best_token,
+    resolve_cookie,
 )
 from site_adapters.services.auth.oauth2 import (
     get_token_header,
@@ -272,6 +272,7 @@ def _build_section_config(full_config: dict, section: str, base_dir: str, userna
         merged_auth = {}
         cookie_config = {}
         user_cookie_str = None
+        cookie_hit = None
     else:
         # Normal merge: top.auth + defaults.auth + section.auth
         section_auth_val = section_auth_raw if isinstance(section_auth_raw, dict) else {}
@@ -301,13 +302,6 @@ def _build_section_config(full_config: dict, section: str, base_dir: str, userna
         for host in (credential_domain, hostname):
             if host and host not in lookup_hosts:
                 lookup_hosts.append(host)
-
-        def _best_cookie(scope_: str) -> str | None:
-            for host in lookup_hosts:
-                found, _ = get_best_cookie(username=username, hostname=host, scope=scope_)
-                if found:
-                    return found
-            return None
 
         def _best_headers(scope_: str) -> dict:
             for host in lookup_hosts:
@@ -342,23 +336,30 @@ def _build_section_config(full_config: dict, section: str, base_dir: str, userna
             logger.warning("%s: auth.cookie and Cookie header coexist, Cookie header ignored", section)
             headers.pop('Cookie', None)
 
-        # --- Cookie: scope-aware lookup ---
+        # --- Cookie: cross-scope lookup (manual > auto, user > shared) ---
+        cookie_hit = None
         user_cookie_str = None
         if cookie_config:
             effective_cookie_scope = section if section_has_cookie else ''
-            user_cookie_str = _best_cookie(effective_cookie_scope)
-
-            # Cross-scope fallback: if section-level and no cookie found,
-            # fall back to domain-level saved cookies. Only block the fallback
-            # when the domain explicitly declares a different cookie type.
-            if not user_cookie_str and section_has_cookie:
+            # Domain-scope tiers are blocked only when the section declares a
+            # different cookie type than the domain (login vs auto), mirroring
+            # the historical type-mismatch guard.
+            allow_domain_scope = not section_has_cookie
+            if section_has_cookie:
                 domain_cookie_type = ''
                 domain_cookie_cfg = _merge_auth(top_auth, default_auth).get('cookie', {})
                 if domain_cookie_cfg and domain_cookie_cfg.get('enabled', True):
                     domain_cookie_type = domain_cookie_cfg.get('type', 'auto')
                 section_cookie_type = cookie_config.get('type', 'auto')
-                if not domain_cookie_type or domain_cookie_type == section_cookie_type:
-                    user_cookie_str = _best_cookie('')
+                allow_domain_scope = (
+                    not domain_cookie_type or domain_cookie_type == section_cookie_type
+                )
+            cookie_hit = resolve_cookie(
+                username=username, hostnames=lookup_hosts,
+                scope=effective_cookie_scope,
+                allow_domain_scope=allow_domain_scope,
+            )
+            user_cookie_str = cookie_hit['value'] if cookie_hit else None
 
         # --- Headers: read all saved credentials + config defaults ---
         # Priority: existing http headers > saved user/shared credentials > config defaults
@@ -428,6 +429,10 @@ def _build_section_config(full_config: dict, section: str, base_dir: str, userna
         'auth': merged_auth,
         'cookie': cookie_config,
         '_user_cookie': user_cookie_str,
+        '_cookie_origin': (
+            {k: v for k, v in cookie_hit.items() if k != 'value'}
+            if cookie_hit else None
+        ),
         '_scope': section,
         '_effective_cookie_scope': effective_cookie_scope,
         '_credential_domain': (credential_domain

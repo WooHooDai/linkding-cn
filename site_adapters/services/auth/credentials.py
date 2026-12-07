@@ -12,11 +12,18 @@ Section-level scope support:
   cookie_reader.json       — reader section (scope='reader')
   Same pattern for header, token (oauth2), basic_auth, token_cache.
 
-Credential resolution model (simplified):
+Credential resolution model:
   1. _build_section_config determines the effective scope per auth sub-type.
-  2. Within a single scope, user > shared (2-level lookup).
-  3. Cross-scope fallback (cookie only) is an explicit sequential step,
-     gated by cookie type matching.
+  2. resolve_cookie() is the single cross-scope resolution entry point, used by
+     both the config resolver and the refresh path:
+       - manual (user-provided) credentials outrank auto-refreshed ones;
+       - the user store outranks the shared store;
+       - within a store, the section scope outranks the domain scope.
+     Lookup order: user@section → user@domain → shared@section → shared@domain,
+     repeated for auto credentials only when no manual credential matches.
+  3. Cross-scope (domain) lookup is gated by cookie type matching: a section
+     that declares a different cookie type than the domain must not inherit
+     the domain-level credential.
 """
 
 import copy
@@ -909,6 +916,91 @@ def get_best_cookie(*, username: str, hostname: str,
         if result:
             return result, status
     return get_shared_cookie(hostname=hostname, scope=scope)
+
+
+# ---------------------------------------------------------------------------
+# Cross-scope cookie resolution (single entry point)
+# ---------------------------------------------------------------------------
+
+_COOKIE_STORES = ('user', 'shared')
+
+
+def _probe_cookie_tier(*, store: str, username: str, hostnames: list[str],
+                       scope: str, source_filter: str | None) -> dict | None:
+    """Look up one (store, scope) tier across hostnames in order.
+
+    Returns a hit dict describing the credential that was found, or None.
+    """
+    for host in hostnames:
+        if not host:
+            continue
+        if store == 'user':
+            if not username:
+                return None
+            value, status = get_user_cookie(
+                username=username, hostname=host, scope=scope, source=source_filter,
+            )
+            matched = _resolve_credential_domain(username, host)
+            cred_source = username
+        else:
+            value, status = get_shared_cookie(
+                hostname=host, scope=scope, source=source_filter,
+            )
+            matched = _resolve_shared_credential_domain(host)
+            cred_source = 'shared'
+        if not value:
+            continue
+        domain = matched or host
+        meta = _get_cookie_expired_meta(cred_source=cred_source, domain=domain, scope=scope)
+        return {
+            'value': value,
+            'status': status,
+            'store': store,
+            'scope': scope,
+            'domain': domain,
+            'manual': _source_matches(meta.get('source'), 'manual'),
+        }
+    return None
+
+
+def resolve_cookie(*, username: str, hostnames: list[str], scope: str = '',
+                   allow_domain_scope: bool = True) -> dict | None:
+    """Resolve the best cookie across stores and scopes.
+
+    Order (hostnames are tried in the given order within every tier):
+
+      1. manual credentials: user@section → user@domain → shared@section → shared@domain
+      2. auto credentials:   same order
+
+    A user's own (manual) credential always outranks a cookie that the
+    framework refreshed automatically, and outranks a shared credential of
+    the same kind. This is what keeps a stale auto-refreshed section cookie
+    from shadowing a freshly pasted domain-level cookie.
+
+    scope: the section scope for the calling section ('' for domain-level).
+    allow_domain_scope: False blocks the domain tiers entirely, used when the
+        section declares a different cookie type than the domain.
+
+    Returns the hit dict from _probe_cookie_tier, or None.
+    """
+    if isinstance(hostnames, str):
+        hostnames = [hostnames]
+    scopes = []
+    if scope:
+        scopes.append(scope)
+    if allow_domain_scope or not scope:
+        scopes.append('')
+    for manual_only in (True, False):
+        source_filter = 'manual' if manual_only else None
+        for store in _COOKIE_STORES:
+            for scope_candidate in scopes:
+                hit = _probe_cookie_tier(
+                    store=store, username=username, hostnames=hostnames,
+                    scope=scope_candidate, source_filter=source_filter,
+                )
+                if hit:
+                    return hit
+    return None
 
 
 def get_best_header(*, username: str, hostname: str, header_name: str,

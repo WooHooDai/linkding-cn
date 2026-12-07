@@ -11,6 +11,7 @@ from django.urls import reverse
 
 from bookmarks.utils import is_safe_domain_key
 from site_adapters.services.auth.credentials import (
+    VALID_SCOPES,
     delete_user_basic_auth,
     delete_user_cookie,
     delete_user_header,
@@ -32,6 +33,16 @@ from site_adapters.views.helpers import _get_base_dir
 logger = logging.getLogger(__name__)
 
 TOGGLES_PAGE_SIZE = 50
+
+
+def _request_scope(request) -> str:
+    """Read the credential scope from the POST body.
+
+    Unknown values are treated as domain-level (``''``) instead of failing
+    the whole save: a stale form must never write into an arbitrary scope.
+    """
+    scope = (request.POST.get('scope') or '').strip()
+    return scope if scope in VALID_SCOPES else ''
 
 
 @login_required
@@ -56,43 +67,57 @@ def adapters_page(request):
         if action == 'save_credential':
             domain = request.POST.get('domain', '').strip()
             cred_type = request.POST.get('type', 'cookie')
+            scope = _request_scope(request)
             if not domain or not is_safe_domain_key(domain):
                 return redirect(adapters_url)
             if cred_type == 'cookie':
                 cookie_str = request.POST.get('value', '').strip()
                 if cookie_str:
-                    save_user_cookie(username=username, domain=domain, cookie_str=cookie_str)
+                    save_user_cookie(
+                        username=username, domain=domain,
+                        cookie_str=cookie_str, scope=scope,
+                    )
                     _resolve_issues_for(request.user, domain)
             elif cred_type == 'header':
                 header_name = request.POST.get('header_name', '').strip()
                 header_value = request.POST.get('value', '').strip()
                 if header_name and header_value:
-                    save_user_header(username=username, domain=domain, header_name=header_name, value=header_value)
+                    save_user_header(
+                        username=username, domain=domain, header_name=header_name,
+                        value=header_value, scope=scope,
+                    )
             elif cred_type == 'oauth2':
                 token_value = request.POST.get('value', '').strip()
                 if token_value:
-                    save_user_token(username=username, domain=domain, refresh_token=token_value)
+                    save_user_token(
+                        username=username, domain=domain,
+                        refresh_token=token_value, scope=scope,
+                    )
             elif cred_type == 'basic_auth':
                 username_val = request.POST.get('username', '').strip()
                 password_val = request.POST.get('password', '').strip()
                 if username_val and password_val:
-                    save_user_basic_auth(username=username, domain=domain, username_val=username_val, password_val=password_val)
+                    save_user_basic_auth(
+                        username=username, domain=domain, username_val=username_val,
+                        password_val=password_val, scope=scope,
+                    )
             return redirect(request.META.get('HTTP_REFERER', adapters_url))
 
         elif action == 'delete_credential':
             domain = request.POST.get('domain', '').strip()
             cred_type = request.POST.get('type', 'cookie')
+            scope = _request_scope(request)
             if domain and is_safe_domain_key(domain):
                 if cred_type == 'cookie':
-                    delete_user_cookie(username=username, domain=domain)
+                    delete_user_cookie(username=username, domain=domain, scope=scope)
                 elif cred_type == 'header':
                     header_name = request.POST.get('header_name', '').strip()
                     if header_name:
-                        delete_user_header(username=username, domain=domain, header_name=header_name)
+                        delete_user_header(username=username, domain=domain, header_name=header_name, scope=scope)
                 elif cred_type == 'oauth2':
-                    delete_user_token(username=username, domain=domain)
+                    delete_user_token(username=username, domain=domain, scope=scope)
                 elif cred_type == 'basic_auth':
-                    delete_user_basic_auth(username=username, domain=domain)
+                    delete_user_basic_auth(username=username, domain=domain, scope=scope)
             return redirect(request.META.get('HTTP_REFERER', adapters_url))
 
         elif action == 'toggle_pref':

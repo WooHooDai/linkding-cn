@@ -650,10 +650,10 @@ def _test_reader(url, base_dir, username, entries):
 def _test_credential(url, base_dir, username, entries):
     """Test and display credential state for a URL (cookie + headers + token)."""
     from site_adapters.services.auth.credentials import (
-        get_best_cookie, get_shared_cookie, get_user_cookie,
+        get_user_cookie, get_shared_cookie,
         get_best_header, get_user_header, get_shared_header,
         get_best_token, get_user_token, get_shared_token,
-        get_auth_requirements_for_domain,
+        get_auth_requirements_for_domain, resolve_cookie,
     )
     hostname = urlparse(url).hostname or ''
     if not hostname:
@@ -671,14 +671,16 @@ def _test_credential(url, base_dir, username, entries):
     cookie_info = None
     if auth_req.get('cookie'):
         cookie_type = auth_req.get('cookie_type', 'auto')
+        lookup_hosts = []
+        for _h in ((config.get('_credential_domain', '') if config else '') or hostname, hostname):
+            if _h and _h not in lookup_hosts:
+                lookup_hosts.append(_h)
 
-        # Before state
-        before_user, _ = get_user_cookie(username=username, hostname=hostname, scope=test_scope) if username else (None, '')
-        before_shared, _ = get_shared_cookie(hostname=hostname, scope=test_scope)
-        before_best, _ = get_best_cookie(username=username, hostname=hostname, scope=test_scope)
-
-        has_user_before = bool(before_user)
-        has_shared_before = bool(before_shared)
+        # Before state（与 resolver 同一套层级顺序，含跨 scope 回退）
+        before_hit = resolve_cookie(username=username, hostnames=lookup_hosts, scope=test_scope)
+        before_best = before_hit['value'] if before_hit else None
+        has_user_before = bool(before_hit and before_hit['store'] == 'user')
+        has_shared_before = bool(before_hit and before_hit['store'] == 'shared')
 
         # Refresh（只读诊断：测试面板不启动浏览器、不写回凭据、不标过期，
         # 仅做 L1/L2 只读探测，避免"测试"动作产生全局写副作用）
@@ -688,33 +690,41 @@ def _test_credential(url, base_dir, username, entries):
                                    credential_domain=config.get('_credential_domain', ''),
                                    verify_context={'url': url, 'status': 0, 'title': '', 'body_preview': ''},
                                    username=username, scope=test_scope,
+                                   cookie_str=config.get('_user_cookie'),
+                                   cookie_origin=config.get('_cookie_origin'),
                                    dry_run=True) if cookie_config else None
         refreshed = bool(after and (not before or after != before))
 
         # After state
+        after_hit = resolve_cookie(username=username, hostnames=lookup_hosts, scope=test_scope)
+        after_best = after_hit['value'] if after_hit else None
+        after_best_status = 'ok' if after_hit else 'not_found'
         after_user, after_user_status = get_user_cookie(username=username, hostname=hostname, scope=test_scope) if username else (None, '')
         after_shared, after_shared_status = get_shared_cookie(hostname=hostname, scope=test_scope)
-        after_best, after_best_status = get_best_cookie(username=username, hostname=hostname, scope=test_scope)
 
-        has_cookie = bool(after_best)
+        has_cookie = bool(after_best or after)
         cookie_preview = after_best[:50] + '...' if after_best and len(after_best) > 50 else (after_best or '')
 
-        # Source
-        if after_user:
-            cookie_source = 'user'
-        elif after_shared:
-            cookie_source = 'shared'
+        # Source：命中凭据的真实来源（可能是用户/共享的 domain 级回退）
+        if after_hit:
+            cookie_source = after_hit['store']
         elif after_best:
             cookie_source = 'http_header'
         else:
             cookie_source = 'none'
 
-        # Check if cookie was marked as expired/invalid
+        # Check if cookie was marked as expired/invalid (section scope)
         is_invalid = after_best_status == 'invalid' or after_user_status == 'invalid' or after_shared_status == 'invalid'
 
         # Read expired_at from metadata
         expired_at = ''
-        if is_invalid:
+        if after_hit:
+            from site_adapters.services.auth.credentials import _get_cookie_expired_meta
+            expired_at = _get_cookie_expired_meta(
+                cred_source=username if after_hit['store'] == 'user' else 'shared',
+                domain=after_hit['domain'], scope=after_hit['scope'],
+            ).get('expired_at', '')
+        elif is_invalid:
             from site_adapters.services.auth.credentials import _get_cookie_expired_meta, _resolve_credential_domain, _resolve_shared_credential_domain
             if after_user_status == 'invalid' and username:
                 matched = _resolve_credential_domain(username, hostname)
