@@ -138,6 +138,14 @@
   background: color-mix(in srgb, var(--chip-keyword) 9%, transparent);
 }
 
+/* `+tag` / `-favicon` 是维度开关，读法与 !keyword 同类：整块强调色，
+   一眼看出「这条是在筛某个东西的有无」，而不是一条键值条件 */
+.search-chip.is-presence {
+  color: var(--chip-keyword);
+  border-color: color-mix(in srgb, var(--chip-keyword) 32%, transparent);
+  background: color-mix(in srgb, var(--chip-keyword) 9%, transparent);
+}
+
 .search-chip.is-field {
   /* 竖条跟皮肤走：--primary-color 是填充色，键的文字用 --primary-text-color
      （各皮肤为对比度单独调过）。要单独指定，覆盖这两个变量即可 */
@@ -239,7 +247,8 @@
   gap: var(--unit-2);
 }
 
-.menu-item > a.search-suggestion.is-field .search-suggestion-label {
+.menu-item > a.search-suggestion.is-field .search-suggestion-label,
+.menu-item > a.search-suggestion.is-presence .search-suggestion-label {
   font-family: var(--mono-font-family);
 }
 

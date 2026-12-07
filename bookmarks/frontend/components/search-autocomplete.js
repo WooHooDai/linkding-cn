@@ -15,6 +15,7 @@ import {
   formatFieldTerm,
   insertGapsAt,
   insertionBetween,
+  matchPresenceFields,
   openPhraseAt,
   phraseBoundsAt,
   quotePhrase,
@@ -1333,6 +1334,28 @@ export class SearchAutocomplete extends TurboLitElement {
       }));
   }
 
+  // `+` / `-` 的候选：符号决定「有」还是「没有」，但两边是同一份维度清单。
+  // 输入不匹配任何维度时返回 null，让 `-1` 这种普通词继续走搜索流程
+  presenceSuggestions(word, nextIndex) {
+    const match = matchPresenceFields(word);
+    if (!match || match.matches.length === 0) return null;
+
+    // 与 `/` 同一套习惯：用过的排前面，`-favicon` 与 `+favicon` 各记各的
+    const ordered = orderByRecency(
+      match.matches,
+      (item) => `${match.sign}${item.name}`,
+      loadRecents("presence"),
+    );
+    return ordered.map((item) => ({
+      type: "presence",
+      index: nextIndex(),
+      name: item.name,
+      sign: match.sign,
+      label: `${match.sign}${item.name}`,
+      description: item.label,
+    }));
+  }
+
   // 只有声明了 value_source 的字段才有值候选：域名与作者名是最长的两个值
   valueSuggestions(word, nextIndex) {
     const match = /^([a-z]+):(.*)$/.exec(word);
@@ -1357,6 +1380,14 @@ export class SearchAutocomplete extends TurboLitElement {
     const nextIndex = () => suggestionIndex++;
 
     const currentWord = this.getCurrentWord();
+
+    // `+` / `-` 同理：本意是「挑一个维度」，符号决定方向
+    const presence = this.presenceSuggestions(currentWord, nextIndex);
+    if (presence) {
+      this.updateSuggestions([], [], [], presence, []);
+      this.toggleSuggestions();
+      return;
+    }
 
     // 「/」的本意就是「我要挑一个条件」：此时混进标签与历史反而是噪音，
     // 也就不必等标签缓存和书签接口
@@ -1520,6 +1551,20 @@ export class SearchAutocomplete extends TurboLitElement {
     if (suggestion.type === "bookmark") {
       window.open(suggestion.bookmark.url, this.target);
       this.close();
+    }
+    if (suggestion.type === "presence") {
+      recordRecent("presence", `${suggestion.sign}${suggestion.name}`);
+      const bounds = this.getCurrentWordBounds();
+      this.syncFromDom();
+      this.commitDrafts();
+      // 定型成胶囊：条件已完整，不需要再补值
+      const inserted = `${suggestion.sign}${suggestion.name} `;
+      this.replaceRange(bounds.start, bounds.end, inserted);
+      const caret = bounds.start + inserted.length;
+      this.commitRange(0, caret);
+      this.renderEditor(caret);
+      this.close();
+      return;
     }
     if (suggestion.type === "tag") {
       const bounds = this.getCurrentWordBounds();

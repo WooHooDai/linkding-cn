@@ -34,6 +34,7 @@ from bookmarks.services.search_query_parser import (
     FieldTermExpression,
     NotExpression,
     OrExpression,
+    PresenceExpression,
     SearchExpression,
     SearchQueryParseError,
     SpecialKeywordExpression,
@@ -42,8 +43,8 @@ from bookmarks.services.search_query_parser import (
     extract_tag_names_from_query,
     parse_search_query,
 )
-from bookmarks.services.search_dimensions import apply_dimensions
-from bookmarks.services.search_syntax import KEYWORD_NAMES
+from bookmarks.services.search_dimensions import apply_dimensions, syntax_dimension
+from bookmarks.services.search_syntax import KEYWORD_NAMES, TEXT_PRESENCE_NAMES
 from bookmarks.utils import unique
 
 logger = logging.getLogger(__name__)
@@ -101,9 +102,37 @@ def query_trashed_bookmarks(
     return _base_bookmarks_query(user, profile, search).filter(is_deleted=True)
 
 
+# `+title` / `-note` 这类纯语法维度映射到模型列。键必须与 search_syntax 的
+# 文本维度一一对应：少一个会让那个条件静默失效（返回 _match_nothing）
+_PRESENCE_TEXT_COLUMNS = {
+    "title": "title",
+    "desc": "description",
+    "author": "author",
+    "note": "notes",
+}
+
+assert set(_PRESENCE_TEXT_COLUMNS) == set(TEXT_PRESENCE_NAMES), (
+    "search_syntax 的文本存在性维度与 _PRESENCE_TEXT_COLUMNS 不一致"
+)
+
+
 def _match_nothing() -> Q:
     """空条件不生成 icontains=""（那会匹配全部）：明确表达「什么都不匹配」."""
     return Q(pk__in=[])
+
+
+def _presence_condition(name: str, present: bool, profile: UserProfile) -> Q:
+    """`+xxx` / `-xxx` 的判定：三态维度复用注册表，文本维度看字段空不空."""
+    dim = syntax_dimension(name)
+    if dim is not None:
+        return dim.syntax_q(present, profile)
+
+    column = _PRESENCE_TEXT_COLUMNS.get(name)
+    if column is None:
+        return _match_nothing()
+
+    empty = Q(**{f"{column}__isnull": True}) | Q(**{column: ""})
+    return ~empty if present else empty
 
 
 def _build_term_search_condition(term: str, profile: UserProfile) -> Q:
@@ -281,6 +310,9 @@ def _convert_ast_to_q_object(ast_node: SearchExpression, profile: UserProfile) -
             )
         )
 
+    elif isinstance(ast_node, PresenceExpression):
+        return _presence_condition(ast_node.name, ast_node.present, profile)
+
     elif isinstance(ast_node, SpecialKeywordExpression):
         # 关键词表只此一份：未知关键词返回空 Q（匹配全部），由前端标红提示
         condition = _KEYWORD_CONDITIONS.get(ast_node.keyword.lower())
@@ -325,8 +357,8 @@ def _convert_annotation_ast_to_q_object(
         # 通过 bookmark__ 跨表查询标签
         return Q(bookmark__tags__name__iexact=ast_node.tag)
 
-    elif isinstance(ast_node, SpecialKeywordExpression):
-        # 对于 Annotation，!unread 和 !untagged 不适用，返回空 Q
+    elif isinstance(ast_node, (SpecialKeywordExpression, PresenceExpression)):
+        # 对于 Annotation，!unread 与 +tag 这类维度条件都不适用，返回空 Q
         return Q()
 
     elif isinstance(ast_node, AndExpression):

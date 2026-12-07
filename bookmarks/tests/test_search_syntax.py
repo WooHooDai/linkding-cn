@@ -6,9 +6,11 @@ from django.urls import reverse
 
 from bookmarks.queries import _KEYWORD_CONDITIONS
 from bookmarks.services.search_query_parser import SearchQueryTokenizer, TokenType
+from bookmarks.services.search_dimensions import DIMENSIONS
 from bookmarks.services.search_syntax import (
     FIELD_NAMES,
     KEYWORD_NAMES,
+    PRESENCE_NAMES,
     search_syntax_payload,
 )
 from bookmarks.tests.helpers import BookmarkFactoryMixin
@@ -31,6 +33,28 @@ class SearchSyntaxTestCase(TestCase, BookmarkFactoryMixin):
             tokens = SearchQueryTokenizer(f"!{name}").tokenize()
             self.assertEqual(tokens[0].type, TokenType.SPECIAL_KEYWORD, name)
 
+    def test_every_presence_name_is_parsed_with_its_polarity(self):
+        for name in PRESENCE_NAMES:
+            for sign, present in (("+", True), ("-", False)):
+                tokens = SearchQueryTokenizer(f"{sign}{name}").tokenize()
+                self.assertEqual(tokens[0].type, TokenType.PRESENCE, f"{sign}{name}")
+                self.assertEqual(tokens[0].value, (present, name))
+
+    def test_presence_covers_every_syntax_dimension(self):
+        # 注册表里声明了 syntax_name 的维度必须都进语法清单，否则 `-favicon`
+        # 会退回成一个普通词去搜字面值
+        declared = {
+            dimension.syntax_name
+            for dimension in DIMENSIONS
+            if dimension.syntax_name is not None
+        }
+        self.assertLessEqual(declared, set(PRESENCE_NAMES))
+
+    def test_unknown_presence_word_stays_a_term(self):
+        tokens = SearchQueryTokenizer("-1 +nope").tokenize()
+        self.assertEqual(tokens[0].type, TokenType.TERM)
+        self.assertEqual(tokens[1].type, TokenType.TERM)
+
     def test_every_keyword_has_a_search_condition(self):
         self.assertEqual(set(KEYWORD_NAMES), set(_KEYWORD_CONDITIONS))
 
@@ -41,6 +65,9 @@ class SearchSyntaxTestCase(TestCase, BookmarkFactoryMixin):
         )
         self.assertEqual(
             [keyword["name"] for keyword in payload["keywords"]], list(KEYWORD_NAMES)
+        )
+        self.assertEqual(
+            [item["name"] for item in payload["presence"]], list(PRESENCE_NAMES)
         )
 
     def test_payload_only_uses_implemented_value_sources(self):

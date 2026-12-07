@@ -20,10 +20,12 @@ export function searchSyntax() {
   syntaxCache = {
     fields: Array.isArray(payload?.fields) ? payload.fields : [],
     keywords: Array.isArray(payload?.keywords) ? payload.keywords : [],
+    presence: Array.isArray(payload?.presence) ? payload.presence : [],
   };
   // 切词时每个词都要过一遍字段名，名字数组只算一次
   syntaxCache.fieldNames = syntaxCache.fields.map((field) => field.name);
   syntaxCache.keywordNames = syntaxCache.keywords.map((keyword) => keyword.name);
+  syntaxCache.presenceNames = syntaxCache.presence.map((item) => item.name);
   return syntaxCache;
 }
 
@@ -33,6 +35,40 @@ export function fieldNames() {
 
 export function keywordNames() {
   return searchSyntax().keywordNames;
+}
+
+export function presenceFields() {
+  return searchSyntax().presence;
+}
+
+export function presenceNames() {
+  return searchSyntax().presenceNames;
+}
+
+// `+tag` / `-favicon`：符号只在词首生效，`a+b` 里的加号不算
+export function isPresenceCommand(word) {
+  if (!word || (word[0] !== "+" && word[0] !== "-")) return false;
+  const name = word.slice(1);
+  return presenceNames().includes(name) || (name === "" && word.length === 1);
+}
+
+/**
+ * `+`/`-` 之后的候选匹配。候选总共十来条，前缀定位就够，不必做子串匹配：
+ * 名字与译名都只认 `startsWith`，`+a` 不会因为某个译名里夹着 a 就被挑出来。
+ * 返回 { sign, needle, matches }；词首不是符号时返回 null，表示这不是存在性上下文。
+ */
+export function matchPresenceFields(word) {
+  const sign = word?.[0];
+  if (sign !== "+" && sign !== "-") return null;
+
+  const needle = word.slice(1).toLowerCase();
+  const matches = presenceFields().filter(
+    (item) =>
+      !needle ||
+      item.name.startsWith(needle) ||
+      String(item.label).toLowerCase().startsWith(needle),
+  );
+  return { sign, needle, matches };
 }
 
 // 普通词与字段值的断点，和后端 read_term 的停止字符一致
@@ -207,6 +243,22 @@ export function tokenizeQuery(text) {
         closed: quoted.closed,
       });
       continue;
+    }
+
+    if (char === "+" || char === "-") {
+      const rest = readPlain(text, start + 1, TAG_STOP);
+      // 只有已知维度才算条件；拼错的名字、`-1` 这类普通词仍走下面的 term 分支
+      if (rest.text && presenceNames().includes(rest.text)) {
+        index = rest.end;
+        tokens.push({
+          type: "presence",
+          text: text.slice(start, index),
+          start,
+          end: index,
+          complete: index < length,
+        });
+        continue;
+      }
     }
 
     if (char === "#" || char === "!") {
@@ -396,6 +448,10 @@ export function serializeTokens(tokens) {
 export function splitTokenText(token) {
   if (token.type === "tag") return { key: "#", value: token.text.slice(1) };
   if (token.type === "keyword") return { key: "!", value: token.text.slice(1) };
+  // `+tag` 的加号也是前缀，和 # ! 一样弱化
+  if (token.type === "presence") {
+    return { key: token.text[0], value: token.text.slice(1) };
+  }
   // 引号当前缀弱化掉，剩下的（含结尾引号）原样显示，读起来还是 `"短语"`
   if (token.type === "phrase") {
     return { key: token.text[0] || '"', value: token.text.slice(1) };

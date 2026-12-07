@@ -23,6 +23,12 @@ globalThis.document = {
               { name: "unread", label: "未读" },
               { name: "untagged", label: "无标签" },
             ],
+            presence: [
+              { name: "tag", label: "标签" },
+              { name: "snapshot", label: "快照" },
+              { name: "favicon", label: "图标" },
+              { name: "title", label: "标题" },
+            ],
           }),
         }
       : null,
@@ -57,6 +63,9 @@ const {
   insertionBetween,
   separatorFlagsAt,
   shiftIndex,
+  isPresenceCommand,
+  presenceNames,
+  matchPresenceFields,
 } = await loadBundled("bookmarks/frontend/utils/search-query.js");
 
 const texts = (tokens) => tokens.map((token) => token.text);
@@ -514,4 +523,49 @@ test("场景：把 two 插到 #software 之后（光标在空白之前）", () =
     insertGapsAt(segments, [insertion.start]).map((s) => s.value).join(""),
     "#software two one",
   );
+});
+
+test("presence tokens: +tag 与 -favicon 切成条件，-1 仍是普通词", () => {
+  const tokens = tokenizeQuery("+tag -favicon -1 a+b");
+  const types = tokens.map((token) => token.type);
+  assert.deepEqual(types, ["presence", "presence", "term", "term"]);
+  assert.equal(tokens[0].text, "+tag");
+  assert.equal(tokens[1].text, "-favicon");
+});
+
+test("presence chip 把符号当前缀弱化", () => {
+  const [token] = tokenizeQuery("+tag");
+  assert.deepEqual(splitTokenText(token), { key: "+", value: "tag" });
+});
+
+test("isPresenceCommand 只认已知维度", () => {
+  assert.equal(isPresenceCommand("+tag"), true);
+  assert.equal(isPresenceCommand("-"), true);
+  assert.equal(isPresenceCommand("+nope"), false);
+  assert.deepEqual(presenceNames(), ["tag", "snapshot", "favicon", "title"]);
+});
+
+test("matchPresenceFields: 只认词首符号，名字大小写不敏感", () => {
+  assert.equal(matchPresenceFields("tag"), null);
+  assert.equal(matchPresenceFields(""), null);
+  assert.equal(matchPresenceFields("+T").matches.map((item) => item.name).join(), "tag,title");
+});
+
+test("matchPresenceFields: 名字与译名都按前缀匹配，不认子串", () => {
+  const names = (word) => matchPresenceFields(word).matches.map((item) => item.name);
+  assert.deepEqual(names("+"), ["tag", "snapshot", "favicon", "title"]);
+  assert.deepEqual(names("+t"), ["tag", "title"]);
+  assert.deepEqual(names("+标"), ["tag", "title"]);
+  // 「签」在译名中间，前缀匹配下不该命中
+  assert.deepEqual(names("+签"), []);
+  assert.deepEqual(names("-fav"), ["favicon"]);
+});
+
+test("matchPresenceFields: 没命中任何维度时不算条件", () => {
+  // matches 为空表示「这确实是在写 +xxx，但没有一条维度对得上」；
+  // 调用方据此收起候选，不必再拿 +aaa 去查书签
+  const match = matchPresenceFields("+aaa");
+  assert.ok(match);
+  assert.deepEqual(match.matches, []);
+  assert.equal(match.sign, "+");
 });

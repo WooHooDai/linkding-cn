@@ -4,7 +4,7 @@ from enum import Enum
 from django.utils.translation import gettext_lazy as _
 
 from bookmarks.models import UserProfile
-from bookmarks.services.search_syntax import FIELD_NAMES
+from bookmarks.services.search_syntax import FIELD_NAMES, PRESENCE_NAMES
 
 
 class TokenType(Enum):
@@ -12,6 +12,7 @@ class TokenType(Enum):
     TAG = "TAG"
     SPECIAL_KEYWORD = "SPECIAL_KEYWORD"
     FIELD_TERM = "FIELD_TERM"
+    PRESENCE = "PRESENCE"
     AND = "AND"
     OR = "OR"
     NOT = "NOT"
@@ -146,6 +147,34 @@ class SearchQueryTokenizer:
 
         return keyword
 
+    def try_read_presence(self) -> tuple[bool, str] | None:
+        """读 `+name` / `-name`：只有已知维度才当条件，否则退回普通词.
+
+        比如 `-1` 这种普通词、以及拼错的维度名，都不该变成「匹配全部」的条件。
+        """
+        if self.current_char not in "+-":
+            return None
+
+        saved_position = self.position
+        present = self.current_char == "+"
+        self.advance()
+
+        name = ""
+        while (
+            self.current_char
+            and not self.current_char.isspace()
+            and self.current_char not in "()\"'"
+        ):
+            name += self.current_char
+            self.advance()
+
+        if name and name.lower() in PRESENCE_NAMES:
+            return (present, name.lower())
+
+        self.position = saved_position
+        self.current_char = self.query[saved_position]
+        return None
+
     def try_read_field_term(self) -> tuple[str, str] | None:
         """Read field term syntax like field:keyword / field:"phrase" / field:(value)."""
         for field_name in self.FIELD_NAMES:
@@ -260,6 +289,11 @@ class SearchQueryTokenizer:
                 if keyword:
                     tokens.append(Token(TokenType.SPECIAL_KEYWORD, keyword, start_pos))
             else:
+                presence = self.try_read_presence()
+                if presence is not None:
+                    tokens.append(Token(TokenType.PRESENCE, presence, start_pos))
+                    continue
+
                 field_term = self.try_read_field_term()
                 if field_term is not None:
                     tokens.append(Token(TokenType.FIELD_TERM, field_term, start_pos))
@@ -311,6 +345,14 @@ class SpecialKeywordExpression(SearchExpression):
 class FieldTermExpression(SearchExpression):
     field: str
     term: str
+
+
+@dataclass
+class PresenceExpression(SearchExpression):
+    """`+tag` / `-favicon`：某个维度存在或不存在."""
+
+    name: str
+    present: bool
 
 
 @dataclass
@@ -398,6 +440,7 @@ class SearchQueryParser:
             TokenType.TAG,
             TokenType.SPECIAL_KEYWORD,
             TokenType.FIELD_TERM,
+            TokenType.PRESENCE,
             TokenType.LPAREN,
             TokenType.NOT,
         ]:
@@ -437,6 +480,10 @@ class SearchQueryParser:
             field_name, term = self.current_token.value
             self.advance()
             return FieldTermExpression(field_name, term)
+        elif self.current_token.type == TokenType.PRESENCE:
+            present, name = self.current_token.value
+            self.advance()
+            return PresenceExpression(name, present)
         elif self.current_token.type == TokenType.LPAREN:
             self.advance()  # consume (
             expr = self.parse_or_expression()
@@ -472,7 +519,13 @@ def _is_simple_expression(expr: SearchExpression) -> bool:
     """Check if an expression is simple (term, tag, or keyword)."""
     return isinstance(
         expr,
-        (TermExpression, TagExpression, SpecialKeywordExpression, FieldTermExpression),
+        (
+            TermExpression,
+            TagExpression,
+            SpecialKeywordExpression,
+            FieldTermExpression,
+            PresenceExpression,
+        ),
     )
 
 
@@ -490,6 +543,9 @@ def _expression_to_string(expr: SearchExpression, parent_type: type = None) -> s
 
     elif isinstance(expr, SpecialKeywordExpression):
         return f"!{expr.keyword}"
+
+    elif isinstance(expr, PresenceExpression):
+        return f"{'+' if expr.present else '-'}{expr.name}"
 
     elif isinstance(expr, FieldTermExpression):
         # 需要引号保护的情况：空格、括号、#、! 等会被 tokenizer 断词的字符
@@ -572,7 +628,7 @@ def _strip_tag_from_expression(
         # Keep special keywords as-is
         return expr
 
-    elif isinstance(expr, FieldTermExpression):
+    elif isinstance(expr, (FieldTermExpression, PresenceExpression)):
         return expr
 
     elif isinstance(expr, NotExpression):
