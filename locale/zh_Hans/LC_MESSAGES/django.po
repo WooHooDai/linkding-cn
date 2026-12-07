@@ -1632,7 +1632,7 @@ msgstr "内容"
 msgid "Display Favicons"
 msgstr "显示 Favicons"
 
-#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:33
+#: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:39
 msgid "Display Author"
 msgstr "显示作者"
 
@@ -3256,14 +3256,6 @@ msgstr "创建时间"
 msgid "If you suspect an API token has leaked, delete it immediately."
 msgstr "如果你怀疑 API 令牌已泄露，请立即删除。"
 
-#: bookmarks/templates/settings/integrations_api_section.html:98
-msgid "已复制！"
-msgstr "已复制！"
-
-#: bookmarks/templates/settings/integrations_api_section.html:99
-msgid "复制"
-msgstr "复制"
-
 #: bookmarks/templates/settings/quick_tags_form.html:26
 #: bookmarks/templates/settings/quick_tags_form.html:29
 msgid "Click to toggle"
@@ -4070,7 +4062,6 @@ msgstr "没有高亮被修改。"
 
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:140
 #: bookmarks/templates/bookmarks/header/layout_drawer_bookmark.html:149
-#, fuzzy
 msgid "Description style"
 msgstr "描述样式"
 
@@ -5151,7 +5142,6 @@ msgid ""
 "reset to the global settings."
 msgstr "此过滤器对表格列、列宽等进行了自定义，点击重置为跟随全局设置"
 
-
 msgid "Custom home page"
 msgstr "自定义主页"
 
@@ -5202,3 +5192,128 @@ msgid ""
 msgstr ""
 "拖动调整工具栏按钮的顺序，也可以逐个启用或停用；"
 "在「首行」和「更多」之间拖动可改变按钮出现的位置，「更多」里的按钮只在展开后出现。"
+
+#: bookmarks/forms.py:430
+#, python-format
+msgid ""
+"\"%(name)s\" has filter conditions and cannot hold child bundles. Convert it "
+"into a group first."
+msgstr "“%(name)s”已设置筛选条件，不能再容纳子过滤器。请先将其转换为分组。"
+
+#: bookmarks/services/search_query_parser.py:240
+#, python-format
+msgid "Field \"%(field)s\" has no value"
+msgstr "字段“%(field)s”没有值"
+
+#: bookmarks/services/search_query_parser.py:251
+#, python-format
+msgid "Unclosed \"(\" in value of field \"%(field)s\""
+msgstr "字段“%(field)s”的值中存在未闭合的“(”"
+
+#: bookmarks/templates/admin/task_leases.html:5
+#, python-format
+msgid "%(held_count)s lease(s) held right now."
+msgstr "当前有 %(held_count)s 个租约处于持有状态。"
+
+#: bookmarks/templates/admin/task_leases.html:11
+msgid "Owner"
+msgstr "持有者"
+
+#: bookmarks/templates/admin/task_leases.html:12
+msgid "Expires"
+msgstr "到期时间"
+
+#: bookmarks/templates/admin/task_leases.html:13
+msgid "Remaining"
+msgstr "剩余"
+
+#: bookmarks/templates/admin/task_leases.html:14
+msgid "State"
+msgstr "状态"
+
+#: bookmarks/templates/admin/task_leases.html:24
+msgid "held"
+msgstr "持有中"
+
+#: bookmarks/templates/admin/task_leases.html:27
+msgid "No leases."
+msgstr "暂无租约。"
+
+#: bookmarks/templates/bookmarks/empty_bookmarks.html:6
+#, python-format
+msgid ""
+"The search query you entered is not valid. Common reasons are unclosed "
+"parentheses or a logical operator (AND, OR, NOT) without operands. The error "
+"message from the parser is: \"%(error_message)s\"."
+msgstr ""
+"你输入的搜索语句无效。常见原因是括号未闭合，或逻辑运算符（AND、OR、NOT）缺少操作数。解析器返回的错误信息为：“%(error_message)s”。"
+
+#: bookmarks/templates/bookmarks/empty_bookmarks.html:16
+#, python-format
+msgid ""
+"You can get started by <a href=\"%(add_bookmark_url)s\">adding</a> "
+"bookmarks, <a href=\"%(settings_url)s\">importing</a> your existing "
+"bookmarks or configuring the <a href=\"%(integrations_url)s\">browser "
+"extension</a> or the <a href=\"%(integrations_url)s\">bookmarklet</a>."
+msgstr ""
+"你可以先<a href=\"%(add_bookmark_url)s\">添加</a>书签、<a "
+"href=\"%(settings_url)s\">导入</a>已有书签，或配置<a "
+"href=\"%(integrations_url)s\">浏览器扩展</a>、<a "
+"href=\"%(integrations_url)s\">书签小工具</a>。"
+
+#: bookmarks/templates/bundles/form.html:12
+#, python-format
+msgid ""
+"“%(name)s” currently has filter conditions. Creating a sub-item will convert "
+"it into a group: the original filter is kept as a child item."
+msgstr "“%(name)s”当前已设置筛选条件。创建子条目会将其转换为分组：原有筛选条件将作为一个子条目保留。"
+
+#: bookmarks/templates/settings/credentials_manage.html:134
+msgid "Paste your refresh_token here"
+msgstr "在此粘贴你的 refresh_token"
+
+#: bookmarks/templates/settings/general.html:946
+#, python-format
+msgid ""
+"sissbruecker's <a href=\"%(project_url)s\" target=\"_blank\" "
+"rel=\"noopener\">linkding</a>"
+msgstr ""
+"sissbruecker 的 <a href=\"%(project_url)s\" target=\"_blank\" "
+"rel=\"noopener\">linkding</a>"
+
+#: bookmarks/views/settings.py:787
+#, python-format
+msgid ""
+"%(count)s bookmark could not be imported. Please check the logs for more "
+"details."
+msgid_plural ""
+"%(count)s bookmarks could not be imported. Please check the logs for more "
+"details."
+msgstr[0] "%(count)s 个书签导入失败，请查看日志了解详情。"
+msgstr[1] "%(count)s 个书签导入失败，请查看日志了解详情。"
+
+#: bookmarks/views/tags.py:180
+#, python-format
+msgid ""
+"Successfully merged %(count)s tag (%(tag_names)s) into \"%(target_tag)s\"."
+msgid_plural ""
+"Successfully merged %(count)s tags (%(tag_names)s) into \"%(target_tag)s\"."
+msgstr[0] "已成功将 %(count)s 个标签（%(tag_names)s）合并到“%(target_tag)s”。"
+msgstr[1] "已成功将 %(count)s 个标签（%(tag_names)s）合并到“%(target_tag)s”。"
+
+#: site_adapters/templates/site_adapters/site_adapters.html:19
+msgid ""
+"Manage site-specific rules for metadata extraction, snapshots, and article "
+"parsing."
+msgstr "管理站点专属规则：元数据抓取、快照与正文解析。"
+
+#: site_adapters/templates/site_adapters/site_adapters.html:40
+msgid ""
+"Test merged config, metadata, snapshot, reader, credential, or full pipeline "
+"behavior for one URL."
+msgstr "针对单个 URL 测试合并配置、元数据、快照、阅读器、凭据或完整流水线的行为。"
+
+#: site_adapters/templates/site_adapters/site_adapters.html:145
+msgid ""
+"Remote: https:// URL. Local: absolute path or relative path under adapters/ ."
+msgstr "远程：https:// URL；本地：adapters/ 下的绝对路径或相对路径。"

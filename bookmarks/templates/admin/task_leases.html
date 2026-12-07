@@ -1,16 +1,17 @@
 {% extends "admin/base_site.html" %}
+{% load i18n %}
 
 {% block content %}
-  <p>{{ held_count }} lease(s) held right now.</p>
+  <p>{% blocktranslate with held_count=held_count %}{{ held_count }} lease(s) held right now.{% endblocktranslate %}</p>
 
   <table style="width: 100%">
     <thead>
     <tr>
-      <th>Name</th>
-      <th>Owner</th>
-      <th>Expires</th>
-      <th>Remaining</th>
-      <th>State</th>
+      <th>{% translate "Name" %}</th>
+      <th>{% translate "Owner" %}</th>
+      <th>{% translate "Expires" %}</th>
+      <th>{% translate "Remaining" %}</th>
+      <th>{% translate "State" %}</th>
     </tr>
     </thead>
     <tbody>
@@ -20,10 +21,10 @@
         <td>{{ row.lease.owner }}</td>
         <td>{{ row.lease.expires_at|date:"Y-m-d H:i:s" }}</td>
         <td>{% if row.held %}{{ row.remaining|floatformat:0 }} s{% else %}-{% endif %}</td>
-        <td>{% if row.held %}held{% else %}expired{% endif %}</td>
+        <td>{% if row.held %}{% translate "held" %}{% else %}{% translate "expired" %}{% endif %}</td>
       </tr>
     {% empty %}
-      <tr><td colspan="5">No leases.</td></tr>
+      <tr><td colspan="5">{% translate "No leases." %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
