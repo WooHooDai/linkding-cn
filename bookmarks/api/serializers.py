@@ -160,7 +160,10 @@ class BookmarkSerializer(serializers.ModelSerializer):
     tag_names = TagListField(required=False)
     # Custom fields to generate URLs for favicon, preview image, and web archive snapshot
     favicon_url = serializers.SerializerMethodField()
-    preview_image_remote_url = serializers.URLField(required=False, allow_null=True)
+    # 库里用空串表示「没有预览图」，严格 URLField 会把客户端的空串直接 400
+    preview_image_remote_url = serializers.URLField(
+        required=False, allow_null=True, allow_blank=True
+    )
     preview_image_url = serializers.SerializerMethodField()
     web_archive_snapshot_url = serializers.SerializerMethodField()
     # Add dummy website title and description fields for backwards compatibility but keep them empty

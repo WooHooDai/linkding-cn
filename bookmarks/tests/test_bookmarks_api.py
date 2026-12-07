@@ -442,6 +442,18 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
         self.assertEqual(bookmark.tags.filter(name=data["tag_names"][0]).count(), 1)
         self.assertEqual(bookmark.tags.filter(name=data["tag_names"][1]).count(), 1)
 
+    def test_create_bookmark_accepts_empty_preview_image_url(self):
+        """客户端可能用空串表示「没有预览图」，不应因此 400。"""
+        self.authenticate()
+
+        data = {
+            "url": "https://example.com/empty-preview",
+            "preview_image_remote_url": "",
+        }
+        self.post(reverse("linkding:bookmark-list"), data, status.HTTP_201_CREATED)
+        bookmark = Bookmark.objects.get(url=data["url"])
+        self.assertEqual(bookmark.preview_image_remote_url, "")
+
     def test_create_bookmark_enhances_with_metadata_by_default(self):
         self.authenticate()
 
