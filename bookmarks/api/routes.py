@@ -16,6 +16,7 @@ from rest_framework.routers import DefaultRouter, SimpleRouter
 from rest_framework.views import APIView
 
 from bookmarks import queries
+from bookmarks.api.extension_meta import build_extension_meta
 from bookmarks.api.serializers import (
     AnnotationSerializer,
     BookmarkAssetSerializer,
@@ -709,3 +710,9 @@ def render_markdown_api(request):
 
     html = render_markdown({}, markdown_text)
     return Response({"html": str(html)})
+
+
+@api_view(["GET"])
+def extension_meta_api(request: HttpRequest):
+    """浏览器扩展的能力/规则协商端点。"""
+    return Response(build_extension_meta(request.user))

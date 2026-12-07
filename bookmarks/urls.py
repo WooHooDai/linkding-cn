@@ -228,6 +228,12 @@ urlpatterns = [
         api_routes.render_markdown_api,
         name="api.render_markdown",
     ),
+    # 浏览器扩展的能力/规则协商（能力探测的单一入口）
+    path(
+        "api/extension-meta/",
+        api_routes.extension_meta_api,
+        name="api.extension_meta",
+    ),
     path(
         "api/release-info/",
         views.release_info,
