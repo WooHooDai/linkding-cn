@@ -258,18 +258,28 @@ class BookmarkViewSet(
 
     @action(methods=["get"], detail=False, url_path="auto-tags")
     def auto_tags(self, request: HttpRequest):
-        """只回答两个问题：规则会打哪些标签、这个 URL 是否已收藏。
+        """只回答轻量问题：规则会打哪些标签、这个 URL 是否已收藏、是否在回收站。
 
         表单改 URL 时用它可以立刻更新标签，不必等 check 那边抓完网页元数据。
         """
         url = request.GET.get("url")
+        existing_bookmark = (
+            Bookmark.query_existing(request.user, url).first() if url else None
+        )
         return Response(
             {
                 "auto_tags": auto_tagging.get_tags_for_url(
                     request.user.profile.auto_tagging_rules, url
                 ),
-                "bookmark_exists": bool(url)
-                and Bookmark.query_existing(request.user, url).exists(),
+                # bookmark_exists 保持「这条 URL 有书签」的语义；是否在回收站由
+                # bookmark_is_deleted 单独表示，客户端据此把角标和弹窗切到回收站态。
+                "bookmark_exists": bool(existing_bookmark),
+                "bookmark_is_deleted": bool(
+                    existing_bookmark and existing_bookmark.is_deleted
+                ),
+                # 轻量返回 id：浏览器端角标可在网页端删除/移入回收站时精确定位
+                # 对应 URL，不必为了一个 id 再发一次 search 请求。
+                "bookmark_id": existing_bookmark.id if existing_bookmark else None,
             },
             status=status.HTTP_200_OK,
         )

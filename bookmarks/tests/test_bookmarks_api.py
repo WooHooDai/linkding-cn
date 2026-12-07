@@ -1450,7 +1450,7 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
         profile = self.get_or_create_test_user().profile
         profile.auto_tagging_rules = "example.com tag1"
         profile.save()
-        self.setup_bookmark(url="https://example.com/existing")
+        bookmark = self.setup_bookmark(url="https://example.com/existing")
 
         url = reverse("linkding:bookmark-auto-tags")
 
@@ -1459,12 +1459,31 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
             expected_status_code=status.HTTP_200_OK,
         )
         self.assertTrue(response.data["bookmark_exists"])
+        self.assertEqual(response.data["bookmark_id"], bookmark.id)
 
         response = self.get(
             f"{url}?url={urllib.parse.quote_plus('https://example.com/new')}",
             expected_status_code=status.HTTP_200_OK,
         )
         self.assertFalse(response.data["bookmark_exists"])
+        self.assertFalse(response.data["bookmark_is_deleted"])
+        self.assertIsNone(response.data["bookmark_id"])
+
+    def test_auto_tags_reports_trashed_bookmark(self):
+        self.authenticate()
+
+        bookmark = self.setup_bookmark(url="https://example.com/trashed")
+        bookmark.is_deleted = True
+        bookmark.save()
+
+        url = reverse("linkding:bookmark-auto-tags")
+        response = self.get(
+            f"{url}?url={urllib.parse.quote_plus('https://example.com/trashed')}",
+            expected_status_code=status.HTTP_200_OK,
+        )
+        self.assertTrue(response.data["bookmark_exists"])
+        self.assertTrue(response.data["bookmark_is_deleted"])
+        self.assertEqual(response.data["bookmark_id"], bookmark.id)
 
     def test_check_ignore_cache(self):
         self.authenticate()
