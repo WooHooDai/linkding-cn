@@ -15,7 +15,7 @@ from rest_framework.test import APIRequestFactory
 
 import bookmarks.services.bookmarks
 from bookmarks.api.serializers import BookmarkSerializer
-from bookmarks.models import Bookmark, BookmarkSearch, UserProfile
+from bookmarks.models import Bookmark, BookmarkAsset, BookmarkSearch, UserProfile
 from bookmarks.services import website_loader
 from bookmarks.services import tasks
 from bookmarks.services.website_loader import WebsiteMetadata
@@ -567,6 +567,36 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
                 disable_html_snapshot=True,
                 schedule_metadata_enrichment=False,
             )
+
+    def test_create_snapshot_returns_conflict_when_automatic_snapshots_disabled(self):
+        self.authenticate()
+        profile = self.get_or_create_test_user().profile
+        profile.enable_automatic_html_snapshots = False
+        profile.save()
+
+        bookmark = self.setup_bookmark(url="https://example.com/")
+        url = reverse("linkding:bookmark-create-snapshot", args=[bookmark.id])
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+
+    def test_create_snapshot_is_idempotent_when_snapshot_exists(self):
+        self.authenticate()
+        profile = self.get_or_create_test_user().profile
+        profile.enable_automatic_html_snapshots = True
+        profile.save()
+
+        bookmark = self.setup_bookmark(url="https://example.com/")
+        BookmarkAsset.objects.create(
+            bookmark=bookmark,
+            asset_type=BookmarkAsset.TYPE_SNAPSHOT,
+            status=BookmarkAsset.STATUS_COMPLETE,
+            display_name="existing",
+            content_type="text/html",
+        )
+
+        url = reverse("linkding:bookmark-create-snapshot", args=[bookmark.id])
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
 
     def test_create_bookmark_with_same_url_updates_existing_bookmark(self):
         self.authenticate()

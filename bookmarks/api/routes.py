@@ -259,6 +259,28 @@ class BookmarkViewSet(
             status=status.HTTP_200_OK,
         )
 
+    @action(methods=["post"], detail=True, url_path="snapshot")
+    def create_snapshot(self, request: HttpRequest, pk):
+        """客户端抓取失败时回落到服务端补建快照。
+
+        已有快照返回 204（与创建时排队的任务幂等），实例关闭自动快照返回 409。
+        """
+        bookmark = self.get_object()
+        if not request.user.profile.enable_automatic_html_snapshots:
+            return Response(
+                {"error": "Automatic HTML snapshots are disabled."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        exists = BookmarkAsset.objects.filter(
+            bookmark=bookmark, asset_type=BookmarkAsset.TYPE_SNAPSHOT
+        ).exists()
+        if exists:
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
+        tasks.create_html_snapshot(bookmark, priority=tasks.PRIORITY_MANUAL_SNAPSHOT)
+        return Response(status=status.HTTP_202_ACCEPTED)
+
     @action(methods=["post"], detail=False)
     def singlefile(self, request: HttpRequest):
         if settings.LD_DISABLE_ASSET_UPLOAD:
