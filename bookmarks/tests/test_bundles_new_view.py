@@ -210,7 +210,7 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         # 标签文案随 i18n 变化，改用 label id 检查渲染顺序
         html = response.content.decode()
         self.assertLess(
-            html.index("id_html_snapshot-label"),
+            html.index("id_snapshot-label"),
             html.index("id_preview_image-label"),
         )
         self.assertLess(
@@ -219,7 +219,7 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         )
 
         self.assertTrue(
-            soup.select_one('input[name="html_snapshot"][value="off"]').has_attr(
+            soup.select_one('input[name="snapshot"][value="off"]').has_attr(
                 "checked"
             )
         )
@@ -235,7 +235,7 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
     def test_should_persist_asset_filters_in_search_params(self):
         form_data = self.create_form_data(
             {
-                "html_snapshot": BookmarkSearch.FILTER_ASSET_NO,
+                "snapshot": BookmarkSearch.FILTER_ASSET_NO,
                 "preview_image": BookmarkSearch.FILTER_ASSET_YES,
                 "favicon": BookmarkSearch.FILTER_ASSET_NO,
             }
@@ -247,7 +247,7 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
 
         bundle = BookmarkBundle.objects.get(name=form_data["name"])
         self.assertEqual(
-            bundle.search_params["html_snapshot"], BookmarkSearch.FILTER_ASSET_NO
+            bundle.search_params["snapshot"], BookmarkSearch.FILTER_ASSET_NO
         )
         self.assertEqual(
             bundle.search_params["preview_image"], BookmarkSearch.FILTER_ASSET_YES

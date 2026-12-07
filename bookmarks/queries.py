@@ -516,9 +516,10 @@ def _apply_filters(
         query_set = query_set.filter(tags__isnull=True)
 
     # Asset presence filters
-    if search.html_snapshot == BookmarkSearch.FILTER_ASSET_YES:
+    # snapshot 指任意快照（html / pdf / json / xml 数据快照），由 latest_snapshot 判定
+    if search.snapshot == BookmarkSearch.FILTER_ASSET_YES:
         query_set = query_set.filter(latest_snapshot__isnull=False)
-    elif search.html_snapshot == BookmarkSearch.FILTER_ASSET_NO:
+    elif search.snapshot == BookmarkSearch.FILTER_ASSET_NO:
         query_set = query_set.filter(latest_snapshot__isnull=True)
 
     if search.preview_image == BookmarkSearch.FILTER_ASSET_YES:

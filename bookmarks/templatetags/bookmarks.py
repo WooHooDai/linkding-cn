@@ -126,7 +126,7 @@ RANDOM_SORT_ALLOWED_PARAMS = {
     "date_filter_end",             # 绝对结束日期: YYYY-MM-DD
 
     # 资源筛选
-    "html_snapshot",  # HTML 快照: off/yes/no
+    "snapshot",  # HTML 快照: off/yes/no
     "preview_image",  # 预览图: off/yes/no
     "favicon",        # 图标: off/yes/no
     "highlight",      # 高亮: off/yes/no

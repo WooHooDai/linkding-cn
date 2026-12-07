@@ -164,7 +164,7 @@ class BundleEditViewTestCase(TestCase, BookmarkFactoryMixin):
     def test_should_render_edit_form_with_prefilled_asset_filter_fields(self):
         bundle = self.setup_bundle(name="Asset Bundle")
         bundle.search_params = {
-            "html_snapshot": BookmarkSearch.FILTER_ASSET_NO,
+            "snapshot": BookmarkSearch.FILTER_ASSET_NO,
             "preview_image": BookmarkSearch.FILTER_ASSET_YES,
             "favicon": BookmarkSearch.FILTER_ASSET_NO,
         }
@@ -174,7 +174,7 @@ class BundleEditViewTestCase(TestCase, BookmarkFactoryMixin):
         html = response.content.decode()
 
         self.assertInHTML(
-            '<input type="radio" name="html_snapshot" value="no" checked id="id_html_snapshot_2">',
+            '<input type="radio" name="snapshot" value="no" checked id="id_snapshot_2">',
             html,
         )
         self.assertInHTML(

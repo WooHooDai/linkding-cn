@@ -280,13 +280,11 @@ class BookmarkBundleForm(forms.ModelForm):
     date_filter_relative_string = forms.CharField(
         required=False, label=_("Relative date string")
     )
-    html_snapshot = forms.ChoiceField(
+    snapshot = forms.ChoiceField(
         choices=BUNDLE_ASSET_CHOICES,
         widget=forms.RadioSelect,
         label=_("Snapshot"),
-        help_text=_(
-            "Only show bookmarks that have an HTML snapshot, or only ones without."
-        ),
+        help_text=_("Only show bookmarks that have a snapshot, or only ones without."),
         required=False,
     )
     preview_image = forms.ChoiceField(
@@ -369,7 +367,7 @@ class BookmarkBundleForm(forms.ModelForm):
             "date_filter_start",
             "date_filter_end",
             "date_filter_relative_string",
-            "html_snapshot",
+            "snapshot",
             "preview_image",
             "favicon",
             "highlight",
@@ -437,7 +435,7 @@ class BookmarkBundleForm(forms.ModelForm):
             "tagged",
             "date_filter_by",
             "date_filter_type",
-            "html_snapshot",
+            "snapshot",
             "preview_image",
             "favicon",
             "highlight",
@@ -585,7 +583,7 @@ class BookmarkBundleForm(forms.ModelForm):
             "date_filter_start",
             "date_filter_end",
             "date_filter_relative_string",
-            "html_snapshot",
+            "snapshot",
             "preview_image",
             "favicon",
             "highlight",

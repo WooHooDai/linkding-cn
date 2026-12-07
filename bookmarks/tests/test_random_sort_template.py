@@ -80,9 +80,9 @@ class RandomSortTemplateTestCase(TestCase):
             },
             {
                 'name': '资源筛选',
-                'query_string': '?html_snapshot=yes&preview_image=no&favicon=yes',
+                'query_string': '?snapshot=yes&preview_image=no&favicon=yes',
                 'expected': [
-                    'name="html_snapshot"', 'value="yes"',
+                    'name="snapshot"', 'value="yes"',
                     'name="preview_image"', 'value="no"',
                     'name="favicon"', 'value="yes"',
                 ],
@@ -312,7 +312,7 @@ class RandomSortTemplateTestCase(TestCase):
     def test_all_resource_filter_params_in_whitelist(self):
         """测试所有资源筛选参数都在白名单中"""
         resource_params = [
-            'html_snapshot',
+            'snapshot',
             'preview_image',
             'favicon',
             'highlight',
@@ -341,7 +341,7 @@ class RandomSortTemplateTestCase(TestCase):
             'q', 'user', 'bundle', 'shared', 'unread', 'tagged',
             'date_filter_by', 'date_filter_type', 'date_filter_relative_string',
             'date_filter_start', 'date_filter_end',
-            'html_snapshot', 'preview_image', 'favicon', 'highlight', 'annotation',
+            'snapshot', 'preview_image', 'favicon', 'highlight', 'annotation',
             'modified_since', 'added_since', 'deleted_since',
         }
         

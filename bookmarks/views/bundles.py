@@ -237,7 +237,7 @@ def _handle_edit(request: HttpRequest, template: str, bundle: BookmarkBundle = N
             "unread",
             "tagged",
             "date_filter_by",
-            "html_snapshot",
+            "snapshot",
             "preview_image",
             "favicon",
             "highlight",

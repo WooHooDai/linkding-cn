@@ -1814,14 +1814,14 @@ class QueriesTestCase(TestCase, BookmarkFactoryMixin):
         without_snapshot = self.setup_bookmark(title="Without HTML snapshot")
 
         bundle = self.setup_bundle()
-        bundle.search_params = {"html_snapshot": BookmarkSearch.FILTER_ASSET_YES}
+        bundle.search_params = {"snapshot": BookmarkSearch.FILTER_ASSET_YES}
         bundle.save()
 
         search = BookmarkSearch(q="", bundle=bundle)
         query = queries.query_bookmarks(self.user, self.profile, search)
         self.assertQueryResult(query, [[with_snapshot]])
 
-        bundle.search_params = {"html_snapshot": BookmarkSearch.FILTER_ASSET_NO}
+        bundle.search_params = {"snapshot": BookmarkSearch.FILTER_ASSET_NO}
         bundle.save()
 
         search = BookmarkSearch(q="", bundle=bundle)
@@ -1983,7 +1983,7 @@ class QueriesTestCase(TestCase, BookmarkFactoryMixin):
 
         bundle = self.setup_bundle()
         bundle.search_params = {
-            "html_snapshot": BookmarkSearch.FILTER_ASSET_YES,
+            "snapshot": BookmarkSearch.FILTER_ASSET_YES,
             "preview_image": BookmarkSearch.FILTER_ASSET_YES,
             "favicon": BookmarkSearch.FILTER_ASSET_YES,
             "unread": BookmarkSearch.FILTER_UNREAD_YES,

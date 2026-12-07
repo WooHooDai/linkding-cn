@@ -4718,8 +4718,8 @@ msgid ""
 "Choose between a fixed date range and a moving window such as “last 7 days”."
 msgstr "可以选固定日期区间，也可以选“最近 7 天”这类相对区间。"
 
-msgid "Only show bookmarks that have an HTML snapshot, or only ones without."
-msgstr "只显示有网页快照的书签，或只显示没有的。"
+msgid "Only show bookmarks that have a snapshot, or only ones without."
+msgstr "只显示有快照的书签，或只显示没有的。"
 
 msgid "Only show bookmarks that have a preview image, or only ones without."
 msgstr "只显示有预览图的书签，或只显示没有的。"

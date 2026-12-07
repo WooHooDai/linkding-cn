@@ -302,7 +302,7 @@ _GROUP_FILTER_KEYS = (
     "modified_since",
     "added_since",
     "deleted_since",
-    "html_snapshot",
+    "snapshot",
     "preview_image",
     "favicon",
     "highlight",
