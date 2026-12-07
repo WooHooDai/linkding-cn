@@ -22,6 +22,12 @@ from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
 from bookmarks import table_columns
+from bookmarks.services.search_dimensions import (
+    DIMENSION_NAMES,
+    FILTER_ANY,
+    dimension_choices,
+    dimension_field,
+)
 from bookmarks.utils import extract_hostname, normalize_url, unique
 from bookmarks.validators import BookmarkURLValidator
 
@@ -836,13 +842,10 @@ class BookmarkSearch:
         "date_filter_relative_string": None,
         "date_filter_start": None,
         "date_filter_end": None,
-        "snapshot": FILTER_ASSET_OFF,
-        "preview_image": FILTER_ASSET_OFF,
-        "favicon": FILTER_ASSET_OFF,
-        "highlight": FILTER_HIGHLIGHT_OFF,
-        "annotation": FILTER_ANNOTATION_OFF,
         "health_status": [],
     }
+    # 三态维度全部由 search_dimensions 派生：不再手写这几个键
+    defaults.update({name: FILTER_ANY for name in DIMENSION_NAMES})
 
     @staticmethod
     def parse_relative_date_string(date_filter_relative_string):
@@ -897,9 +900,6 @@ class BookmarkSearch:
         user: str = None,
         bundle: BookmarkBundle = None,
         sort: str = None,
-        shared: str = None,
-        unread: str = None,
-        tagged: str = None,
         modified_since: str = None,
         added_since: str = None,
         deleted_since: str = None,
@@ -908,15 +908,17 @@ class BookmarkSearch:
         date_filter_relative_string: str = None,
         date_filter_start=None,
         date_filter_end=None,
-        snapshot: str = None,
-        preview_image: str = None,
-        favicon: str = None,
-        highlight: str = None,
-        annotation: str = None,
         health_status=None,
         preferences: dict = None,
         request: any = None,
+        **dimension_params,
     ):
+        unknown = set(dimension_params) - set(DIMENSION_NAMES)
+        if unknown:
+            raise TypeError(
+                "BookmarkSearch 不认识这些筛选参数："
+                + "、".join(sorted(unknown))
+            )
         if not preferences:
             preferences = {}
         self.defaults = {**BookmarkSearch.defaults, **preferences}
@@ -928,9 +930,6 @@ class BookmarkSearch:
             "user": user,
             "bundle": bundle,
             "sort": sort,
-            "shared": shared,
-            "unread": unread,
-            "tagged": tagged,
             "modified_since": modified_since,
             "added_since": added_since,
             "deleted_since": deleted_since,
@@ -939,13 +938,11 @@ class BookmarkSearch:
             "date_filter_relative_string": date_filter_relative_string,
             "date_filter_start": date_filter_start,
             "date_filter_end": date_filter_end,
-            "snapshot": snapshot,
-            "preview_image": preview_image,
-            "favicon": favicon,
-            "highlight": highlight,
-            "annotation": annotation,
             "health_status": health_status,
         }
+        user_params.update(
+            {name: dimension_params.get(name) for name in DIMENSION_NAMES}
+        )
         bundle_params = {}
         if bundle:
             bundle_params = bundle.search_params
@@ -1181,36 +1178,13 @@ class BookmarkSearchForm(forms.Form):
     ]
     # 筛选面板把这三态渲染成分段控件，标签只留「是/否」，
     # 「不限」由分段控件的第一项表达。
-    FILTER_SHARED_CHOICES = [
-        (BookmarkSearch.FILTER_SHARED_OFF, _("Any")),
-        (BookmarkSearch.FILTER_SHARED_SHARED, _("Yes")),
-        (BookmarkSearch.FILTER_SHARED_UNSHARED, _("No")),
-    ]
-    FILTER_UNREAD_CHOICES = [
-        (BookmarkSearch.FILTER_UNREAD_OFF, _("Any")),
-        (BookmarkSearch.FILTER_UNREAD_YES, _("Yes")),
-        (BookmarkSearch.FILTER_UNREAD_NO, _("No")),
-    ]
-    FILTER_TAGGED_CHOICES = [
-        (BookmarkSearch.FILTER_TAGGED_OFF, _("Any")),
-        (BookmarkSearch.FILTER_TAGGED_TAGGED, _("Yes")),
-        (BookmarkSearch.FILTER_TAGGED_UNTAGGED, _("No")),
-    ]
-    FILTER_ASSET_CHOICES = [
-        (BookmarkSearch.FILTER_ASSET_OFF, _("Off")),
-        (BookmarkSearch.FILTER_ASSET_YES, _("Has")),
-        (BookmarkSearch.FILTER_ASSET_NO, _("Missing")),
-    ]
-    FILTER_HIGHLIGHT_CHOICES = [
-        (BookmarkSearch.FILTER_HIGHLIGHT_OFF, _("Any")),
-        (BookmarkSearch.FILTER_HIGHLIGHT_YES, _("Yes")),
-        (BookmarkSearch.FILTER_HIGHLIGHT_NO, _("No")),
-    ]
-    FILTER_ANNOTATION_CHOICES = [
-        (BookmarkSearch.FILTER_ANNOTATION_OFF, _("Any")),
-        (BookmarkSearch.FILTER_ANNOTATION_YES, _("Has")),
-        (BookmarkSearch.FILTER_ANNOTATION_NO, _("None")),
-    ]
+    # 三态选项来自 search_dimensions，各维度自带面板与 bundle 两套文案
+    FILTER_SHARED_CHOICES = dimension_choices("shared", "form")
+    FILTER_UNREAD_CHOICES = dimension_choices("unread", "form")
+    FILTER_TAGGED_CHOICES = dimension_choices("tagged", "form")
+    FILTER_ASSET_CHOICES = dimension_choices("snapshot", "form")
+    FILTER_HIGHLIGHT_CHOICES = dimension_choices("highlight", "form")
+    FILTER_ANNOTATION_CHOICES = dimension_choices("annotation", "form")
     FILTER_DATE_BY_CHOICES = [
         (BookmarkSearch.FILTER_DATE_OFF, _("Any")),
         (BookmarkSearch.FILTER_DATE_BY_ADDED, pgettext_lazy("date_filter", "Added")),
@@ -1231,9 +1205,9 @@ class BookmarkSearchForm(forms.Form):
     user = forms.ChoiceField(required=False)
     bundle = forms.CharField(required=False)
     sort = forms.ChoiceField(choices=SORT_CHOICES)
-    shared = forms.ChoiceField(choices=FILTER_SHARED_CHOICES, widget=forms.RadioSelect)
-    unread = forms.ChoiceField(choices=FILTER_UNREAD_CHOICES, widget=forms.RadioSelect)
-    tagged = forms.ChoiceField(choices=FILTER_TAGGED_CHOICES, widget=forms.RadioSelect)
+    shared = dimension_field("shared", "form")
+    unread = dimension_field("unread", "form")
+    tagged = dimension_field("tagged", "form")
     modified_since = forms.CharField(required=False)
     added_since = forms.CharField(required=False)
     deleted_since = forms.CharField(required=False)
@@ -1255,31 +1229,11 @@ class BookmarkSearchForm(forms.Form):
         choices=HEALTH_STATUS_CHOICES,
         widget=forms.CheckboxSelectMultiple,
     )
-    snapshot = forms.ChoiceField(
-        choices=FILTER_ASSET_CHOICES,
-        widget=forms.RadioSelect,
-        required=False,
-    )
-    preview_image = forms.ChoiceField(
-        choices=FILTER_ASSET_CHOICES,
-        widget=forms.RadioSelect,
-        required=False,
-    )
-    favicon = forms.ChoiceField(
-        choices=FILTER_ASSET_CHOICES,
-        widget=forms.RadioSelect,
-        required=False,
-    )
-    highlight = forms.ChoiceField(
-        choices=FILTER_HIGHLIGHT_CHOICES,
-        widget=forms.RadioSelect,
-        required=False,
-    )
-    annotation = forms.ChoiceField(
-        choices=FILTER_ANNOTATION_CHOICES,
-        widget=forms.RadioSelect,
-        required=False,
-    )
+    snapshot = dimension_field("snapshot", "form")
+    preview_image = dimension_field("preview_image", "form")
+    favicon = dimension_field("favicon", "form")
+    highlight = dimension_field("highlight", "form")
+    annotation = dimension_field("annotation", "form")
 
     def __init__(
         self,

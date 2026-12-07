@@ -7,6 +7,10 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from bookmarks import table_columns
+from bookmarks.services.search_dimensions import (
+    DIMENSION_NAMES,
+    dimension_field,
+)
 from bookmarks.models import (
     Bookmark,
     BookmarkBundle,
@@ -188,28 +192,6 @@ def convert_tag_string(tag_string: str):
     return tag_string.replace(" ", ",")
 
 
-BUNDLE_TRISTATE_CHOICES = [
-    (BookmarkSearch.FILTER_TAGGED_OFF, _("Any")),
-    (BookmarkSearch.FILTER_TAGGED_TAGGED, _("Has")),
-    (BookmarkSearch.FILTER_TAGGED_UNTAGGED, _("None")),
-]
-BUNDLE_HIGHLIGHT_CHOICES = [
-    (BookmarkSearch.FILTER_HIGHLIGHT_OFF, _("Any")),
-    (BookmarkSearch.FILTER_HIGHLIGHT_YES, _("Has")),
-    (BookmarkSearch.FILTER_HIGHLIGHT_NO, _("None")),
-]
-BUNDLE_ANNOTATION_CHOICES = [
-    (BookmarkSearch.FILTER_ANNOTATION_OFF, _("Any")),
-    (BookmarkSearch.FILTER_ANNOTATION_YES, _("Has")),
-    (BookmarkSearch.FILTER_ANNOTATION_NO, _("None")),
-]
-BUNDLE_ASSET_CHOICES = [
-    (BookmarkSearch.FILTER_ASSET_OFF, _("Any")),
-    (BookmarkSearch.FILTER_ASSET_YES, _("Has")),
-    (BookmarkSearch.FILTER_ASSET_NO, _("None")),
-]
-
-
 class BookmarkBundleForm(forms.ModelForm):
     view_mode = forms.ChoiceField(
         choices=[
@@ -230,27 +212,10 @@ class BookmarkBundleForm(forms.ModelForm):
     sort = forms.ChoiceField(
         choices=BookmarkSearchForm.SORT_CHOICES, label=_("Sort"), required=False
     )
-    shared = forms.ChoiceField(
-        choices=BookmarkSearchForm.FILTER_SHARED_CHOICES,
-        widget=forms.RadioSelect,
-        label=_("Shared"),
-        help_text=_("Only show shared bookmarks, or only unshared ones."),
-        required=False,
-    )
-    unread = forms.ChoiceField(
-        choices=BookmarkSearchForm.FILTER_UNREAD_CHOICES,
-        widget=forms.RadioSelect,
-        label=_("Unread"),
-        help_text=_("Only show unread bookmarks, or only read ones."),
-        required=False,
-    )
-    tagged = forms.ChoiceField(
-        choices=BUNDLE_TRISTATE_CHOICES,
-        widget=forms.RadioSelect,
-        label=_("Has tags"),
-        help_text=_("Only show bookmarks that have tags, or only ones without tags."),
-        required=False,
-    )
+    # 三态维度的字段、标签与帮助文案来自 search_dimensions，不再逐项手写
+    shared = dimension_field("shared", "bundle")
+    unread = dimension_field("unread", "bundle")
+    tagged = dimension_field("tagged", "bundle")
     date_filter_by = forms.ChoiceField(
         choices=BookmarkSearchForm.FILTER_DATE_BY_CHOICES,
         widget=forms.Select,
@@ -280,43 +245,11 @@ class BookmarkBundleForm(forms.ModelForm):
     date_filter_relative_string = forms.CharField(
         required=False, label=_("Relative date string")
     )
-    snapshot = forms.ChoiceField(
-        choices=BUNDLE_ASSET_CHOICES,
-        widget=forms.RadioSelect,
-        label=_("Snapshot"),
-        help_text=_("Only show bookmarks that have a snapshot, or only ones without."),
-        required=False,
-    )
-    preview_image = forms.ChoiceField(
-        choices=BUNDLE_ASSET_CHOICES,
-        widget=forms.RadioSelect,
-        label=_("Preview image"),
-        help_text=_(
-            "Only show bookmarks that have a preview image, or only ones without."
-        ),
-        required=False,
-    )
-    favicon = forms.ChoiceField(
-        choices=BUNDLE_ASSET_CHOICES,
-        widget=forms.RadioSelect,
-        label=_("Favicon"),
-        help_text=_("Only show bookmarks that have a favicon, or only ones without."),
-        required=False,
-    )
-    highlight = forms.ChoiceField(
-        choices=BUNDLE_HIGHLIGHT_CHOICES,
-        widget=forms.RadioSelect,
-        label=_("Has highlights"),
-        help_text=_("Only show bookmarks with highlights, or only ones without."),
-        required=False,
-    )
-    annotation = forms.ChoiceField(
-        choices=BUNDLE_ANNOTATION_CHOICES,
-        widget=forms.RadioSelect,
-        label=_("Has annotations"),
-        help_text=_("Only show bookmarks with annotations, or only ones without."),
-        required=False,
-    )
+    highlight = dimension_field("highlight", "bundle")
+    annotation = dimension_field("annotation", "bundle")
+    snapshot = dimension_field("snapshot", "bundle")
+    preview_image = dimension_field("preview_image", "bundle")
+    favicon = dimension_field("favicon", "bundle")
 
     parent_path = forms.CharField(
         required=False,
@@ -367,11 +300,7 @@ class BookmarkBundleForm(forms.ModelForm):
             "date_filter_start",
             "date_filter_end",
             "date_filter_relative_string",
-            "snapshot",
-            "preview_image",
-            "favicon",
-            "highlight",
-            "annotation",
+            *DIMENSION_NAMES,
         ]
 
     def __init__(self, *args, user=None, **kwargs):
@@ -430,16 +359,9 @@ class BookmarkBundleForm(forms.ModelForm):
         defaults = BookmarkSearch.defaults
         for field_name in [
             "sort",
-            "shared",
-            "unread",
-            "tagged",
             "date_filter_by",
             "date_filter_type",
-            "snapshot",
-            "preview_image",
-            "favicon",
-            "highlight",
-            "annotation",
+            *DIMENSION_NAMES,
         ]:
             if field_name in self.fields:
                 self.fields[field_name].initial = defaults.get(field_name)
@@ -575,19 +497,12 @@ class BookmarkBundleForm(forms.ModelForm):
         search_params = {}
         search_field_names = [
             "sort",
-            "shared",
-            "unread",
-            "tagged",
             "date_filter_by",
             "date_filter_type",
             "date_filter_start",
             "date_filter_end",
             "date_filter_relative_string",
-            "snapshot",
-            "preview_image",
-            "favicon",
-            "highlight",
-            "annotation",
+            *DIMENSION_NAMES,
         ]
 
         for field_name in search_field_names:

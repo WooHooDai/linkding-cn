@@ -42,6 +42,7 @@ from bookmarks.services.search_query_parser import (
     extract_tag_names_from_query,
     parse_search_query,
 )
+from bookmarks.services.search_dimensions import apply_dimensions
 from bookmarks.services.search_syntax import KEYWORD_NAMES
 from bookmarks.utils import unique
 
@@ -497,87 +498,8 @@ def _apply_filters(
     else:
         query_set = _filter_search_query(query_set, search.q, profile)
 
-    # Unread filter from bookmark search
-    if search.unread == BookmarkSearch.FILTER_UNREAD_YES:
-        query_set = query_set.filter(unread=True)
-    elif search.unread == BookmarkSearch.FILTER_UNREAD_NO:
-        query_set = query_set.filter(unread=False)
-
-    # Shared filter
-    if search.shared == BookmarkSearch.FILTER_SHARED_SHARED:
-        query_set = query_set.filter(shared=True)
-    elif search.shared == BookmarkSearch.FILTER_SHARED_UNSHARED:
-        query_set = query_set.filter(shared=False)
-
-    # Tagged filter
-    if search.tagged == BookmarkSearch.FILTER_TAGGED_TAGGED:
-        query_set = query_set.filter(tags__isnull=False).distinct()
-    elif search.tagged == BookmarkSearch.FILTER_TAGGED_UNTAGGED:
-        query_set = query_set.filter(tags__isnull=True)
-
-    # Asset presence filters
-    # snapshot 指任意快照（html / pdf / json / xml 数据快照），由 latest_snapshot 判定
-    if search.snapshot == BookmarkSearch.FILTER_ASSET_YES:
-        query_set = query_set.filter(latest_snapshot__isnull=False)
-    elif search.snapshot == BookmarkSearch.FILTER_ASSET_NO:
-        query_set = query_set.filter(latest_snapshot__isnull=True)
-
-    if search.preview_image == BookmarkSearch.FILTER_ASSET_YES:
-        query_set = query_set.exclude(
-            preview_image_file="",
-            preview_image_remote_url="",
-        )
-    elif search.preview_image == BookmarkSearch.FILTER_ASSET_NO:
-        query_set = query_set.filter(
-            preview_image_file="",
-            preview_image_remote_url="",
-        )
-
-    if search.favicon in (
-        BookmarkSearch.FILTER_ASSET_YES,
-        BookmarkSearch.FILTER_ASSET_NO,
-    ):
-        from bookmarks.services.favicon_domains import get_presence_bases
-
-        # 和列表渲染同一个口径：书签 hostname 归一到规范域名后，缓存里有没有
-        # 真图标。用 bookmarks.domain 而不是 url 前缀匹配，才认得出子域名与别名。
-        exact, suffix = get_presence_bases(
-            (getattr(profile, "custom_domain_root", "") or "").strip()
-        )
-        if exact:
-            domain_q = Q(domain__in=exact)
-            for base in suffix:
-                domain_q |= Q(domain__endswith=f".{base}")
-            if search.favicon == BookmarkSearch.FILTER_ASSET_YES:
-                query_set = query_set.filter(domain_q)
-            else:
-                query_set = query_set.exclude(domain_q)
-        elif search.favicon == BookmarkSearch.FILTER_ASSET_YES:
-            query_set = query_set.none()
-
-    # Highlight filter
-    if search.highlight == BookmarkSearch.FILTER_HIGHLIGHT_YES:
-        query_set = query_set.filter(
-            Exists(Annotation.objects.filter(bookmark=OuterRef("id")))
-        )
-    elif search.highlight == BookmarkSearch.FILTER_HIGHLIGHT_NO:
-        query_set = query_set.filter(
-            ~Exists(Annotation.objects.filter(bookmark=OuterRef("id")))
-        )
-
-    # Annotation filter
-    if search.annotation == BookmarkSearch.FILTER_ANNOTATION_YES:
-        query_set = query_set.filter(
-            Exists(
-                Annotation.objects.filter(bookmark=OuterRef("id"), note_content__gt="")
-            )
-        )
-    elif search.annotation == BookmarkSearch.FILTER_ANNOTATION_NO:
-        query_set = query_set.filter(
-            ~Exists(
-                Annotation.objects.filter(bookmark=OuterRef("id"), note_content__gt="")
-            )
-        )
+    # 三态「有无」维度：判定全部来自 search_dimensions，这里只负责按顺序套上去
+    query_set = apply_dimensions(query_set, search, profile)
 
     # Filter by bundle
     if search.bundle:

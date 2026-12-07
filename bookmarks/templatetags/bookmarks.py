@@ -6,6 +6,7 @@ from bookmarks.models import (
     BookmarkSearchForm,
     User,
 )
+from bookmarks.services.search_dimensions import DIMENSION_NAMES
 from bookmarks.utils import parse_relative_date_string
 
 register = template.Library()
@@ -108,34 +109,19 @@ def user_select(context, search: BookmarkSearch, users: list[User]):
 # 包含所有 BookmarkSearch 的筛选参数（排除 sort，因为随机按钮会设置 sort=random）
 # 参考：BookmarkSearch.params 模型定义
 RANDOM_SORT_ALLOWED_PARAMS = {
-    # 搜索和用户筛选
-    "q",           # 搜索关键词
-    "user",        # 用户筛选
-    "bundle",      # 捆绑包 ID
-
-    # 状态筛选
-    "shared",      # 分享状态: off/yes/no
-    "unread",      # 已读状态: off/yes/no
-    "tagged",      # 标签状态: off/yes/no
-
-    # 日期筛选（支持相对和绝对日期）
-    "date_filter_by",              # 筛选字段: added/modified/deleted/highlight/annotation
-    "date_filter_type",            # 日期类型: absolute/relative
-    "date_filter_relative_string", # 相对日期字符串: last_7_days/this_month/...
-    "date_filter_start",           # 绝对开始日期: YYYY-MM-DD
-    "date_filter_end",             # 绝对结束日期: YYYY-MM-DD
-
-    # 资源筛选
-    "snapshot",  # HTML 快照: off/yes/no
-    "preview_image",  # 预览图: off/yes/no
-    "favicon",        # 图标: off/yes/no
-    "highlight",      # 高亮: off/yes/no
-    "annotation",     # 批注: off/yes/no
-
-    # 时间筛选
-    "modified_since",  # 修改时间
-    "added_since",     # 添加时间
-    "deleted_since",   # 删除时间
+    "q",
+    "user",
+    "bundle",
+    "date_filter_by",
+    "date_filter_type",
+    "date_filter_relative_string",
+    "date_filter_start",
+    "date_filter_end",
+    "modified_since",
+    "added_since",
+    "deleted_since",
+    # 三态「有无」维度由注册表统一提供，漏一项就会在随机按钮里静默丢条件
+    *DIMENSION_NAMES,
 }
 
 

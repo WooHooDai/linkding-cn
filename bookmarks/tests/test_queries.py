@@ -1805,7 +1805,7 @@ class QueriesTestCase(TestCase, BookmarkFactoryMixin):
         query = queries.query_bookmarks(self.user, self.profile, search)
         self.assertQueryResult(query, [untagged_read_bookmarks])
 
-    def test_query_bookmarks_with_bundle_html_snapshot_filter(self):
+    def test_query_bookmarks_with_bundle_snapshot_filter(self):
         with_snapshot = self.setup_bookmark(title="With HTML snapshot")
         snapshot = self.setup_asset(bookmark=with_snapshot)
         with_snapshot.latest_snapshot = snapshot

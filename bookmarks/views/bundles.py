@@ -15,6 +15,7 @@ from bookmarks import table_columns
 from bookmarks.services import bundles
 from bookmarks.services.bundles import BundleMoveError
 from bookmarks.services.icon_loader import PRESET_ICON_NAMES
+from bookmarks.services.search_dimensions import DIMENSION_NAMES
 from bookmarks.services.search_query_parser import (
     AndExpression,
     SearchQueryParseError,
@@ -233,15 +234,8 @@ def _handle_edit(request: HttpRequest, template: str, bundle: BookmarkBundle = N
             "any_tags",
             "all_tags",
             "excluded_tags",
-            "shared",
-            "unread",
-            "tagged",
             "date_filter_by",
-            "snapshot",
-            "preview_image",
-            "favicon",
-            "highlight",
-            "annotation",
+            *DIMENSION_NAMES,
         }
         if any(
             initial_data.get(field) not in (None, "", "off") for field in filter_fields

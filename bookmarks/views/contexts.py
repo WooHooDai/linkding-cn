@@ -24,6 +24,7 @@ from pypinyin import Style, pinyin
 from bookmarks import queries, table_columns, utils
 from bookmarks.type_defs import HttpRequest
 from bookmarks.services.icon_loader import load_quick_tags_icon
+from bookmarks.services.search_dimensions import DIMENSION_NAMES
 from bookmarks.models import (
     HEALTH_STATUS_CHOICES,
     HEALTH_STATUS_UNKNOWN,
@@ -293,20 +294,13 @@ def _bookmark_group_rank():
 # 判定「结果被筛过」的参数（排序、分页、集内浏览不算）
 _GROUP_FILTER_KEYS = (
     "q",
-    "shared",
-    "unread",
-    "tagged",
     "date_filter_by",
     "date_filter_start",
     "date_filter_end",
     "modified_since",
     "added_since",
     "deleted_since",
-    "snapshot",
-    "preview_image",
-    "favicon",
-    "highlight",
-    "annotation",
+    *DIMENSION_NAMES,
     "health_status",
 )
 
