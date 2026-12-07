@@ -1883,6 +1883,73 @@ class QueriesTestCase(TestCase, BookmarkFactoryMixin):
         query = queries.query_bookmarks(self.user, self.profile, search)
         self.assertQueryResult(query, [[without_favicon]])
 
+    def test_query_bookmarks_favicon_filter_follows_render_normalization(self):
+        """别名与子域名都要按渲染时同一个归一函数判定。"""
+        from bookmarks.models import FaviconCache
+
+        FaviconCache.objects.create(
+            domain="xhslink.com",
+            favicon_file="xhslink.ico",
+            status=FaviconCache.STATUS_SUCCESS,
+        )
+        alias = self.setup_bookmark(title="Alias", url="https://xhslink.cn/note")
+        alias_subdomain = self.setup_bookmark(
+            title="Alias subdomain", url="https://m.xhslink.cn/note"
+        )
+        target_subdomain = self.setup_bookmark(
+            title="Target subdomain", url="https://m.xhslink.com/note"
+        )
+        unrelated = self.setup_bookmark(title="Unrelated", url="https://example.com/x")
+
+        self.profile.custom_domain_root = "xhslink.cn -> xhslink.com"
+        self.profile.save()
+
+        bundle = self.setup_bundle()
+        bundle.search_params = {"favicon": BookmarkSearch.FILTER_ASSET_YES}
+        bundle.save()
+
+        search = BookmarkSearch(q="", bundle=bundle)
+        query = queries.query_bookmarks(self.user, self.profile, search)
+        self.assertQueryResult(query, [[alias, alias_subdomain, target_subdomain]])
+
+        bundle.search_params = {"favicon": BookmarkSearch.FILTER_ASSET_NO}
+        bundle.save()
+
+        search = BookmarkSearch(q="", bundle=bundle)
+        query = queries.query_bookmarks(self.user, self.profile, search)
+        self.assertQueryResult(query, [[unrelated]])
+
+    def test_query_bookmarks_favicon_filter_ignores_non_canonical_cache_rows(self):
+        """缓存里的非规范域名行不被渲染用到，不能据此判成「有图标」。"""
+        from bookmarks.models import FaviconCache
+
+        FaviconCache.objects.create(
+            domain="cfr43oytcy.feishu.cn",
+            favicon_file="favicon.png",
+            status=FaviconCache.STATUS_SUCCESS,
+        )
+        self.profile.custom_domain_root = "feishu.cn"
+        self.profile.save()
+
+        bookmark = self.setup_bookmark(
+            title="Feishu doc", url="https://cfr43oytcy.feishu.cn/docx/1"
+        )
+
+        bundle = self.setup_bundle()
+        bundle.search_params = {"favicon": BookmarkSearch.FILTER_ASSET_YES}
+        bundle.save()
+
+        search = BookmarkSearch(q="", bundle=bundle)
+        query = queries.query_bookmarks(self.user, self.profile, search)
+        self.assertQueryResult(query, [[]])
+
+        bundle.search_params = {"favicon": BookmarkSearch.FILTER_ASSET_NO}
+        bundle.save()
+
+        search = BookmarkSearch(q="", bundle=bundle)
+        query = queries.query_bookmarks(self.user, self.profile, search)
+        self.assertQueryResult(query, [[bookmark]])
+
     def test_query_bookmarks_with_bundle_asset_filters_and_unread_filter(self):
         from bookmarks.models import FaviconCache
         FaviconCache.objects.create(

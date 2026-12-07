@@ -22,7 +22,7 @@ from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
 from bookmarks import table_columns
-from bookmarks.utils import normalize_url, unique
+from bookmarks.utils import extract_hostname, normalize_url, unique
 from bookmarks.validators import BookmarkURLValidator
 
 logger = logging.getLogger(__name__)
@@ -97,6 +97,9 @@ def build_tag_string(tag_names: list[str], delimiter: str = ","):
 class Bookmark(models.Model):
     url = models.CharField(max_length=2048, validators=[BookmarkURLValidator()])
     url_normalized = models.CharField(max_length=2048, blank=True, db_index=True)
+    # 从 url 解析出的主机名（小写、去掉末尾点）。favicon 是域名级资源，
+    # 列表渲染与「有没有图标」的筛选都按它比，存一列省掉每次查询的解析。
+    domain = models.CharField(max_length=512, blank=True, default="", db_index=True)
     title = models.TextField(blank=True)
     description = models.TextField(blank=True)
     author = models.TextField(blank=True, verbose_name=_("Author"))
@@ -177,6 +180,7 @@ class Bookmark(models.Model):
 
     def save(self, *args, **kwargs):
         self.url_normalized = normalize_url(self.url)
+        self.domain = extract_hostname(self.url)
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -248,6 +252,14 @@ class FaviconCache(models.Model):
 
     def __str__(self):
         return f"{self.domain} -> {self.favicon_file} ({self.status})"
+
+
+@receiver([post_save, post_delete], sender=FaviconCache)
+def favicon_cache_changed(sender, instance, **kwargs):
+    """缓存表一动，进程内那份「哪些域名真有图标」的名单就不能再用。"""
+    from bookmarks.services.favicon_domains import invalidate_success_domains
+
+    invalidate_success_domains()
 
 
 class BookmarkAsset(models.Model):
