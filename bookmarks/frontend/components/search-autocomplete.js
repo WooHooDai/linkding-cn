@@ -4,6 +4,7 @@ import { TurboLitElement } from "../utils/element.js";
 import { PositionController } from "../utils/position-controller.js";
 import { SearchHistory } from "../utils/search-history.js";
 import { swallowNextClickIn } from "../utils/swallow-click.js";
+import { loadRecents, orderByRecency, recordRecent } from "../utils/suggestion-recency.js";
 import { cache } from "../utils/tag-cache.js";
 import { DEFAULT_TAG_RULES, suggestTags } from "../utils/tag-kernel.mjs";
 import { clampText, debounce } from "../utils/input.js";
@@ -1310,14 +1311,20 @@ export class SearchAutocomplete extends TurboLitElement {
 
   fieldSuggestions(needle, nextIndex) {
     const query = needle.toLowerCase();
-    return searchSyntax()
-      .fields.filter(
-        (field) =>
-          !query ||
-          field.name.startsWith(query) ||
-          field.label.toLowerCase().includes(query),
-      )
-      .map((field) => ({
+    const matched = searchSyntax().fields.filter(
+      (field) =>
+        !query ||
+        field.name.startsWith(query) ||
+        field.label.toLowerCase().includes(query),
+    );
+    // 先按输入过滤，再按最近使用重排：用过的提到最前，没用过的
+    // 仍按声明顺序跟在后面
+    const ordered = orderByRecency(
+      matched,
+      (field) => field.name,
+      loadRecents("field"),
+    );
+    return ordered.map((field) => ({
         type: "field",
         index: nextIndex(),
         name: field.name,
@@ -1477,6 +1484,7 @@ export class SearchAutocomplete extends TurboLitElement {
 
   completeSuggestion(suggestion) {
     if (suggestion.type === "field") {
+      recordRecent("field", suggestion.name);
       // 只补到冒号，值留给用户接着打（或由值候选接上）
       const bounds = this.getWordRangeAtCaret();
       this.syncFromDom();
