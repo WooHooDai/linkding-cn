@@ -1,12 +1,13 @@
 /**
  * 可撤销删除：移到回收站 / 彻底删除。
  *
- * 行先淡出，节点保留，5s 内可以撤销：
- * - 移到回收站：请求立刻发出，撤销再调 restore；
- * - 彻底删除：窗口内不发请求，撤销即完全没发生；窗口结束才发。
+ * 两个动作都立刻发请求，撤销再发一次反向请求：
+ * - 移到回收站：trash，撤销时 restore；
+ * - 彻底删除：服务端只写「待删时刻」（LD_HARD_DELETE_DELAY_SEC），窗口结束
+ *   由后台任务硬删；撤销时 cancel_remove。
  *
- * 窗口内关闭页面或整页跳转时，用 keepalive 补发彻底删除，避免「点了却没删掉」。
- * 补发失败的方向是安全的：书签还在，最多是多删一次。
+ * 窗口只是撤销入口，删不删由服务端时间决定：关页、刷新、站内跳转都不改变
+ * 结果，也不再需要 pagehide + keepalive 补发那一套。
  */
 
 import { dismissToast, showToast } from "../components/toast.js";
@@ -38,45 +39,48 @@ function showRow(entry) {
   }
 }
 
-function undo(entry, { rollback = false } = {}) {
+function forget(entry) {
+  if (pending.get(entry.bookmarkId) === entry) {
+    pending.delete(entry.bookmarkId);
+  }
+}
+
+function sendUndo(entry) {
+  if (entry.action === "trash") {
+    return sendBookmarkAction({ bookmarkId: entry.bookmarkId, action: "restore" });
+  }
+  // 从主列表直接彻底删除的撤销要回到原列表；从回收站删除的撤销只清待删标记，
+  // 位置本来就是回收站，不能顺手 restore
+  return sendBookmarkAction({
+    bookmarkId: entry.bookmarkId,
+    action: "cancel_remove",
+    body: { restore: !entry.fromTrash },
+  });
+}
+
+function undo(entry) {
   if (pending.get(entry.bookmarkId) !== entry) return;
-  pending.delete(entry.bookmarkId);
+  forget(entry);
   dismissToast(entry.toastId);
   showRow(entry);
   updateBookmarkCount(1);
 
-  if (rollback) return;
+  const fail = (error) => {
+    // 撤销晚到：行已被硬删任务先一步删掉，把刚放回来的行收回并说明
+    if (error && error.status === 404) {
+      hideRow(entry);
+      updateBookmarkCount(-1);
+    }
+    showToast(gettext("Could not undo"), { tone: "error" });
+  };
 
-  // 彻底删除尚未发请求，撤销后无需回滚服务端
-  if (entry.action !== "trash") {
-    entry.onUndo?.();
-    return;
-  }
-  // 移到回收站要等 restore 落库再回填弹窗，否则弹窗读到的是回收站里的状态
-  Promise.resolve(entry.request)
-    .then(() =>
-      sendBookmarkAction({ bookmarkId: entry.bookmarkId, action: "restore" }),
+  entry.request
+    .then(
+      () => sendUndo(entry).catch(fail),
+      // 删除请求本身失败了：服务端没有变化，撤销无需再发
+      () => {},
     )
-    .catch(() => showToast(gettext("Could not undo"), { tone: "error" }))
     .finally(() => entry.onUndo?.());
-}
-
-function expire(entry) {
-  if (pending.get(entry.bookmarkId) !== entry) return;
-  pending.delete(entry.bookmarkId);
-  dismissToast(entry.toastId);
-  if (entry.action !== "remove") return;
-
-  entry.request = sendBookmarkAction({
-    bookmarkId: entry.bookmarkId,
-    action: "remove",
-  }).catch((error) => {
-    // 已经被别的页签删掉了：保持移除状态即可
-    if (error.status === 404) return;
-    showRow(entry);
-    updateBookmarkCount(1);
-    showToast(gettext("Could not delete the bookmark"), { tone: "error" });
-  });
 }
 
 export function deleteWithUndo({ bookmarkId, action, element, onUndo }) {
@@ -87,6 +91,8 @@ export function deleteWithUndo({ bookmarkId, action, element, onUndo }) {
     action,
     element,
     onUndo,
+    // 彻底删除的撤销是否要回到原列表，取决于它是不是从回收站里删的
+    fromTrash: location.pathname.includes("/trash"),
     placeholder: document.createComment("deleted-bookmark"),
     hideTimer: null,
     toastId: null,
@@ -104,37 +110,33 @@ export function deleteWithUndo({ bookmarkId, action, element, onUndo }) {
     {
       duration: UNDO_MS,
       action: { label: gettext("Undo"), onClick: () => undo(entry) },
-      onTimeout: () => expire(entry),
-      onClose: () => expire(entry),
+      onTimeout: () => forget(entry),
+      onClose: () => forget(entry),
     },
   );
 
-  if (action === "trash") {
-    entry.request = sendBookmarkAction({
-      bookmarkId,
-      action: "trash",
-      keepalive: true,
-    }).catch((error) => {
-      if (error.status === 404) return;
-      undo(entry, { rollback: true });
-      showToast(gettext("Could not delete the bookmark"), { tone: "error" });
-    });
-  }
+  // 立刻发，不等窗口结束：页面随时可能被关掉，而服务端已经有确定结果
+  entry.request = sendBookmarkAction({
+    bookmarkId,
+    action,
+    keepalive: true,
+  });
+
+  entry.request.catch((error) => {
+    // 已经被别处删掉了：保持移除状态即可
+    if (error.status === 404) {
+      forget(entry);
+      dismissToast(entry.toastId);
+      return;
+    }
+    // 用户已经撤销：行由 undo 回填，这里不要再动
+    if (pending.get(entry.bookmarkId) !== entry) return;
+    forget(entry);
+    dismissToast(entry.toastId);
+    showRow(entry);
+    updateBookmarkCount(1);
+    showToast(gettext("Could not delete the bookmark"), { tone: "error" });
+  });
 
   return entry;
 }
-
-// 整页卸载前把窗口内的彻底删除补发出去：不 await，交给 keepalive 送达
-function flush() {
-  pending.forEach((entry) => {
-    if (entry.action !== "remove") return;
-    sendBookmarkAction({
-      bookmarkId: entry.bookmarkId,
-      action: "remove",
-      keepalive: true,
-    }).catch(() => {});
-  });
-  pending.clear();
-}
-
-document.addEventListener("pagehide", flush);

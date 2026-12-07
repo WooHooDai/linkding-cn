@@ -214,6 +214,12 @@ HUEY = {
     },
 }
 
+# 彻底删除的撤销窗口（秒）：remove 立刻把书签移入回收站并写入 purge_after，
+# 到点由后台任务硬删。窗口比前端 toast（5s）长，多出来的部分是请求往返与
+# 调度粒度的余量（scheduler_interval / max_delay 均为 2s）。调长不会增加
+# 「任务丢了就卡住」的风险——分钟级清扫会兜底。
+LD_HARD_DELETE_DELAY_SEC = int(os.getenv("LD_HARD_DELETE_DELAY_SEC", 10))
+
 # Allow override of the session cookie length, provided in seconds.
 SESSION_COOKIE_AGE = int(os.getenv("LD_SESSION_COOKIE_AGE", 1209600))  # 2 weeks
 

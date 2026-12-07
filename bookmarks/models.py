@@ -127,6 +127,10 @@ class Bookmark(models.Model):
     date_modified = models.DateTimeField()
     date_accessed = models.DateTimeField(blank=True, null=True)
     date_deleted = models.DateTimeField(blank=True, null=True)
+    # 彻底删除的生效时刻：非 NULL 表示「已确认删除、到点执行硬删除」。撤销
+    # 只是清空这个字段——huey 任务不靠「被取消」（没有按 id 撤销的 API），
+    # 到点用条件删除自己发现意图已失效。见 services/tasks/purge.py。
+    purge_after = models.DateTimeField(blank=True, null=True, db_index=True)
     owner = models.ForeignKey(User, on_delete=models.CASCADE)
     tags = models.ManyToManyField(Tag)
     latest_snapshot = models.ForeignKey(

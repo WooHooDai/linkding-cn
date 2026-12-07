@@ -99,7 +99,11 @@ def query_trashed_bookmarks(
     profile: UserProfile,
     search: BookmarkSearch,
 ) -> QuerySet:
-    return _base_bookmarks_query(user, profile, search).filter(is_deleted=True)
+    # 待硬删的行（purge_after 非空）已经不算「在回收站里」：它对用户不可见、
+    # 也不允许在这里恢复，否则会与到点的硬删任务打架。标签筛选继承同一条件。
+    return _base_bookmarks_query(user, profile, search).filter(
+        is_deleted=True, purge_after__isnull=True
+    )
 
 
 # `+title` / `-note` 这类纯语法维度映射到模型列。键必须与 search_syntax 的

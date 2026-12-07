@@ -1,6 +1,9 @@
 import json
+import logging
 import re
+from datetime import timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -8,6 +11,8 @@ from bookmarks.models import Bookmark, BookmarkAsset, User, parse_tag_string
 from bookmarks.services import auto_tagging, tasks, website_loader
 from bookmarks.services.tags import get_existing_tags, get_or_create_tags
 from bookmarks.utils import normalize_url
+
+logger = logging.getLogger(__name__)
 
 
 def create_bookmark(
@@ -39,6 +44,15 @@ def create_bookmark(
         )
 
         if existing_bookmark is not None:
+            # 刚彻底删除、还在待删窗口里又把同一 URL 加回来：撤销待删，否则
+            # 10 秒后任务会把它连同新加的元数据一起删掉
+            if existing_bookmark.purge_after is not None:
+                existing_bookmark.purge_after = None
+                existing_bookmark.is_deleted = False
+                existing_bookmark.date_deleted = None
+                existing_bookmark.save(
+                    update_fields=["purge_after", "is_deleted", "date_deleted"]
+                )
             _merge_bookmark_data(bookmark, existing_bookmark)
             return update_bookmark(
                 existing_bookmark,
@@ -268,29 +282,71 @@ def delete_bookmarks(bookmark_ids: [int | str], current_user: User):
     Bookmark.objects.filter(owner=current_user, id__in=sanitized_bookmark_ids).delete()
 
 
+def remove_bookmark(bookmark: Bookmark):
+    """彻底删除：先落成回收站态并写上待删时刻，到点由后台任务硬删。
+
+    不在这里直接 `delete()`：请求本身就是撤销窗口的起点，关页/刷新/断网都
+    不该影响结果。重复调用只是把待删时刻往后推，幂等。
+    """
+    if settings.LD_DISABLE_BACKGROUND_TASKS:
+        # 没有执行者时别留一行「谁都看不见、也没人删」的数据
+        bookmark.delete()
+        return
+
+    delay = int(getattr(settings, "LD_HARD_DELETE_DELAY_SEC", 10))
+    bookmark.is_deleted = True
+    bookmark.purge_after = timezone.now() + timedelta(seconds=delay)
+    bookmark.save()
+    # 入队放在落库之后：即便队列丢了，分钟级清扫也会按 purge_after 补刀。
+    # 入队失败也不该让请求失败——状态已经写下，兜底会完成它。
+    try:
+        tasks.schedule_hard_delete(bookmark.id)
+    except Exception:
+        logger.warning("Failed to enqueue hard delete for %s", bookmark.id, exc_info=True)
+
+
+def cancel_remove_bookmark(bookmark: Bookmark, restore: bool = False) -> bool:
+    """撤销彻底删除：清掉待删时刻，已入队的任务到点会自然空转。
+
+    restore 用于「从主列表直接彻底删除」的撤销——书签要回到原列表；从回收站
+    删除的撤销只清标记，位置本来就是回收站。
+
+    用条件 UPDATE 而不是 ``bookmark.save()``：如果硬删任务刚好先一步把行删了，
+    这里必须拿到 0 行并让接口回 404，而不是静默「撤销成功」。
+    """
+    fields = {"purge_after": None}
+    if restore:
+        fields["is_deleted"] = False
+        fields["date_deleted"] = None
+    return bool(Bookmark.objects.filter(id=bookmark.id).update(**fields))
+
+
 def trash_bookmark(bookmark: Bookmark):
     bookmark.is_deleted = True
     bookmark.date_deleted = timezone.now()
+    # 用户改主意往回收站放，就别再排着硬删了
+    bookmark.purge_after = None
     bookmark.save()
 
 
 def trash_bookmarks(bookmark_ids: [int | str], current_user: User):
     sanitized_bookmark_ids = _sanitize_id_list(bookmark_ids)
     Bookmark.objects.filter(owner=current_user, id__in=sanitized_bookmark_ids).update(
-        is_deleted=True, date_deleted=timezone.now()
+        is_deleted=True, date_deleted=timezone.now(), purge_after=None
     )
 
 
 def restore_bookmark(bookmark: Bookmark):
     bookmark.is_deleted = False
     bookmark.date_deleted = None
+    bookmark.purge_after = None
     bookmark.save()
 
 
 def restore_bookmarks(bookmark_ids: [int | str], current_user: User):
     sanitized_bookmark_ids = _sanitize_id_list(bookmark_ids)
     Bookmark.objects.filter(owner=current_user, id__in=sanitized_bookmark_ids).update(
-        is_deleted=False, date_deleted=None
+        is_deleted=False, date_deleted=None, purge_after=None
     )
 
 

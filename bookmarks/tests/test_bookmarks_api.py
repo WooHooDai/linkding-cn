@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.test import APIRequestFactory
 
 import bookmarks.services.bookmarks
+from bookmarks import queries
 from bookmarks.api.serializers import BookmarkSerializer
 from bookmarks.models import Bookmark, BookmarkAsset, BookmarkSearch, UserProfile
 from bookmarks.services import website_loader
@@ -1810,7 +1811,134 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
         bookmark = self.setup_bookmark()
         url = reverse("linkding:bookmark-remove", args=[bookmark.id])
         self.post(url, expected_status_code=status.HTTP_204_NO_CONTENT)
-        self.assertFalse(Bookmark.objects.filter(id=bookmark.id).exists())
+        # 立刻落成回收站态并排上硬删任务；真正删除由到点的任务执行
+        bookmark.refresh_from_db()
+        self.assertTrue(bookmark.is_deleted)
+        self.assertIsNotNone(bookmark.purge_after)
+
+    def test_remove_bookmark_defers_hard_delete(self):
+        self.authenticate()
+        bookmark = self.setup_bookmark()
+        url = reverse("linkding:bookmark-remove", args=[bookmark.id])
+        with patch(
+            "bookmarks.services.bookmarks.tasks.schedule_hard_delete"
+        ) as schedule_hard_delete:
+            self.post(url, expected_status_code=status.HTTP_204_NO_CONTENT)
+
+        bookmark.refresh_from_db()
+        self.assertTrue(bookmark.is_deleted)
+        self.assertIsNotNone(bookmark.purge_after)
+        self.assertGreater(bookmark.purge_after, timezone.now())
+        schedule_hard_delete.assert_called_once_with(bookmark.id)
+
+        # 待硬删的行不算「在回收站里」：用户看不到，也不能在这里恢复
+        self.assertFalse(
+            queries.query_trashed_bookmarks(
+                self.user, self.user.profile, BookmarkSearch()
+            )
+            .filter(id=bookmark.id)
+            .exists()
+        )
+        self.assertFalse(
+            queries.query_bookmarks(self.user, self.user.profile, BookmarkSearch())
+            .filter(id=bookmark.id)
+            .exists()
+        )
+
+    def test_remove_bookmark_from_trash_cancel_keeps_it_in_trash(self):
+        self.authenticate()
+        bookmark = self.setup_bookmark()
+        bookmarks.services.bookmarks.trash_bookmark(bookmark)
+        url = reverse("linkding:bookmark-remove", args=[bookmark.id])
+        with patch("bookmarks.services.bookmarks.tasks.schedule_hard_delete"):
+            self.post(url, expected_status_code=status.HTTP_204_NO_CONTENT)
+
+        cancel_url = reverse("linkding:bookmark-cancel-remove", args=[bookmark.id])
+        self.post(
+            cancel_url,
+            {"restore": False},
+            expected_status_code=status.HTTP_204_NO_CONTENT,
+        )
+
+        bookmark.refresh_from_db()
+        self.assertTrue(bookmark.is_deleted)
+        self.assertIsNone(bookmark.purge_after)
+        self.assertTrue(
+            queries.query_trashed_bookmarks(
+                self.user, self.user.profile, BookmarkSearch()
+            )
+            .filter(id=bookmark.id)
+            .exists()
+        )
+
+    def test_remove_bookmark_cancel_restores_to_library(self):
+        self.authenticate()
+        bookmark = self.setup_bookmark()
+        url = reverse("linkding:bookmark-remove", args=[bookmark.id])
+        with patch("bookmarks.services.bookmarks.tasks.schedule_hard_delete"):
+            self.post(url, expected_status_code=status.HTTP_204_NO_CONTENT)
+
+        cancel_url = reverse("linkding:bookmark-cancel-remove", args=[bookmark.id])
+        self.post(
+            cancel_url,
+            {"restore": True},
+            expected_status_code=status.HTTP_204_NO_CONTENT,
+        )
+
+        bookmark.refresh_from_db()
+        self.assertFalse(bookmark.is_deleted)
+        self.assertIsNone(bookmark.purge_after)
+        self.assertTrue(
+            queries.query_bookmarks(self.user, self.user.profile, BookmarkSearch())
+            .filter(id=bookmark.id)
+            .exists()
+        )
+
+    def test_cancel_remove_bookmark_permission(self):
+        self.authenticate()
+        other_user = self.setup_user()
+        bookmark = self.setup_bookmark(user=other_user)
+        url = reverse("linkding:bookmark-cancel-remove", args=[bookmark.id])
+        self.post(url, expected_status_code=status.HTTP_404_NOT_FOUND)
+        self.assertTrue(Bookmark.objects.filter(id=bookmark.id).exists())
+
+    def test_cancel_remove_bookmark_after_hard_delete_returns_404(self):
+        self.authenticate()
+        bookmark = self.setup_bookmark()
+        url = reverse("linkding:bookmark-remove", args=[bookmark.id])
+        with patch("bookmarks.services.bookmarks.tasks.schedule_hard_delete"):
+            self.post(url, expected_status_code=status.HTTP_204_NO_CONTENT)
+
+        Bookmark.objects.filter(id=bookmark.id).delete()
+
+        cancel_url = reverse("linkding:bookmark-cancel-remove", args=[bookmark.id])
+        self.post(
+            cancel_url,
+            {"restore": True},
+            expected_status_code=status.HTTP_404_NOT_FOUND,
+        )
+
+    def test_create_bookmark_cancels_pending_purge(self):
+        # 待删窗口里把同一 URL 加回来：撤销待删，别让到点的任务把它删掉
+        self.authenticate()
+        url = "https://example.com/purge-and-recreate"
+        bookmark = self.setup_bookmark(url=url)
+        with patch("bookmarks.services.bookmarks.tasks.schedule_hard_delete"):
+            self.post(
+                reverse("linkding:bookmark-remove", args=[bookmark.id]),
+                expected_status_code=status.HTTP_204_NO_CONTENT,
+            )
+
+        self.post(
+            reverse("linkding:bookmark-list"),
+            {"url": url, "title": "Added again"},
+            status.HTTP_201_CREATED,
+        )
+
+        bookmark.refresh_from_db()
+        self.assertIsNone(bookmark.purge_after)
+        self.assertFalse(bookmark.is_deleted)
+        self.assertEqual(bookmark.title, "Added again")
 
     def test_remove_bookmark_permission(self):
         self.authenticate()

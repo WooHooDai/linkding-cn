@@ -2055,6 +2055,23 @@ class QueriesTestCase(TestCase, BookmarkFactoryMixin):
         query = queries.query_trashed_bookmarks(self.user, self.profile, search)
         self.assertEqual(list(query), sorted_bookmarks)
 
+    def test_query_trashed_bookmarks_excludes_pending_purge(self):
+        search = BookmarkSearch()
+        tag = self.setup_tag()
+        bookmark = self.setup_bookmark(tags=[tag])
+        bookmark.is_deleted = True
+        bookmark.purge_after = timezone.now() + datetime.timedelta(seconds=10)
+        bookmark.save()
+
+        query = queries.query_trashed_bookmarks(self.user, self.profile, search)
+        self.assertNotIn(bookmark, list(query))
+
+        # 标签筛选栏不能统计到已看不见的行
+        tag_query = queries.query_trashed_bookmark_tags(
+            self.user, self.profile, search
+        )
+        self.assertNotIn(tag, list(tag_query))
+
     def test_query_trashed_bookmarks_filter_deleted_since(self):
         # 创建已删除的书签
         older_bookmark = self.setup_bookmark()

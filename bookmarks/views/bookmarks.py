@@ -64,6 +64,7 @@ from bookmarks.services.bookmarks import (
     refresh_bookmarks_metadata,
     remove_all_html_articles,
     remove_all_html_snapshots,
+    remove_bookmark,
     restore_bookmark,
     restore_bookmarks,
     share_bookmarks,
@@ -799,7 +800,8 @@ def edit(request: HttpRequest, bookmark_id: int):
 
 def remove(request: HttpRequest, bookmark_id: int | str):
     bookmark = access.bookmark_write(request, bookmark_id)
-    bookmark.delete()
+    # 与 API 同一套语义：写待删时刻，窗口内可撤销，到点由后台任务硬删
+    remove_bookmark(bookmark)
 
 
 def trash(request: HttpRequest, bookmark_id: int | str):

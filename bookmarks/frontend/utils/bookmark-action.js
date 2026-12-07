@@ -13,21 +13,24 @@ const FIELD_ACTIONS = ["share", "unshare", "mark_as_read", "mark_as_unread"];
 
 /**
  * 只发请求，不碰 DOM。供需要自己控制行状态（如可撤销删除）的调用方复用。
- * keepalive 用于页面即将卸载时的补发：请求不随文档销毁而取消。
+ * keepalive 用于页面卸载途中在途的请求：请求不随文档销毁而取消。
+ * body 用于动作之外的显式载荷（如 cancel_remove 的 restore 开关）。
  */
 export async function sendBookmarkAction({
   bookmarkId,
   action,
   keepalive = false,
+  body = null,
 }) {
   const isFieldAction = FIELD_ACTIONS.includes(action);
+  const payload = body ?? (isFieldAction ? resolveBody(action) : null);
   const response = await fetch(resolveUrl(bookmarkId, action), {
     method: isFieldAction ? "PATCH" : "POST",
     headers: {
       "Content-Type": "application/json",
       "X-CSRFToken": getCSRFToken(),
     },
-    ...(isFieldAction ? { body: JSON.stringify(resolveBody(action)) } : {}),
+    ...(payload ? { body: JSON.stringify(payload) } : {}),
     keepalive,
   });
   if (!response.ok) {
@@ -117,12 +120,15 @@ function resolveState(bookmarkId, action) {
 
 // ---- API 路径 / 请求体 ----
 
+// 动作名到 URL 段的映射：多词动作按 DRF 的 url_path 走短横线
+const ACTION_PATHS = { cancel_remove: "cancel-remove" };
+
 function resolveUrl(bookmarkId, action) {
   const base = `/api/bookmarks/${bookmarkId}`;
   if (["share", "unshare", "mark_as_read", "mark_as_unread"].includes(action)) {
     return `${base}/`;
   }
-  return `${base}/${action}/`;
+  return `${base}/${ACTION_PATHS[action] || action}/`;
 }
 
 function resolveBody(action) {

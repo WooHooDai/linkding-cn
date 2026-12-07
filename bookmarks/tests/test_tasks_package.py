@@ -14,6 +14,7 @@ DOMAIN_MODULES = [
     "metadata",
     "snapshot",
     "article",
+    "purge",
 ]
 
 

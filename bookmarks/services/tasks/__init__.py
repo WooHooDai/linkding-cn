@@ -56,6 +56,10 @@ from .article import (  # noqa: F401
     resume_articles_waiting_for_snapshot, _create_temporary_snapshot,
     _parse_snapshot_for_reader, _create_article_task, reap_articles_waiting_for_snapshot
 )
+from .purge import (  # noqa: F401
+    schedule_hard_delete, purge_expired, purge_expired_bookmarks_task,
+    _hard_delete_task, _purge_bookmark
+)
 # fmt: on
 
 # fmt: off
@@ -70,5 +74,6 @@ __all__ = [
     "release_non_urgent_slot", "rename_favicon_for_domain_config", "reset_snapshot_tick_state", "resume_articles_waiting_for_snapshot", "schedule_bookmarks_without_favicons",
     "schedule_bookmarks_without_previews", "schedule_metadata_enrichment", "schedule_metadata_refresh", "schedule_refresh_favicons", "task",
     "write_article_waiting",
+    "schedule_hard_delete", "purge_expired", "purge_expired_bookmarks_task",
 ]
 # fmt: on

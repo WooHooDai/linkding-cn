@@ -94,7 +94,7 @@ class BookmarkActionViewTestCase(
         self.assertEqual(response.status_code, 404)
         self.assertTrue(bookmark.is_archived)
 
-    def test_delete_should_delete_bookmark(self):
+    def test_delete_should_schedule_bookmark_purge(self):
         bookmark = self.setup_bookmark()
 
         self.client.post(
@@ -104,7 +104,10 @@ class BookmarkActionViewTestCase(
             },
         )
 
-        self.assertEqual(Bookmark.objects.count(), 0)
+        # 与 API 同一套语义：先落成待硬删状态，到点才真正删除
+        bookmark.refresh_from_db()
+        self.assertTrue(bookmark.is_deleted)
+        self.assertIsNotNone(bookmark.purge_after)
 
     def test_delete_can_only_delete_own_bookmarks(self):
         other_user = User.objects.create_user(

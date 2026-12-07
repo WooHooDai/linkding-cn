@@ -164,8 +164,19 @@ class BookmarkViewSet(
 
     @action(methods=["post"], detail=True)
     def remove(self, request, pk):
+        # 不是立刻删：落成回收站态 + 写 purge_after，窗口内可撤销，到点由任务硬删
         bookmark = self.get_object()
-        bookmark.delete()
+        bookmarks.remove_bookmark(bookmark)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(methods=["post"], detail=True, url_path="cancel-remove")
+    def cancel_remove(self, request, pk):
+        bookmark = self.get_object()
+        # 从主列表直接彻底删除的撤销要回到原列表；从回收站删除的不动位置
+        restore = request.data.get("restore", False) in [True, "true", "True", "1", 1]
+        if not bookmarks.cancel_remove_bookmark(bookmark, restore=restore):
+            # 条件 UPDATE 命中 0 行：行已被硬删任务先一步删掉
+            return Response(status=status.HTTP_404_NOT_FOUND)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(methods=["get"], detail=False)
