@@ -4,9 +4,9 @@ from django.http import JsonResponse
 
 def manifest(request):
     response = {
-        "short_name": "linkding",
-        "name": "linkding",
-        "description": "Self-hosted bookmark service",
+        "short_name": "linkding-cn",
+        "name": "linkding-cn",
+        "description": "Self-hosted bookmark service, Chinese enhanced fork of linkding",
         # 从根路径起步，PWA 启动时同样走自定义主页的跳转
         "start_url": "/" + settings.LD_CONTEXT_PATH,
         "display": "standalone",

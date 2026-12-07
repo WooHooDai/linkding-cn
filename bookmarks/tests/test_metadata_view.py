@@ -9,9 +9,9 @@ class MetadataViewTestCase(TestCase):
 
         response_body = response.json()
         expected_body = {
-            "short_name": "linkding",
-            "name": "linkding",
-            "description": "Self-hosted bookmark service",
+            "short_name": "linkding-cn",
+            "name": "linkding-cn",
+            "description": "Self-hosted bookmark service, Chinese enhanced fork of linkding",
             "start_url": "/",
             "display": "standalone",
             "scope": "/",
@@ -106,9 +106,9 @@ class MetadataViewTestCase(TestCase):
 
         response_body = response.json()
         expected_body = {
-            "short_name": "linkding",
-            "name": "linkding",
-            "description": "Self-hosted bookmark service",
+            "short_name": "linkding-cn",
+            "name": "linkding-cn",
+            "description": "Self-hosted bookmark service, Chinese enhanced fork of linkding",
             "start_url": "/linkding/",
             "display": "standalone",
             "scope": "/linkding/",

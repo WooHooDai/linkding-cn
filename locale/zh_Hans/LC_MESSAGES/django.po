@@ -1544,8 +1544,8 @@ msgid "Undo everything applied by the last refresh"
 msgstr "撤销本次抓取的全部修改"
 
 #: bookmarks/templates/bookmarks/head.html:2
-msgid "Self-hosted bookmark service"
-msgstr "自托管书签服务"
+msgid "Self-hosted bookmark service, Chinese enhanced fork of linkding"
+msgstr "自托管书签服务，linkding 中文增强版"
 
 #: bookmarks/templates/bookmarks/head.html:3
 msgid "Linkding"
@@ -3184,8 +3184,8 @@ msgid "Click the bookmarklet in your browser's toolbar"
 msgstr "点击浏览器工具栏中的小书签"
 
 #: bookmarks/templates/settings/integrations.html:57
-msgid "Linkding opens a new bookmark page in a window or tab"
-msgstr "Linkding 在新窗口或标签页中打开书签页面"
+msgid "linkding-cn opens a new bookmark page in a window or tab"
+msgstr "linkding-cn 在新窗口或标签页中打开书签页面"
 
 #: bookmarks/templates/settings/integrations.html:64
 msgid "Choose your preferred bookmarklet:"
@@ -4996,9 +4996,9 @@ msgid ""
 msgstr "在下方选择你偏好的网站标题和描述检测方法"
 
 msgid ""
-"After saving, Linkding automatically closes the helper window and returns "
+"After saving, linkding-cn automatically closes the helper window and returns "
 "you to the page"
-msgstr "保存后，Linkding 会自动关闭辅助窗口并返回原页面"
+msgstr "保存后，linkding-cn 会自动关闭辅助窗口并返回原页面"
 
 msgid ""
 "specifies the maximum number of bookmarks in the feed. The default is 100."
