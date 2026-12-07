@@ -1,0 +1,55 @@
+{
+  "kernel_version": "1.0.0",
+  "rules_version": 1,
+  "description": "跨端契约样本，主项目与扩展各跑一遍；字段说明见 tag-kernel.mjs。",
+  "tags": [
+    { "name": "Docker", "pinyin_full": "docker", "pinyin_first": "d", "bookmark_count": 12 },
+    { "name": "docker-compose", "pinyin_full": "docker-compose", "pinyin_first": "d", "bookmark_count": 4 },
+    { "name": "最爱", "pinyin_full": "zuiai", "pinyin_first": "za", "bookmark_count": 9 },
+    { "name": "模板", "pinyin_full": "muban", "pinyin_first": "mb", "bookmark_count": 9 },
+    { "name": "fastapi", "pinyin_full": "fastapi", "pinyin_first": "f", "bookmark_count": 7 },
+    { "name": "api-docs", "pinyin_full": "api-docs", "pinyin_first": "a-d", "bookmark_count": 2 },
+    { "name": "中国", "pinyin_full": "zhongguo", "pinyin_first": "zg", "bookmark_count": 6 },
+    { "name": "alpha", "pinyin_full": "alpha", "pinyin_first": "a", "bookmark_count": 6 }
+  ],
+  "score_cases": [
+    { "name": "Docker", "pinyin_full": "docker", "pinyin_first": "d", "search": "dock", "expected": 0 },
+    { "name": "最爱", "pinyin_full": "zuiai", "pinyin_first": "za", "search": "zui", "expected": 1 },
+    { "name": "最爱", "pinyin_full": "zuiai", "pinyin_first": "za", "search": "za", "expected": 2 },
+    { "name": "docker-compose", "pinyin_full": "", "pinyin_first": "", "search": "compose", "expected": 3 },
+    { "name": "模板", "pinyin_full": "muban", "pinyin_first": "mb", "search": "ban", "expected": -1 },
+    { "name": "docker", "pinyin_full": null, "pinyin_first": null, "search": "xyz", "expected": -1 },
+    { "name": "c++", "pinyin_full": "c++", "pinyin_first": "c", "search": "++", "expected": 3 },
+    { "name": "[docs]", "pinyin_full": "[docs]", "pinyin_first": "d", "search": "[", "expected": 0 }
+  ],
+  "suggest_cases": [
+    { "search": "dock", "expected": ["Docker", "docker-compose"] },
+    { "search": "zu", "expected": ["最爱"] },
+    { "search": "za", "expected": ["最爱"] },
+    { "search": "api", "expected": ["api-docs", "fastapi"] },
+    { "search": "zzz", "expected": [] }
+  ],
+  "sort_expected": [
+    "Docker",
+    "最爱",
+    "模板",
+    "fastapi",
+    "alpha",
+    "中国",
+    "docker-compose",
+    "api-docs"
+  ],
+  "sort_note": "频次降序；同为 9 次的「最爱」与「模板」按名称码点升序（最 U+6700 < 模 U+6A21）；同为 6 次的 alpha 在 中国 之前；4 次的 docker-compose 在 2 次的 api-docs 之前。",
+  "parse_cases": [
+    { "input": "a b  c", "expected": ["a", "b", "c"] },
+    { "input": "a,b，c", "expected": ["a", "b", "c"] },
+    { "input": "Docker docker DOCKER", "expected": ["Docker"] },
+    { "input": "  ", "expected": [] },
+    { "input": null, "expected": [] }
+  ],
+  "word_cases": [
+    { "value": "ai dock", "caret": 7, "expected_word": "dock", "expected_start": 3, "expected_end": 7 },
+    { "value": "ai,doc", "caret": 6, "expected_word": "doc", "expected_start": 3, "expected_end": 6 },
+    { "value": "", "caret": 0, "expected_word": "", "expected_start": 0, "expected_end": 0 }
+  ]
+}

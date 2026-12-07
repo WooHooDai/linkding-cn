@@ -3,13 +3,13 @@ import { keyed } from "lit/directives/keyed.js";
 import { cache } from "../utils/tag-cache.js";
 import { TurboLitElement } from "../utils/element.js";
 import { PositionController } from "../utils/position-controller.js";
-import { getCurrentWord, getCurrentWordBounds } from "../utils/input.js";
+import {
+  DEFAULT_TAG_RULES,
+  getCurrentWord,
+  getCurrentWordBounds,
+  suggestTags,
+} from "../utils/tag-kernel.mjs";
 import { swallowNextClickIn } from "../utils/swallow-click.js";
-import { scoreTag } from "../utils/tag-match.js";
-
-// 候选列表上限：前缀命中（强信号）几乎总能被完整覆盖，
-  // 子串命中（弱信号）按频次取前 N 条补位，避免低相关候选撑爆下拉菜单
-const MAX_SUGGESTIONS = 100;
 
 export class TagAutocomplete extends TurboLitElement {
   static properties = {
@@ -110,16 +110,8 @@ export class TagAutocomplete extends TurboLitElement {
 
     const word = getCurrentWord(this.input);
 
-    const search = word.toLowerCase();
-    this.suggestions = word
-      ? tags
-          .map((tag) => ({ tag, score: scoreTag(tag, search) }))
-          .filter((entry) => entry.score >= 0)
-          // 稳定排序：同一分值层内保持 tag-cache 的频次降序
-          .sort((a, b) => a.score - b.score)
-          .slice(0, MAX_SUGGESTIONS)
-          .map((entry) => entry.tag)
-      : [];
+    // 打分/排序/截断在内核，这里只负责渲染
+    this.suggestions = suggestTags(tags, word, DEFAULT_TAG_RULES);
 
     // 唯一候选与当前词一模一样时没有可补的内容，弹出来只是挡视线；
     // 大小写不同仍要弹，补全能顺带修正成标签的大小写

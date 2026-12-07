@@ -5,7 +5,7 @@ import { PositionController } from "../utils/position-controller.js";
 import { SearchHistory } from "../utils/search-history.js";
 import { swallowNextClickIn } from "../utils/swallow-click.js";
 import { cache } from "../utils/tag-cache.js";
-import { scoreTag } from "../utils/tag-match.js";
+import { DEFAULT_TAG_RULES, suggestTags } from "../utils/tag-kernel.mjs";
 import { clampText, debounce } from "../utils/input.js";
 import { gettext, interpolate } from "../utils/i18n.js";
 import {
@@ -1382,20 +1382,18 @@ export class SearchAutocomplete extends TurboLitElement {
     const tags = await cache.getTags();
     let tagSuggestions = [];
     if (currentWord && currentWord.length > 1 && currentWord[0] === "#") {
-      const searchTag = currentWord.substring(1);
-      const search = searchTag.toLowerCase();
-      tagSuggestions = (tags || [])
-        .map((tag) => ({ tag, score: scoreTag(tag, search) }))
-        .filter((entry) => entry.score >= 0)
-        // 稳定排序：同一分值层内保持 tag-cache 的频次降序
-        .sort((a, b) => a.score - b.score)
-        .slice(0, 5)
-        .map((entry) => ({
-          type: "tag",
-          index: nextIndex(),
-          label: `#${entry.tag.name}`,
-          tagName: entry.tag.name,
-        }));
+      // 打分/排序/截断在内核；搜索建议用更小的上限
+      const search = currentWord.substring(1).toLowerCase();
+      const matches = suggestTags(tags || [], search, {
+        ...DEFAULT_TAG_RULES,
+        max_suggestions: DEFAULT_TAG_RULES.max_suggestions_search,
+      });
+      tagSuggestions = matches.map((tag) => ({
+        type: "tag",
+        index: nextIndex(),
+        label: `#${tag.name}`,
+        tagName: tag.name,
+      }));
     }
 
     const query = this.text.trim();

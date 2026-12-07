@@ -11,7 +11,8 @@
     "build-skins": "node scripts/build-skins.js",
     "build-defuddle": "node esbuild.config.mjs",
     "dev": "rollup -c -w",
-    "test:js": "node --test bookmarks/frontend/**/*.test.mjs",
+    "test:js": "node --test bookmarks/frontend/**/*.test.mjs && npm run test:kernel",
+    "test:kernel": "node bookmarks/frontend/utils/tag-kernel.contract.mjs",
     "build-site-adapters-css": "POSTCSS_DISABLE_CACHE=true postcss -o site_adapters/static/site-adapters.css site_adapters/styles/site-adapters.css",
     "dev-site-adapters-css": "POSTCSS_DISABLE_CACHE=true postcss -o site_adapters/static/site-adapters.css site_adapters/styles/site-adapters.css -w"
   },

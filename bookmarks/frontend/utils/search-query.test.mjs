@@ -29,7 +29,7 @@ globalThis.document = {
 };
 
 // search-query.js 是 ESM 语法（.js 扩展名），项目默认 CommonJS：
-// 与 tag-match.test.mjs 一样先打成独立 ESM 再经 data URL 加载。
+// 先打成独立 ESM 再经 data URL 加载。
 function loadBundled(entryPoint) {
   const result = buildSync({
     entryPoints: [entryPoint],

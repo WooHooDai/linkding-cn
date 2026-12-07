@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildSync } from "esbuild";
 
-// tag-match.js / tag-cache.js 是 ESM 语法（.js 扩展名），项目默认 CommonJS；
+// tag-cache.js 是 ESM 语法（.js 扩展名），项目默认 CommonJS；
 // 且 tag-cache.js 顶层依赖 document（api.js 的 dataset 读取 + Cache 构造函数的
 // addEventListener）。因此用 esbuild 打包成独立 ESM 再经 data URL 加载，
 // 不修改源文件、不影响浏览器端打包。
@@ -20,10 +20,18 @@ function loadBundled(entryPoint) {
     write: false,
   });
   const code = result.outputFiles[0].text;
-  return import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+  return import(
+    "data:text/javascript;base64," + Buffer.from(code).toString("base64")
+  );
 }
 
-const { scoreTag } = await loadBundled("bookmarks/frontend/utils/tag-match.js");
+const {
+  scoreTag,
+  parseTagInput,
+  getCurrentWord,
+  getCurrentWordBounds,
+  suggestTags,
+} = await loadBundled("bookmarks/frontend/utils/tag-kernel.mjs");
 const { sortTagsForAutocomplete } = await loadBundled(
   "bookmarks/frontend/utils/tag-cache.js",
 );
@@ -61,19 +69,36 @@ test("scoreTag: 拼音不做子串匹配（'ban' 不能命中全拼 muban）", (
 });
 
 test("scoreTag: name 子串命中时拼音前缀仍按分值排序（0 < 1 < 2 < 3）", () => {
-  const tag = { name: "api-docs", pinyin_full: "api-docs", pinyin_first: "a-d" };
+  const tag = {
+    name: "api-docs",
+    pinyin_full: "api-docs",
+    pinyin_first: "a-d",
+  };
   assert.equal(scoreTag(tag, "api"), 0);
-  const fastapi = { name: "fastapi", pinyin_full: "fastapi", pinyin_first: "f" };
+  const fastapi = {
+    name: "fastapi",
+    pinyin_full: "fastapi",
+    pinyin_first: "f",
+  };
   assert.equal(scoreTag(fastapi, "api"), 3);
 });
 
 test("scoreTag: 空 pinyin 字段不报错", () => {
-  assert.equal(scoreTag({ name: "docker", pinyin_full: null, pinyin_first: null }, "dock"), 0);
+  assert.equal(
+    scoreTag({ name: "docker", pinyin_full: null, pinyin_first: null }, "dock"),
+    0,
+  );
 });
 
 test("scoreTag: 特殊字符输入无正则转义问题", () => {
-  assert.equal(scoreTag({ name: "c++", pinyin_full: "c++", pinyin_first: "c" }, "++"), 3);
-  assert.equal(scoreTag({ name: "[docs]", pinyin_full: "[docs]", pinyin_first: "d" }, "["), 0);
+  assert.equal(
+    scoreTag({ name: "c++", pinyin_full: "c++", pinyin_first: "c" }, "++"),
+    3,
+  );
+  assert.equal(
+    scoreTag({ name: "[docs]", pinyin_full: "[docs]", pinyin_first: "d" }, "["),
+    0,
+  );
 });
 
 // ---------- sortTagsForAutocomplete ----------
@@ -128,4 +153,58 @@ test("sortTagsForAutocomplete: 纯函数，不修改入参", () => {
   const original = [...tags];
   sortTagsForAutocomplete(tags);
   assert.deepEqual(tags, original);
+});
+
+// ---------- suggestTags ----------
+
+test("suggestTags: 按分值分层，同层保持传入顺序", () => {
+  const tags = [
+    { name: "Docker", pinyin_full: "docker", pinyin_first: "d" },
+    {
+      name: "docker-compose",
+      pinyin_full: "docker-compose",
+      pinyin_first: "d",
+    },
+    { name: "fastapi", pinyin_full: "fastapi", pinyin_first: "f" },
+  ];
+  assert.deepEqual(
+    suggestTags(tags, "dock").map((t) => t.name),
+    ["Docker", "docker-compose"],
+  );
+});
+
+test("suggestTags: max_suggestions 生效（窄空间上限）", () => {
+  const tags = Array.from({ length: 12 }, (_, i) => ({
+    name: `tag-${i}`,
+    pinyin_full: `tag-${i}`,
+    pinyin_first: "t",
+  }));
+  const limited = suggestTags(tags, "tag", { max_suggestions: 3 });
+  assert.equal(limited.length, 3);
+});
+
+// ---------- parseTagInput ----------
+
+test("parseTagInput: 空白、半角逗号、全角逗号都是分隔符", () => {
+  assert.deepEqual(parseTagInput("a b，c,d"), ["a", "b", "c", "d"]);
+});
+
+test("parseTagInput: 大小写不敏感去重，保留首次出现的大小写", () => {
+  assert.deepEqual(parseTagInput("Docker docker DOCKER"), ["Docker"]);
+});
+
+// ---------- 取词边界 ----------
+
+test("getCurrentWordBounds: 逗号也是分隔符（中英文都算）", () => {
+  assert.deepEqual(
+    getCurrentWordBounds({ value: "ai,doc", selectionStart: 6 }),
+    {
+      start: 3,
+      end: 6,
+    },
+  );
+  assert.equal(
+    getCurrentWord({ value: "ai，文档", selectionStart: 5 }),
+    "文档",
+  );
 });
