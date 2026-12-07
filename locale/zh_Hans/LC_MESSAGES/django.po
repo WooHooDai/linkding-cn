@@ -1263,8 +1263,6 @@ msgid "Original URL"
 msgstr "原始网址"
 
 #: bookmarks/templates/bookmarks/details/form.html:43
-#: bookmarks/templates/bookmarks/details/modal.html:170
-#: bookmarks/templates/bookmarks/details/modal.html:173
 msgid "Archived"
 msgstr "已归档"
 
@@ -1365,11 +1363,6 @@ msgstr[1] "%(counter)s 条批注"
 #: bookmarks/templates/bookmarks/details/modal.html:148
 msgid "Click to edit tags"
 msgstr "点击编辑标签"
-
-#: bookmarks/templates/bookmarks/details/modal.html:160
-#: bookmarks/templates/bookmarks/details/modal.html:163
-msgid "Not archived"
-msgstr "未归档"
 
 #: bookmarks/templates/bookmarks/details/modal.html:181
 #: bookmarks/templates/bookmarks/details/modal.html:184

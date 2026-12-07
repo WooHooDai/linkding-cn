@@ -32,6 +32,12 @@ class BookmarkDetailsModalTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin
         soup = self.make_soup(response.content.decode())
         return soup.select_one("ld-details-modal")
 
+    def get_archived_details_modal(self, bookmark):
+        url = reverse("linkding:bookmarks.archived") + f"?details={bookmark.id}"
+        response = self.client.get(url)
+        soup = self.make_soup(response.content.decode())
+        return soup.select_one("ld-details-modal")
+
     def has_details_modal(self, response):
         soup = self.make_soup(response.content.decode())
         return soup.select_one("ld-details-modal") is not None
@@ -299,6 +305,8 @@ class BookmarkDetailsModalTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin
         soup = self.get_index_details_modal(bookmark)
         trash_btn = soup.find("button", {"name": "trash"})
         self.assertIsNotNone(trash_btn)
+        archive_btn = soup.find("button", {"name": "archive"})
+        self.assertIsNotNone(archive_btn)
 
         # other user's bookmark — no footer actions
         other_user = self.setup_user(enable_sharing=True)
@@ -306,6 +314,35 @@ class BookmarkDetailsModalTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin
         soup = self.get_shared_details_modal(bookmark)
         trash_btn = soup.find("button", {"name": "trash"})
         self.assertIsNone(trash_btn)
+        archive_btn = soup.find("button", {"name": "archive"})
+        self.assertIsNone(archive_btn)
+
+    def test_archive_button(self):
+        # 未归档：底部显示归档按钮
+        bookmark = self.setup_bookmark()
+        soup = self.get_index_details_modal(bookmark)
+        archive_btn = soup.find("button", {"name": "archive"})
+        self.assertIsNotNone(archive_btn)
+        self.assertEqual(archive_btn["value"], str(bookmark.id))
+        self.assertEqual(archive_btn["title"], "Archive")
+        self.assertEqual(archive_btn["ld-confirm-question"], "Archive bookmark?")
+        use = archive_btn.find("use")
+        self.assertIn("ld-icon-archive", use.get("xlink:href", ""))
+        self.assertIsNone(soup.find("button", {"name": "unarchive"}))
+
+        # 已归档：底部改为取消归档按钮
+        bookmark = self.setup_bookmark(is_archived=True)
+        soup = self.get_archived_details_modal(bookmark)
+        unarchive_btn = soup.find("button", {"name": "unarchive"})
+        self.assertIsNotNone(unarchive_btn)
+        self.assertEqual(unarchive_btn["value"], str(bookmark.id))
+        self.assertEqual(unarchive_btn["title"], "Unarchive")
+        self.assertEqual(
+            unarchive_btn["ld-confirm-question"], "Unarchive bookmark?"
+        )
+        use = unarchive_btn.find("use")
+        self.assertIn("ld-icon-archive-slash", use.get("xlink:href", ""))
+        self.assertIsNone(soup.find("button", {"name": "archive"}))
 
     def test_status_buttons(self):
         # 分享范围默认关闭：分享状态仍要展示，不能被范围设置隐藏
@@ -313,29 +350,17 @@ class BookmarkDetailsModalTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin
         profile.enable_sharing = False
         profile.save()
 
-        # own bookmark — has status chips
+        # own bookmark — 状态区只保留未读/分享，不再展示归档与否
         bookmark = self.setup_bookmark(shared=True)
         soup = self.get_index_details_modal(bookmark)
-        archive_chip = soup.find(attrs={"data-chip-field": "is_archived"})
+        self.assertIsNone(soup.find(attrs={"data-chip-field": "is_archived"}))
         shared_chip = soup.find(attrs={"data-chip-field": "shared"})
         unread_chip = soup.find(attrs={"data-chip-field": "unread"})
-        self.assertIsNotNone(archive_chip)
         self.assertIsNotNone(unread_chip)
         self.assertIsNotNone(shared_chip)
         self.assertIn("Shared", shared_chip.get_text())
         self.assertTrue(shared_chip.has_attr("data-chip-value"))
         self.assertEqual(shared_chip["data-chip-value"], "true")
-
-        # not archived → uses #ld-icon-archive
-        use = archive_chip.find("use")
-        self.assertIn("ld-icon-archive", use.get("xlink:href", ""))
-
-        # archived
-        bookmark = self.setup_bookmark(is_archived=True)
-        soup = self.get_index_details_modal(bookmark)
-        archive_chip = soup.find(attrs={"data-chip-field": "is_archived"})
-        use = archive_chip.find("use")
-        self.assertIn("ld-icon-archive", use.get("xlink:href", ""))
 
         # unshared → 状态词与工具栏保持一致
         bookmark.shared = False

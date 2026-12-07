@@ -375,7 +375,7 @@ class DetailsModal extends Modal {
     const field = btn.dataset.chipField;
     const currentValue = btn.dataset.chipValue === "true";
     const newValue = !currentValue;
-    const actionMap = { is_archived: newValue ? "archive" : "unarchive", shared: newValue ? "share" : "unshare", unread: newValue ? "mark_as_unread" : "mark_as_read" };
+    const actionMap = { shared: newValue ? "share" : "unshare", unread: newValue ? "mark_as_unread" : "mark_as_read" };
     const action = actionMap[field];
     if (!action) return;
 

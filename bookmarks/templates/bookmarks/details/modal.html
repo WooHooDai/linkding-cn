@@ -152,17 +152,6 @@
               <div class="detail-cell">
                 <div class="detail-status-chips">
             <button type="button"
-                    class="detail-status-chip{% if details.bookmark.is_archived %} active{% endif %}"
-                    data-chip-field="is_archived"
-                    data-chip-value="{{ details.bookmark.is_archived|yesno:'true,false' }}"
-                    data-chip-active-icon="#ld-icon-archive"
-                    data-chip-inactive-icon="#ld-icon-archive"
-                    data-chip-active-text="{% translate 'Archived' %}"
-                    data-chip-inactive-text="{% translate 'Not archived' %}">
-              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"><use xlink:href="#ld-icon-archive"></use></svg>
-              <span>{% if details.bookmark.is_archived %}{% translate "Archived" %}{% else %}{% translate "Not archived" %}{% endif %}</span>
-            </button>
-            <button type="button"
                     class="detail-status-chip{% if not details.bookmark.unread %} active{% endif %}"
                     data-chip-field="unread"
                     data-chip-value="{{ details.bookmark.unread|yesno:'true,false' }}"
@@ -409,6 +398,17 @@
               <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><use xlink:href="#ld-icon-delete"></use></svg>
             </button>
           {% else %}
+            {% if details.bookmark.is_archived %}
+              <button ld-confirm-button ld-confirm-question="{% translate 'Unarchive bookmark?' %}"
+                      class="detail-action-btn" type="submit" name="unarchive" value="{{ details.bookmark.id }}" data-action="unarchive" title="{% translate 'Unarchive' %}">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><use xlink:href="#ld-icon-archive-slash"></use></svg>
+              </button>
+            {% else %}
+              <button ld-confirm-button ld-confirm-question="{% translate 'Archive bookmark?' %}"
+                      class="detail-action-btn" type="submit" name="archive" value="{{ details.bookmark.id }}" data-action="archive" title="{% translate 'Archive' %}">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><use xlink:href="#ld-icon-archive"></use></svg>
+              </button>
+            {% endif %}
             <button ld-confirm-button ld-confirm-danger ld-confirm-question="{% translate 'Move to trash?' %}"
                     ld-confirm-alt-label="{% translate 'Permanently delete' %}"
                     ld-confirm-alt-action="remove"
