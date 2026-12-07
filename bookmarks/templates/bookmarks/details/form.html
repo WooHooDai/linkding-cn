@@ -50,15 +50,13 @@
               <i class="form-icon"></i> {% translate "Unread" %}
             </label>
           </div>
-          {% if details.profile.enable_sharing %}
-            <div class="form-group">
-              <label class="form-switch">
-                <input data-submit-on-change type="checkbox" name="shared"
-                       {% if details.bookmark.shared %}checked{% endif %}>
-                <i class="form-icon"></i> {% translate "Shared" %}
-              </label>
-            </div>
-          {% endif %}
+          <div class="form-group">
+            <label class="form-switch">
+              <input data-submit-on-change type="checkbox" name="shared"
+                     {% if details.bookmark.shared %}checked{% endif %}>
+              <i class="form-icon"></i> {% translate "Shared" %}
+            </label>
+          </div>
         </div>
       </section>
     {% endif %}

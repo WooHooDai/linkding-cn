@@ -7,13 +7,11 @@
   {% if not 'bulk_unread' in disable_actions %}
   <option value="bulk_unread">{% translate "Mark as unread" %}</option>
 {% endif %}
-{% if request.user_profile.enable_sharing %}
-  {% if not 'bulk_share' in disable_actions %}
-    <option value="bulk_share">{% translate "Share" %}</option>
-  {% endif %}
-  {% if not 'bulk_unshare' in disable_actions %}  
-    <option value="bulk_unshare">{% translate "Unshare" %}</option>
-  {% endif %}
+{% if not 'bulk_share' in disable_actions %}
+  <option value="bulk_share">{% translate "Share" %}</option>
+{% endif %}
+{% if not 'bulk_unshare' in disable_actions %}
+  <option value="bulk_unshare">{% translate "Unshare" %}</option>
 {% endif %}
 
 <hr>

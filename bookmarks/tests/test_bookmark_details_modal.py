@@ -308,12 +308,13 @@ class BookmarkDetailsModalTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin
         self.assertIsNone(trash_btn)
 
     def test_status_buttons(self):
+        # 分享范围默认关闭：分享状态仍要展示，不能被范围设置隐藏
         profile = self.get_or_create_test_user().profile
-        profile.enable_sharing = True
+        profile.enable_sharing = False
         profile.save()
 
         # own bookmark — has status chips
-        bookmark = self.setup_bookmark()
+        bookmark = self.setup_bookmark(shared=True)
         soup = self.get_index_details_modal(bookmark)
         archive_chip = soup.find(attrs={"data-chip-field": "is_archived"})
         shared_chip = soup.find(attrs={"data-chip-field": "shared"})
@@ -321,6 +322,9 @@ class BookmarkDetailsModalTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin
         self.assertIsNotNone(archive_chip)
         self.assertIsNotNone(unread_chip)
         self.assertIsNotNone(shared_chip)
+        self.assertIn("Shared", shared_chip.get_text())
+        self.assertTrue(shared_chip.has_attr("data-chip-value"))
+        self.assertEqual(shared_chip["data-chip-value"], "true")
 
         # not archived → uses #ld-icon-archive
         use = archive_chip.find("use")
@@ -332,6 +336,13 @@ class BookmarkDetailsModalTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin
         archive_chip = soup.find(attrs={"data-chip-field": "is_archived"})
         use = archive_chip.find("use")
         self.assertIn("ld-icon-archive", use.get("xlink:href", ""))
+
+        # unshared → 状态词与工具栏保持一致
+        bookmark.shared = False
+        bookmark.save()
+        soup = self.get_index_details_modal(bookmark)
+        shared_chip = soup.find(attrs={"data-chip-field": "shared"})
+        self.assertEqual(shared_chip.get_text(strip=True), "Unshared")
 
     # ---- Date ----
 

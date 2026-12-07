@@ -173,19 +173,17 @@
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"><use xlink:href="{% if details.bookmark.unread %}#ld-icon-unread-x{% else %}#ld-icon-read-check{% endif %}"></use></svg>
               <span>{% if details.bookmark.unread %}{% translate "Unread" %}{% else %}{% translate "Read" context "bookmark_status" %}{% endif %}</span>
             </button>
-            {% if details.profile.enable_sharing %}
-              <button type="button"
-                      class="detail-status-chip{% if details.bookmark.shared %} active{% endif %}"
-                      data-chip-field="shared"
-                      data-chip-value="{{ details.bookmark.shared|yesno:'true,false' }}"
-                      data-chip-active-icon="#ld-icon-share"
-                      data-chip-inactive-icon="#ld-icon-share-x"
-                      data-chip-active-text="{% translate 'Shared' %}"
-                      data-chip-inactive-text="{% translate 'Not shared' %}">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"><use xlink:href="{% if details.bookmark.shared %}#ld-icon-share{% else %}#ld-icon-share-x{% endif %}"></use></svg>
-                <span>{% if details.bookmark.shared %}{% translate "Shared" %}{% else %}{% translate "Not shared" %}{% endif %}</span>
-              </button>
-            {% endif %}
+            <button type="button"
+                    class="detail-status-chip{% if details.bookmark.shared %} active{% endif %}"
+                    data-chip-field="shared"
+                    data-chip-value="{{ details.bookmark.shared|yesno:'true,false' }}"
+                    data-chip-active-icon="#ld-icon-share"
+                    data-chip-inactive-icon="#ld-icon-share-x"
+                    data-chip-active-text="{% translate 'Shared' %}"
+                    data-chip-inactive-text="{% translate 'Unshared' %}">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"><use xlink:href="{% if details.bookmark.shared %}#ld-icon-share{% else %}#ld-icon-share-x{% endif %}"></use></svg>
+              <span>{% if details.bookmark.shared %}{% translate "Shared" %}{% else %}{% translate "Unshared" %}{% endif %}</span>
+            </button>
             {# 健康状态 chip（dot + 状态 + 刷新；dot/状态悬浮显示详情弹层） #}
             <span class="detail-status-chip detail-health-chip" data-health-chip>
               <span class="detail-health-chip-status health-status" data-health-chip-status tabindex="0"

@@ -320,7 +320,7 @@ class BookmarkNewViewTestCase(TestCase, BookmarkFactoryMixin):
 
         self.assertRedirects(response, reverse("linkding:bookmarks.close"))
 
-    def test_should_respect_share_profile_setting(self):
+    def test_should_show_share_option_regardless_of_profile_setting(self):
         self.user.profile.enable_sharing = False
         self.user.profile.save()
         response = self.client.get(reverse("linkding:bookmarks.new"))
@@ -332,10 +332,10 @@ class BookmarkNewViewTestCase(TestCase, BookmarkFactoryMixin):
                 <input type="checkbox" name="shared" aria-describedby="id_shared_help" id="id_shared">
                 <i class="form-icon"></i>
                 <label for="id_shared">Share</label>
-            </div>          
+            </div>
             """,
             html,
-            count=0,
+            count=1,
         )
 
         self.user.profile.enable_sharing = True
@@ -349,7 +349,7 @@ class BookmarkNewViewTestCase(TestCase, BookmarkFactoryMixin):
                 <input type="checkbox" name="shared" aria-describedby="id_shared_help" id="id_shared">
                 <i class="form-icon"></i>
                 <label for="id_shared">Share</label>
-            </div>              
+            </div>
             """,
             html,
             count=1,
@@ -452,9 +452,6 @@ class BookmarkNewViewTestCase(TestCase, BookmarkFactoryMixin):
         )
 
     def test_should_not_check_shared_by_default(self):
-        self.user.profile.enable_sharing = True
-        self.user.profile.save()
-
         response = self.client.get(reverse("linkding:bookmarks.new"))
         html = response.content.decode()
 
@@ -463,9 +460,10 @@ class BookmarkNewViewTestCase(TestCase, BookmarkFactoryMixin):
             html,
         )
 
-    def test_should_check_shared_when_configured_in_profile(self):
-        self.user.profile.enable_sharing = True
+    def test_should_check_shared_by_default_even_with_sharing_disabled(self):
+        # 默认分享是书签的初始标记，与分享范围（可见性）相互独立
         self.user.profile.default_mark_shared = True
+        self.user.profile.enable_sharing = False
         self.user.profile.save()
 
         response = self.client.get(reverse("linkding:bookmarks.new"))

@@ -339,8 +339,8 @@ class BookmarkArchivedViewTestCase(
                    "bulk_read", "bulk_unread", "bulk_enrich_metadata",
                    "bulk_refresh_metadata"]:
             self.assertIn(v, values)
-        self.assertNotIn("bulk_share", values)
-        self.assertNotIn("bulk_unshare", values)
+        self.assertIn("bulk_share", values)
+        self.assertIn("bulk_unshare", values)
         self.assertNotIn("bulk_tag", values)
         self.assertNotIn("bulk_untag", values)
 

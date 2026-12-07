@@ -1108,7 +1108,7 @@ class BookmarkListTemplateTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
 
         self.assertUnshareButton(html, bookmark, count=0)
 
-    def test_hide_unshare_button_when_sharing_is_disabled(self):
+    def test_show_unshare_button_when_sharing_is_disabled(self):
         profile = self.get_or_create_test_user().profile
         profile.enable_sharing = False
         profile.save()
@@ -1116,7 +1116,7 @@ class BookmarkListTemplateTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         bookmark = self.setup_bookmark(shared=True)
         html = self.render_template()
 
-        self.assertUnshareButton(html, bookmark, count=0)
+        self.assertUnshareButton(html, bookmark)
 
     def test_hide_unshare_for_non_owned_bookmarks(self):
         other_user = self.setup_user(enable_sharing=True)
@@ -1505,7 +1505,7 @@ class BookmarkListTemplateTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         share_button = soup.select_one('button[data-action="unshare"]')
         self.assertIsNotNone(share_button)
         self.assertEqual(share_button.get_text(strip=True), "Shared")
-        self.assertEqual(share_button["data-toggle-label"], "Share")
+        self.assertEqual(share_button["data-toggle-label"], "Unshared")
 
         read_button = soup.select_one('button[data-action="mark_as_read"]')
         self.assertIsNotNone(read_button)
@@ -1520,7 +1520,7 @@ class BookmarkListTemplateTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
 
         share_button = soup.select_one('button[data-action="share"]')
         self.assertIsNotNone(share_button)
-        self.assertEqual(share_button.get_text(strip=True), "Share")
+        self.assertEqual(share_button.get_text(strip=True), "Unshared")
         self.assertEqual(share_button["data-toggle-label"], "Shared")
 
         read_button = soup.select_one('button[data-action="mark_as_unread"]')

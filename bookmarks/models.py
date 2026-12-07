@@ -2976,8 +2976,6 @@ class UserProfileQuickSettingsForm(forms.ModelForm):
         sharing_mode = self.cleaned_data["sharing_mode"]
         profile.enable_sharing = sharing_mode != self.SHARING_MODE_DISABLED
         profile.enable_public_sharing = sharing_mode == self.SHARING_MODE_PUBLIC
-        if sharing_mode == self.SHARING_MODE_DISABLED:
-            profile.default_mark_shared = False
 
         profile.sidebar_modules = self.cleaned_data["sidebar_modules"]
         profile.highlights_sidebar_modules = self.cleaned_data.get(

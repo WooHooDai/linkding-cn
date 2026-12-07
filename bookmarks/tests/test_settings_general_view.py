@@ -343,7 +343,7 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
             exclude=["search_preferences", "trash_search_preferences", "highlights_search_preferences", "reader_settings"]
         )
 
-    def test_should_hide_default_sharing_when_sharing_is_disabled(self):
+    def test_should_show_default_sharing_when_sharing_is_disabled(self):
         response = self.client.get(reverse("linkding:settings.general"))
         soup = self.make_soup(response.content.decode())
 
@@ -351,22 +351,26 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
             "[data-setting-row='default_mark_shared']"
         )
         self.assertIsNotNone(default_sharing_row)
-        self.assertIn("is-hidden", default_sharing_row.get("class", []))
-
-    def test_should_show_default_sharing_when_sharing_is_enabled(self):
-        profile = self.user.profile
-        profile.enable_sharing = True
-        profile.default_mark_shared = True
-        profile.save()
-
-        response = self.client.get(reverse("linkding:settings.general"))
-        soup = self.make_soup(response.content.decode())
-
-        default_sharing_row = soup.select_one(
-            "[data-setting-row='default_mark_shared']"
-        )
-        self.assertIsNotNone(default_sharing_row)
+        self.assertNotIn("is-hidden", default_sharing_row.get("class", []))
+        self.assertFalse(default_sharing_row.has_attr("hidden"))
+        input_el = default_sharing_row.select_one("input[name='default_mark_shared']")
+        self.assertIsNotNone(input_el)
+        self.assertFalse(input_el.has_attr("disabled"))
         self.assertIn("Default sharing", default_sharing_row.get_text())
+
+    def test_should_render_default_sharing_above_sharing_scope(self):
+        response = self.client.get(reverse("linkding:settings.general"))
+        soup = self.make_soup(response.content.decode())
+
+        card = soup.select_one("#settings-bookmark-sharing [data-sharing-settings-form]")
+        self.assertIsNotNone(card)
+        rows = card.select(".settings-row")
+        self.assertEqual(rows[0].get("data-setting-row"), "default_mark_shared")
+        self.assertIn("Sharing scope", rows[1].get_text())
+        self.assertIn(
+            "New bookmarks are shared by default. Visibility is still controlled by the sharing scope setting.",
+            card.get_text(),
+        )
 
     def test_global_settings_only_visible_for_superuser(self):
         response = self.client.get(reverse("linkding:settings.general"))
@@ -673,7 +677,7 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
         self.assertFalse(self.user.profile.enable_public_sharing)
         self.assertTrue(self.user.profile.default_mark_shared)
 
-    def test_disabling_sharing_resets_public_and_default_sharing(self):
+    def test_disabling_sharing_keeps_default_sharing(self):
         profile = self.user.profile
         profile.enable_sharing = True
         profile.enable_public_sharing = True
@@ -696,7 +700,7 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
         profile.refresh_from_db()
         self.assertFalse(profile.enable_sharing)
         self.assertFalse(profile.enable_public_sharing)
-        self.assertFalse(profile.default_mark_shared)
+        self.assertTrue(profile.default_mark_shared)
 
     def test_long_text_save_updates_only_the_target_field(self):
         profile = self.user.profile

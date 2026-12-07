@@ -1904,9 +1904,6 @@ class BookmarkListContext:
             for module in user_profile.get_bookmark_toolbar_modules()
             if module["enabled"]
         ]
-        self.sharing_enabled = (
-            user_profile.enable_sharing or user_profile.enable_public_sharing
-        )
         self.show_favicons = user_profile.enable_favicons
         self.show_author = user_profile.display_author
         self.show_preview_images = user_profile.enable_preview_images
@@ -2882,7 +2879,6 @@ class BookmarkDetailsContext:
         self.auto_read = bool(
             user_profile.auto_mark_read and bookmark.unread and self.is_editable
         )
-        self.sharing_enabled = user_profile.enable_sharing
         self.preview_image_enabled = user_profile.enable_preview_images
         hostname = utils.extract_hostname(bookmark.url)
         self.favicon_domain = request_context._favicon_lookup.get_domain(hostname)

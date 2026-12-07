@@ -943,18 +943,8 @@ class SettingsPageBehavior extends Behavior {
       return;
     }
 
-    const row = form.querySelector('[data-setting-row="default_mark_shared"]');
-    const input = row?.querySelector('[name="default_mark_shared"]');
-    const mode = this.getCheckedRadioValue(form, "sharing_mode");
-    const visible = mode !== "disabled";
-
-    this.setRowVisibility(row, visible);
-    if (input) {
-      input.disabled = !visible;
-      if (!visible) {
-        input.checked = false;
-      }
-    }
+    // 分享范围只决定已分享书签对谁可见，不再联动「默认分享」：
+    // 默认分享是书签的初始标记，与可见性开关相互独立，始终可编辑。
   }
 
   updateHomeTargetState(form = null) {

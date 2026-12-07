@@ -306,8 +306,8 @@ class BookmarkEditViewTestCase(TestCase, BookmarkFactoryMixin):
         self.assertNotEqual(bookmark.url, form_data["url"])
         self.assertEqual(response.status_code, 404)
 
-    def test_should_respect_share_profile_setting(self):
-        bookmark = self.setup_bookmark()
+    def test_should_show_share_option_regardless_of_profile_setting(self):
+        bookmark = self.setup_bookmark(shared=True)
 
         self.user.profile.enable_sharing = False
         self.user.profile.save()
@@ -316,16 +316,21 @@ class BookmarkEditViewTestCase(TestCase, BookmarkFactoryMixin):
         )
         html = response.content.decode()
 
+        # 分享范围只控制可见性，不隐藏书签自身的分享状态
         self.assertInHTML(
             """
             <div class="form-checkbox">
-                <input type="checkbox" name="shared" aria-describedby="id_shared_help" id="id_shared">
+                <input type="checkbox" name="shared" aria-describedby="id_shared_help" id="id_shared" checked="">
                 <i class="form-icon"></i>
                 <label for="id_shared">Share</label>
             </div>
             """,
             html,
-            count=0,
+            count=1,
+        )
+        self.assertContains(
+            response,
+            "Sharing is currently disabled: shared bookmarks are only visible to you.",
         )
 
         self.user.profile.enable_sharing = True
@@ -338,7 +343,7 @@ class BookmarkEditViewTestCase(TestCase, BookmarkFactoryMixin):
         self.assertInHTML(
             """
             <div class="form-checkbox">
-                <input type="checkbox" name="shared" aria-describedby="id_shared_help" id="id_shared">
+                <input type="checkbox" name="shared" aria-describedby="id_shared_help" id="id_shared" checked="">
                 <i class="form-icon"></i>
                 <label for="id_shared">Share</label>
             </div>

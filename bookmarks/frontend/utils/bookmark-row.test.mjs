@@ -317,7 +317,7 @@ function statusTextRowHtml() {
           <div class="actions">
             <button ld-confirm-button ld-confirm-question="Share?" type="submit" name="share"
                     data-action="share" class="btn btn-link btn-sm"
-                    data-toggle-label="Shared">Share</button>
+                    data-toggle-label="Shared">Unshared</button>
             <button type="button" data-action="mark_as_read" class="btn btn-link btn-sm"
                     data-toggle-label="Read">Unread</button>
           </div>
@@ -362,7 +362,7 @@ test("文字模式下分享按钮点后即时换文案与确认语", async () =>
   item._applyStateToRow("share", true);
   assert.equal(shareButton.textContent.trim(), "Shared");
   assert.equal(shareButton.dataset.action, "unshare");
-  assert.equal(shareButton.dataset.toggleLabel, "Share");
+  assert.equal(shareButton.dataset.toggleLabel, "Unshared");
   assert.equal(
     shareButton.getAttribute("ld-confirm-question"),
     "Unshare?",
@@ -370,7 +370,7 @@ test("文字模式下分享按钮点后即时换文案与确认语", async () =>
   );
 
   item._applyStateToRow("share", false);
-  assert.equal(shareButton.textContent.trim(), "Share");
+  assert.equal(shareButton.textContent.trim(), "Unshared");
   assert.equal(shareButton.dataset.action, "share");
   assert.equal(shareButton.getAttribute("ld-confirm-question"), "Share?");
 });

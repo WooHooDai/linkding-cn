@@ -450,8 +450,8 @@ class BookmarkIndexViewTestCase(
                    "bulk_enrich_metadata", "bulk_refresh_metadata",
                    "bulk_archive", "bulk_trash", "bulk_delete"]:
             self.assertIn(v, values)
-        self.assertNotIn("bulk_share", values)
-        self.assertNotIn("bulk_unshare", values)
+        self.assertIn("bulk_share", values)
+        self.assertIn("bulk_unshare", values)
         # 标签的增删已收进「编辑元数据」面板，不再有独立动作
         self.assertNotIn("bulk_tag", values)
         self.assertNotIn("bulk_untag", values)

@@ -11,13 +11,13 @@
               <svg class="action-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><use xlink:href="#ld-icon-note"></use></svg>
             {% else %}{% translate "Note" context "bookmark_status" %}{% endif %}
           </button>
-        {% elif status.key == "share" and bookmark_item.is_editable and bookmark_list.sharing_enabled %}
+        {% elif status.key == "share" and bookmark_item.is_editable %}
           {% if bookmark_item.shared %}
             <button ld-confirm-button ld-confirm-question="{% translate 'Unshare?' %}" type="submit" name="unshare" value="{{ bookmark_item.id }}"
                     data-action="unshare"
                     class="btn btn-link btn-sm"
                     {% if bookmark_list.status_display_mode == "icon" %}title="{% translate 'Shared' %}"{% endif %}
-                    {% if bookmark_list.status_display_mode == "text" %}data-toggle-label="{% translate 'Share' context 'bookmark_status' %}"{% endif %}>
+                    {% if bookmark_list.status_display_mode == "text" %}data-toggle-label="{% translate 'Unshared' context 'bookmark_status' %}"{% endif %}>
               {% if bookmark_list.status_display_mode == "icon" %}
                 <svg class="action-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><use xlink:href="#ld-icon-share"></use></svg>
               {% else %}{% translate "Shared" context "bookmark_status" %}{% endif %}
@@ -30,7 +30,7 @@
                     {% if bookmark_list.status_display_mode == "text" %}data-toggle-label="{% translate 'Shared' context 'bookmark_status' %}"{% endif %}>
               {% if bookmark_list.status_display_mode == "icon" %}
                 <svg class="action-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><use xlink:href="#ld-icon-share-x"></use></svg>
-              {% else %}{% translate "Share" context "bookmark_status" %}{% endif %}
+              {% else %}{% translate "Unshared" context "bookmark_status" %}{% endif %}
             </button>
           {% endif %}
         {% elif status.key == "unread" and bookmark_item.is_editable %}

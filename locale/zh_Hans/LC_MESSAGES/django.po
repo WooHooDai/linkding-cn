@@ -1366,8 +1366,8 @@ msgstr[1] "%(counter)s 条批注"
 msgid "Click to edit tags"
 msgstr "点击编辑标签"
 
-#: bookmarks/templates/bookmarks/details/modal.html:171
-#: bookmarks/templates/bookmarks/details/modal.html:173
+#: bookmarks/templates/bookmarks/details/modal.html:160
+#: bookmarks/templates/bookmarks/details/modal.html:163
 msgid "Not archived"
 msgstr "未归档"
 
@@ -1378,9 +1378,9 @@ msgctxt "bookmark_status"
 msgid "Read"
 msgstr "已读"
 
-#: bookmarks/templates/bookmarks/details/modal.html:194
-#: bookmarks/templates/bookmarks/details/modal.html:196
-msgid "Not shared"
+#: bookmarks/templates/bookmarks/details/modal.html:181
+#: bookmarks/templates/bookmarks/details/modal.html:184
+msgid "Unshared"
 msgstr "未分享"
 
 #: bookmarks/templates/bookmarks/details/modal.html:212
@@ -1510,7 +1510,11 @@ msgstr "将此书签分享给已注册用户和匿名访客。"
 msgid "Share this bookmark with registered users."
 msgstr "将此书签分享给已注册用户。"
 
-#: bookmarks/templates/bookmarks/form.html:166
+#: bookmarks/templates/bookmarks/form.html:164
+msgid "Sharing is currently disabled: shared bookmarks are only visible to you."
+msgstr "分享范围当前为禁用：已分享书签仅自己可见。"
+
+#: bookmarks/templates/bookmarks/form.html:170
 msgid "Save and close"
 msgstr "保存并关闭"
 
@@ -2282,6 +2286,12 @@ msgctxt "bookmark_status"
 msgid "Shared"
 msgstr "已分享"
 
+#: bookmarks/templates/bookmarks/list/parts/statuses.html:20
+#: bookmarks/templates/bookmarks/list/parts/statuses.html:34
+msgctxt "bookmark_status"
+msgid "Unshared"
+msgstr "未分享"
+
 #: bookmarks/templates/bookmarks/list/parts/statuses.html:23
 msgid "Share?"
 msgstr "分享？"
@@ -3005,13 +3015,13 @@ msgstr "任何可以访问此实例的人都可以浏览"
 msgid "shared bookmarks page"
 msgstr "已分享书签页面"
 
-#: bookmarks/templates/settings/general.html:537
+#: bookmarks/templates/settings/general.html:522
 msgid "Default sharing"
 msgstr "默认分享"
 
-#: bookmarks/templates/settings/general.html:539
-msgid "Set newly created bookmarks to shared by default."
-msgstr "新建书签默认设为分享。"
+#: bookmarks/templates/settings/general.html:524
+msgid "New bookmarks are shared by default. Visibility is still controlled by the sharing scope setting."
+msgstr "新建书签默认设为分享。可见范围仍受设置项“分享范围”控制"
 
 #: bookmarks/templates/settings/general.html:564
 msgid "Choose how many highlights are shown on each page."
