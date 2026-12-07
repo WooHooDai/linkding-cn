@@ -918,7 +918,9 @@ def _build_etag(domain: str, cache, has_file: bool, favicon_filepath: Path | Non
 def favicon_image(request: HttpRequest, domain: str):
     """Favicon serving 端点。
 
-    查找 FaviconCache → 有文件则返回图片，无则返回默认 favicon.svg。
+    查找 FaviconCache → 有可用文件则返回图片，无则返回默认 favicon.svg。
+    可用与否由 ``favicon_loader.usable_favicon`` 判定，与筛选端
+    ``get_visible_domains`` 共用同一口径（不看 status、排除占位图）。
     真实图标使用强缓存（24h）+ ETag；兜底图标使用 no-cache + ETag，
     确保后台任务完成后浏览器能立即拉取真实图标。
     """
@@ -933,6 +935,30 @@ def favicon_image(request: HttpRequest, domain: str):
 
     cache = FaviconCache.objects.filter(domain=domain).first()
 
+    # 判断是否有真实图标文件可用（路径穿越防护 + 内容校验 + 占位图排除都在 usable_favicon 内）
+    real_favicon = (
+        favicon_loader.usable_favicon(cache.favicon_file) if cache else None
+    )
+
+    # 占位图/损坏文件不能当图标用：删掉并把该行降级为 MISSING，让它重新排队
+    if (
+        cache
+        and cache.favicon_file
+        and real_favicon is None
+        and favicon_loader.discard_unusable_favicon(cache.favicon_file)
+    ):
+        FaviconCache.objects.filter(pk=cache.pk).update(
+            favicon_file="",
+            status=FaviconCache.STATUS_MISSING,
+            retry_count=0,
+            next_retry_at=None,
+        )
+        cache.refresh_from_db()
+
+    real_file_available = real_favicon is not None
+    favicon_filepath = real_favicon[0] if real_favicon else None
+    favicon_content_type = real_favicon[1] if real_favicon else None
+
     # 判断是否需要触发后台获取（在返回旧图标之前，确保 MISSING/FAILED 能触发重试）
     should_fetch = False
     if enable_favicons and request.user.is_authenticated:
@@ -941,16 +967,16 @@ def favicon_image(request: HttpRequest, domain: str):
         elif cache.status == FaviconCache.STATUS_PENDING:
             # 已有任务在队列中或正在执行，无需重复入队
             pass
-        elif cache.status == FaviconCache.STATUS_SUCCESS and (
-            not cache.favicon_file
-            or not favicon_loader.get_favicon_path(cache.favicon_file).is_file()
+        elif not real_file_available and (
+            # 没有可用图标：SUCCESS 但文件丢了/被清掉，或 FAILED/MISSING 到期重试
+            cache.status == FaviconCache.STATUS_SUCCESS
+            or (
+                cache.status
+                in (FaviconCache.STATUS_FAILED, FaviconCache.STATUS_MISSING)
+                and cache.next_retry_at
+                and cache.next_retry_at <= timezone.now()
+            )
         ):
-            # DB 说成功但磁盘文件缺失（favicon_file 为空或文件丢失），重新获取
-            should_fetch = True
-        elif (
-            cache.status == FaviconCache.STATUS_FAILED
-            or cache.status == FaviconCache.STATUS_MISSING
-        ) and cache.next_retry_at and cache.next_retry_at <= timezone.now():
             should_fetch = True
     if should_fetch:
         from bookmarks.services.tasks import favicon as favicon_tasks
@@ -960,25 +986,6 @@ def favicon_image(request: HttpRequest, domain: str):
             # 复用任务系统的标准入口（内置 IntegrityError 竞态处理），避免两套逻辑漂移
             favicon_tasks._set_favicon_pending_for_enqueue(domain)
         favicon_tasks._enqueue_favicon_task(request.user.id, domain)
-
-    # 判断是否有真实图标文件可用
-    real_file_available = False
-    favicon_filepath = None
-    favicon_content_type = None
-    if cache and cache.favicon_file:
-        favicon_filepath = favicon_loader.get_favicon_path(cache.favicon_file)
-        # 两项校验缺一不可：
-        # 1) 路径穿越防护——favicon_file 来自 DB，若含 ../ 或绝对路径可指向
-        #    LD_FAVICON_FOLDER 之外的文件，resolve 后必须仍位于目录内；
-        # 2) 内容必须是真实图片——损坏/非图片文件会被浏览器渲染成损坏图标
-        #    （_detect_image_type_from_file 内部已处理文件不存在，OSError→None）。
-        favicon_folder = Path(settings.LD_FAVICON_FOLDER).resolve()
-        favicon_content_type = (
-            favicon_loader._detect_image_type_from_file(favicon_filepath)
-            if favicon_filepath.resolve().is_relative_to(favicon_folder)
-            else None
-        )
-        real_file_available = favicon_content_type is not None
 
     etag = _build_etag(domain, cache, real_file_available, favicon_filepath)
 

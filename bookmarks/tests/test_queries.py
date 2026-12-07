@@ -1,5 +1,7 @@
 import datetime
 import operator
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
 from django.db.models import QuerySet
@@ -15,6 +17,33 @@ from bookmarks.utils import unique
 class QueriesTestCase(TestCase, BookmarkFactoryMixin):
     def setUp(self):
         self.profile = self.get_or_create_test_user().profile
+
+    FAVICON_PNG = bytes.fromhex("89504e470d0a1a0a") + b"\x00" * 40
+
+    def setup_favicon_cache(self, domains):
+        """把 favicon 目录指向临时目录，并为每个域名写入一个真实可用的 png。
+
+        「有没有图标」按磁盘文件判定（渲染与筛选同源），只建 FaviconCache 行
+        而没有文件会被判成没有图标。
+        """
+        from bookmarks.models import FaviconCache
+        from bookmarks.services.favicon_domains import invalidate_visible_domains
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        override = self.settings(LD_FAVICON_FOLDER=tmp.name)
+        override.enable()
+        self.addCleanup(override.disable)
+
+        for domain in domains:
+            name = domain.replace(".", "_") + ".png"
+            (Path(tmp.name) / name).write_bytes(self.FAVICON_PNG)
+            FaviconCache.objects.create(
+                domain=domain,
+                favicon_file=name,
+                status=FaviconCache.STATUS_SUCCESS,
+            )
+        invalidate_visible_domains()
 
     def setup_bookmark_search_data(self) -> None:
         tag1 = self.setup_tag(name="tag1")
@@ -1861,12 +1890,7 @@ class QueriesTestCase(TestCase, BookmarkFactoryMixin):
             url="https://fav-domain.com/page",
         )
         without_favicon = self.setup_bookmark(title="Without favicon")
-        from bookmarks.models import FaviconCache
-        FaviconCache.objects.create(
-            domain="fav-domain.com",
-            favicon_file="favicon.png",
-            status=FaviconCache.STATUS_SUCCESS,
-        )
+        self.setup_favicon_cache(["fav-domain.com"])
 
         bundle = self.setup_bundle()
         bundle.search_params = {"favicon": BookmarkSearch.FILTER_ASSET_YES}
@@ -1885,13 +1909,7 @@ class QueriesTestCase(TestCase, BookmarkFactoryMixin):
 
     def test_query_bookmarks_favicon_filter_follows_render_normalization(self):
         """别名与子域名都要按渲染时同一个归一函数判定。"""
-        from bookmarks.models import FaviconCache
-
-        FaviconCache.objects.create(
-            domain="xhslink.com",
-            favicon_file="xhslink.ico",
-            status=FaviconCache.STATUS_SUCCESS,
-        )
+        self.setup_favicon_cache(["xhslink.com"])
         alias = self.setup_bookmark(title="Alias", url="https://xhslink.cn/note")
         alias_subdomain = self.setup_bookmark(
             title="Alias subdomain", url="https://m.xhslink.cn/note"
@@ -1921,13 +1939,7 @@ class QueriesTestCase(TestCase, BookmarkFactoryMixin):
 
     def test_query_bookmarks_favicon_filter_ignores_non_canonical_cache_rows(self):
         """缓存里的非规范域名行不被渲染用到，不能据此判成「有图标」。"""
-        from bookmarks.models import FaviconCache
-
-        FaviconCache.objects.create(
-            domain="cfr43oytcy.feishu.cn",
-            favicon_file="favicon.png",
-            status=FaviconCache.STATUS_SUCCESS,
-        )
+        self.setup_favicon_cache(["cfr43oytcy.feishu.cn"])
         self.profile.custom_domain_root = "feishu.cn"
         self.profile.save()
 
@@ -1951,12 +1963,7 @@ class QueriesTestCase(TestCase, BookmarkFactoryMixin):
         self.assertQueryResult(query, [[bookmark]])
 
     def test_query_bookmarks_with_bundle_asset_filters_and_unread_filter(self):
-        from bookmarks.models import FaviconCache
-        FaviconCache.objects.create(
-            domain="example.com",
-            favicon_file="favicon.png",
-            status=FaviconCache.STATUS_SUCCESS,
-        )
+        self.setup_favicon_cache(["example.com"])
         matching = self.setup_bookmark(
             title="Needs review",
             unread=True,

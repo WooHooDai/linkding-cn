@@ -4,15 +4,30 @@
 test_search_dimensions / test_search_syntax），这里只验证落到查询上的语义。
 """
 
+import tempfile
+from pathlib import Path
+
 from django.test import TestCase
 
 from bookmarks.models import Annotation, BookmarkAsset, BookmarkSearch, FaviconCache
 from bookmarks.queries import query_bookmarks
+from bookmarks.services.favicon_domains import invalidate_visible_domains
 from bookmarks.services.search_query_parser import (
     expression_to_string,
     parse_search_query,
 )
 from bookmarks.tests.helpers import BookmarkFactoryMixin
+
+PNG_BYTES = bytes.fromhex("89504e470d0a1a0a") + b"\x00" * 40
+
+# provider 给无图标站点返回的「字母牌」：只有圆和文字，没有任何路径
+MONOGRAM_SVG = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">\n'
+    b'  <circle cx="50" cy="50" r="40" fill="#808080" />\n'
+    b'  <text x="50" y="65" font-family="Times New Roman, serif" font-size="50"'
+    b' fill="white" text-anchor="middle">Q</text>\n'
+    b"</svg>"
+)
 
 
 class SearchPresenceTestCase(TestCase, BookmarkFactoryMixin):
@@ -86,20 +101,85 @@ class SearchPresenceTestCase(TestCase, BookmarkFactoryMixin):
         self.assertEqual(self.query("-preview_image"), [none])
 
     def test_favicon_follows_render_normalization(self):
-        FaviconCache.objects.create(
-            domain="xhslink.com",
-            favicon_file="xhslink.ico",
-            status=FaviconCache.STATUS_SUCCESS,
-        )
-        alias = self.setup_bookmark(title="Alias", url="https://xhslink.cn/note")
-        target = self.setup_bookmark(title="Target", url="https://xhslink.com/note")
-        unrelated = self.setup_bookmark(title="Unrelated", url="https://example.com/x")
+        with tempfile.TemporaryDirectory() as tmp, self.settings(LD_FAVICON_FOLDER=tmp):
+            (Path(tmp) / "xhslink.ico").write_bytes(PNG_BYTES)
+            FaviconCache.objects.create(
+                domain="xhslink.com",
+                favicon_file="xhslink.ico",
+                status=FaviconCache.STATUS_SUCCESS,
+            )
+            alias = self.setup_bookmark(title="Alias", url="https://xhslink.cn/note")
+            target = self.setup_bookmark(title="Target", url="https://xhslink.com/note")
+            unrelated = self.setup_bookmark(
+                title="Unrelated", url="https://example.com/x"
+            )
 
-        self.profile.custom_domain_root = "xhslink.cn -> xhslink.com"
-        self.profile.save()
+            self.profile.custom_domain_root = "xhslink.cn -> xhslink.com"
+            self.profile.save()
+            invalidate_visible_domains()
 
-        self.assertCountEqual(self.query("+favicon"), [alias, target])
-        self.assertEqual(self.query("-favicon"), [unrelated])
+            self.assertCountEqual(self.query("+favicon"), [alias, target])
+            self.assertEqual(self.query("-favicon"), [unrelated])
+
+    def test_favicon_counts_retained_file_after_failed_refresh(self):
+        """抓取失败时旧文件会保留（过期图标仍可用），列表里看得见 → 必须算「有」。"""
+        with tempfile.TemporaryDirectory() as tmp, self.settings(LD_FAVICON_FOLDER=tmp):
+            (Path(tmp) / "kept.example.com.png").write_bytes(PNG_BYTES)
+            FaviconCache.objects.create(
+                domain="kept.example.com",
+                favicon_file="kept.example.com.png",
+                status=FaviconCache.STATUS_FAILED,
+                retry_count=2,
+            )
+            kept = self.setup_bookmark(title="Kept", url="https://kept.example.com/a")
+            no_icon = self.setup_bookmark(title="NoIcon", url="https://none.example.com/b")
+            invalidate_visible_domains()
+
+            self.assertEqual(self.query("+favicon"), [kept])
+            self.assertEqual(self.query("-favicon"), [no_icon])
+
+    def test_favicon_placeholder_file_counts_as_missing(self):
+        """provider 的字母牌占位图不是站点图标，渲染时会被兜底图替代 → 算「没有」。"""
+        with tempfile.TemporaryDirectory() as tmp, self.settings(LD_FAVICON_FOLDER=tmp):
+            (Path(tmp) / "mono.example.com.svg").write_bytes(MONOGRAM_SVG)
+            FaviconCache.objects.create(
+                domain="mono.example.com",
+                favicon_file="mono.example.com.svg",
+                status=FaviconCache.STATUS_SUCCESS,
+            )
+            mono = self.setup_bookmark(title="Mono", url="https://mono.example.com/a")
+            other = self.setup_bookmark(title="Other", url="https://other.example.com/b")
+            invalidate_visible_domains()
+
+            self.assertEqual(self.query("+favicon"), [])
+            self.assertCountEqual(self.query("-favicon"), [mono, other])
+
+    def test_favicon_negation_matches_all_without_visible_domains(self):
+        """一个能渲染真图标的域名都没有时，所有书签都是兜底图，`-favicon` 应命全部。
+
+        面板/URL 路径用 None 表示「不加条件」，语法路径要把这种情况显式当成 Q()，
+        否则 `-favicon` 会错误地什么都不匹配。
+        """
+        a = self.setup_bookmark(title="A", url="https://a.example.com/x")
+        b = self.setup_bookmark(title="B", url="https://b.example.com/y")
+        invalidate_visible_domains()
+
+        self.assertEqual(self.query("+favicon"), [])
+        self.assertCountEqual(self.query("-favicon"), [a, b])
+
+    def test_favicon_file_missing_on_disk_counts_as_missing(self):
+        """库里还记着文件名但磁盘上没有文件 → 渲染是兜底图，筛选也不能算「有」。"""
+        with tempfile.TemporaryDirectory() as tmp, self.settings(LD_FAVICON_FOLDER=tmp):
+            FaviconCache.objects.create(
+                domain="gone.example.com",
+                favicon_file="gone.example.com.png",
+                status=FaviconCache.STATUS_SUCCESS,
+            )
+            gone = self.setup_bookmark(title="Gone", url="https://gone.example.com/a")
+            invalidate_visible_domains()
+
+            self.assertEqual(self.query("+favicon"), [])
+            self.assertEqual(self.query("-favicon"), [gone])
 
     def test_text_dimensions(self):
         full = self.setup_bookmark(

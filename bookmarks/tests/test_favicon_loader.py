@@ -450,3 +450,101 @@ class FaviconLoaderTestCase(TestCase):
         # 验证具体分值，防止未来改动意外反转
         self.assertEqual(score_32, 195)
         self.assertEqual(score_128, 120)
+
+
+class FaviconUsabilityTest(TestCase):
+    """「这个缓存文件能不能当图标渲染」的判定：渲染与筛选共用此项。"""
+
+    MONOGRAM_SVG = (
+        b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">\n'
+        b'  <circle cx="50" cy="50" r="40" fill="#808080" />\n'
+        b'  <text x="50" y="65" font-family="Times New Roman, serif" font-size="50"'
+        b' fill="white" text-anchor="middle">Q</text>\n'
+        b"</svg>"
+    )
+    # 应用的兜底 favicon：圆 + 路径，是真正画出来的图标
+    REAL_SVG = (
+        b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">'
+        b'<circle cx="255" cy="255" r="224" fill="#5856e0"/>'
+        b'<path d="M120 120 L392 392" stroke="#fff" stroke-width="30"/>'
+        + b"<!-- padding to exceed the 200-byte real-icon floor -->" 
+        + b"</svg>"
+    )
+
+    def setUp(self):
+        self.temp_folder = tempfile.TemporaryDirectory()
+        self.folder_override = self.settings(LD_FAVICON_FOLDER=self.temp_folder.name)
+        self.folder_override.enable()
+
+    def tearDown(self):
+        self.folder_override.disable()
+        self.temp_folder.cleanup()
+
+    def write(self, name, data):
+        path = Path(self.temp_folder.name) / name
+        path.write_bytes(data)
+        return path
+
+    def test_monogram_svg_is_placeholder(self):
+        self.assertTrue(
+            favicon_loader._is_svg_placeholder(self.MONOGRAM_SVG, "image/svg+xml")
+        )
+
+    def test_drawn_svg_is_not_placeholder(self):
+        self.assertFalse(
+            favicon_loader._is_svg_placeholder(self.REAL_SVG, "image/svg+xml")
+        )
+
+    def test_large_text_only_svg_is_not_placeholder(self):
+        # 例如被当成 favicon 抓到的 og:image 卡片：有文字、无路径，但体积远大于 1KB
+        body = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630">'
+            + b"<!-- "
+            + b"x" * 1200
+            + b' --><text x="10" y="10">Title</text></svg>'
+        )
+        self.assertFalse(
+            favicon_loader._is_svg_placeholder(body, "image/svg+xml")
+        )
+
+    def test_usable_png(self):
+        self.write("ok.png", bytes.fromhex("89504e470d0a1a0a") + b"\x00" * 40)
+        self.assertIsNotNone(favicon_loader.usable_favicon("ok.png"))
+
+    def test_missing_file_is_not_usable(self):
+        self.assertIsNone(favicon_loader.usable_favicon("nope.png"))
+
+    def test_corrupt_file_is_not_usable(self):
+        self.write("corrupt.png", b"not an image")
+        self.assertIsNone(favicon_loader.usable_favicon("corrupt.png"))
+
+    def test_monogram_svg_is_not_usable(self):
+        self.write("mono.svg", self.MONOGRAM_SVG)
+        self.assertIsNone(favicon_loader.usable_favicon("mono.svg"))
+
+    def test_path_outside_folder_is_not_usable(self):
+        with tempfile.TemporaryDirectory() as outside:
+            p = Path(outside) / "outside.png"
+            p.write_bytes(bytes.fromhex("89504e470d0a1a0a") + b"\x00" * 40)
+            self.assertIsNone(
+                favicon_loader.usable_favicon(f"../{Path(outside).name}/outside.png")
+            )
+
+    def test_discard_unusable_favicon_removes_monogram(self):
+        self.write("mono.svg", self.MONOGRAM_SVG)
+        self.assertTrue(favicon_loader.discard_unusable_favicon("mono.svg"))
+        self.assertFalse((Path(self.temp_folder.name) / "mono.svg").exists())
+
+    def test_discard_keeps_usable_favicon(self):
+        self.write("ok.png", bytes.fromhex("89504e470d0a1a0a") + b"\x00" * 40)
+        self.assertFalse(favicon_loader.discard_unusable_favicon("ok.png"))
+        self.assertTrue((Path(self.temp_folder.name) / "ok.png").exists())
+
+    def test_fetch_rejects_provider_placeholder(self):
+        """写盘前的唯一闸口：provider 返回字母牌时不应落盘、不应返回文件名。"""
+        with mock.patch(
+            "bookmarks.services.favicon_loader._try_fetch_from_providers",
+            return_value=("image/svg+xml", self.MONOGRAM_SVG),
+        ):
+            self.assertEqual(favicon_loader.fetch_and_save_favicon("example.com"), "")
+        self.assertEqual(list(Path(self.temp_folder.name).glob("example_com*")), [])

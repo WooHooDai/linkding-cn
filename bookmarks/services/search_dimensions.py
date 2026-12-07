@@ -88,12 +88,24 @@ def _favicon_q(present: bool, profile) -> Q | None:
         (getattr(profile, "custom_domain_root", "") or "").strip()
     )
     if not exact:
-        # 一个域名别名都没配好时，「没有图标」无从谈起，不放条件
+        # 没有任何域名能渲染出真图标。面板/URL 路径里 None 表示「不加条件」
+        # （结果本来就是全部）；语法路径要显式给 Q()，见 _favicon_syntax_q
         return None if not present else _match_nothing()
     domain_q = Q(domain__in=exact)
     for base in suffix:
         domain_q |= Q(domain__endswith=f".{base}")
     return domain_q if present else ~domain_q
+
+
+def _favicon_syntax_q(present: bool, profile) -> Q:
+    """`+favicon` / `-favicon` 的判定。
+
+    与面板路径的区别只在「一个域名都没有图标」这一种情况：此时 `-favicon`
+    应当命中全部（所有书签都显示兜底图），而 `Dimension.apply` 的 None 会
+    被 `syntax_q` 统一解释成「什么都不匹配」。
+    """
+    q = _favicon_q(present, profile)
+    return Q() if q is None else q
 
 
 def _highlight_q(present: bool, profile) -> Q:
@@ -226,6 +238,7 @@ DIMENSIONS: tuple[Dimension, ...] = (
         _any_has_none(),
         help_text=_("Only show bookmarks that have a favicon, or only ones without."),
         syntax_name="favicon",
+        syntax_build_q=_favicon_syntax_q,
         form_required=False,
     ),
 )

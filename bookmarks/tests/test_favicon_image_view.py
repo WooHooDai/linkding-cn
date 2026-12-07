@@ -137,3 +137,50 @@ class FaviconImageViewRegressionTest(TestCase):
             self.assertEqual(resp.headers["Content-Type"], "image/png")
             # ETag 指纹分支（含文件大小/mtime）应正常产出
             self.assertTrue(resp.headers.get("ETag"))
+
+    def test_failed_status_with_usable_file_is_served_as_real_icon(self):
+        """回归：抓取失败时旧文件会被保留，列表照样显示真图标 → 不能按 status 拦掉。
+
+        之前的判定（get_success_domains 只认 status=success）会让这类书签出现在
+        `-favicon` 结果里，但用户实际看得见图标。
+        """
+        with tempfile.TemporaryDirectory() as tmp, override_settings(LD_FAVICON_FOLDER=tmp):
+            png = bytes.fromhex("89504e470d0a1a0a") + b"\x00" * 40
+            icon = Path(tmp) / "kept.example.com.png"
+            icon.write_bytes(png)
+            FaviconCache.objects.create(
+                domain="kept.example.com",
+                status=FaviconCache.STATUS_FAILED,
+                favicon_file=icon.name,
+                retry_count=2,
+            )
+            resp = self.client.get("/favicon/kept.example.com")
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.headers["Content-Type"], "image/png")
+
+    def test_placeholder_monogram_serves_fallback_and_is_purged(self):
+        """provider 的字母牌占位图既不显示站点图标、也不该盖住兜底图标：降级为 MISSING。"""
+        monogram = (
+            b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">\n'
+            b'  <circle cx="50" cy="50" r="40" fill="#808080" />\n'
+            b'  <text x="50" y="65" font-family="Times New Roman, serif" font-size="50"'
+            b' fill="white" text-anchor="middle">Q</text>\n'
+            b"</svg>"
+        )
+        with tempfile.TemporaryDirectory() as tmp, override_settings(LD_FAVICON_FOLDER=tmp):
+            path = Path(tmp) / "mono.example.com.svg"
+            path.write_bytes(monogram)
+            FaviconCache.objects.create(
+                domain="mono.example.com",
+                status=FaviconCache.STATUS_SUCCESS,
+                favicon_file=path.name,
+            )
+
+            resp = self.client.get("/favicon/mono.example.com")
+
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.headers["Content-Type"], "image/svg+xml")
+            self.assertFalse(path.exists(), "占位图文件应被删除")
+            cache = FaviconCache.objects.get(domain="mono.example.com")
+            self.assertEqual(cache.status, FaviconCache.STATUS_MISSING)
+            self.assertEqual(cache.favicon_file, "")

@@ -36,6 +36,10 @@ _BINARY_SIGNATURES = [
 
 _SVG_SCAN_BYTES = 1024  # SVG: 需要扫描更多字节找 <svg 标签
 
+# provider 给无图标站点返回的「字母牌」SVG（灰圆 + 首字母）体积都在 200-400 bytes，
+# 这里放宽到 1KB 留余量；更大的 text-only SVG（如 og:image 卡片）不算占位
+_SVG_MONOGRAM_MAX_BYTES = 1024
+
 
 def _detect_image_type(data: bytes) -> str | None:
     """从文件头检测图片 MIME type，返回 MIME string 或 None。
@@ -390,7 +394,10 @@ def _is_data_uri(data: bytes) -> bool:
 def _is_svg_placeholder(data: bytes, content_type: str) -> bool:
     """检测 SVG 内容是否为占位符而非真实图标。
 
-    占位符特征：极小体积、无绘图元素、或仅含简单几何图形。
+    占位符特征：极小体积、无绘图元素、或只有文字与基础图形的「字母牌」。
+    后者是 favicon provider 对无图标站点返回的单字母图（灰圆 + 首字母），
+    体积约 200-400 bytes，只有 ``<circle>`` / ``<rect>`` / ``<text>``，没有曲线路径：
+    既不画出站点图标，又盖住应用的兜底图标，必须在写盘前就拦掉。
     """
     if "svg" not in content_type.lower() and not data.lstrip().startswith(b"<"):
         return False
@@ -402,7 +409,66 @@ def _is_svg_placeholder(data: bytes, content_type: str) -> bool:
     drawing_tags = [b"<path", b"<circle", b"<rect", b"<polygon", b"<ellipse", b"<line", b"<polyline", b"<text"]
     if not any(tag in lower for tag in drawing_tags):
         return True
+    # 字母牌：体积很小、只用文字排版、没有任何路径描摹
+    if len(data) < _SVG_MONOGRAM_MAX_BYTES and b"<text" in lower and b"<path" not in lower:
+        return True
     return False
+
+
+def usable_favicon(favicon_file: str) -> tuple[Path, str] | None:
+    """判定缓存文件能否作为「看得见的图标」渲染，返回 (路径, content_type) 或 None。
+
+    这是渲染（``favicon_image`` 视图）与筛选（``get_visible_domains``）共用的唯一口径。
+    与 ``FaviconCache.status`` 无关：抓取失败时旧文件会被保留（过期图标仍可用），
+    只认 status 会让「列表里有图标」和「筛出来说没有」打架。
+
+    不可用：文件名为空、路径跑出 favicon 目录、文件缺失、不是图片、是占位图。
+    """
+    if not favicon_file:
+        return None
+
+    path = get_favicon_path(favicon_file)
+    try:
+        resolved = path.resolve()
+        folder = Path(settings.LD_FAVICON_FOLDER).resolve()
+    except OSError:
+        return None
+    if not resolved.is_relative_to(folder):
+        return None
+
+    content_type = _detect_image_type_from_file(path)
+    if content_type is None:
+        return None
+
+    if "svg" in content_type.lower():
+        try:
+            data = path.read_bytes()
+        except OSError:
+            return None
+        if _is_svg_placeholder(data, content_type):
+            return None
+
+    return path, content_type
+
+
+def discard_unusable_favicon(favicon_file: str) -> bool:
+    """删除不可用的图标文件（占位图或损坏文件），返回是否真的删掉。
+
+    只在文件确实存在且不可用时动手：读失败/路径越界等情况一律不动，
+    避免误删尚可使用的文件。
+    """
+    if not favicon_file:
+        return False
+    path = get_favicon_path(favicon_file)
+    if not path.is_file():
+        return False
+    if usable_favicon(favicon_file) is not None:
+        return False
+    try:
+        path.unlink()
+        return True
+    except OSError:
+        return False
 
 
 
@@ -772,6 +838,12 @@ def fetch_and_save_favicon(domain: str, scheme: str = "https", timeout: int = 10
     # 校验下载内容是否为有效图片
     if not _is_valid_image(body):
         logger.warning("Favicon provider returned invalid image data for %s (content_type=%s, size=%s)", domain, content_type, len(body))
+        return ""
+
+    # 占位图（provider 的字母牌等）不是站点图标，写盘只会盖住应用兜底图标
+    detected_type = _detect_image_type(body) or content_type
+    if _is_svg_placeholder(body, detected_type):
+        logger.info("Favicon candidate is a placeholder for %s (type=%s, size=%s)", domain, detected_type, len(body))
         return ""
 
     # ICO 文件：提取最接近 32×32 的 PNG 帧，避免存储多分辨率 bundle

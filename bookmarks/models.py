@@ -263,9 +263,9 @@ class FaviconCache(models.Model):
 @receiver([post_save, post_delete], sender=FaviconCache)
 def favicon_cache_changed(sender, instance, **kwargs):
     """缓存表一动，进程内那份「哪些域名真有图标」的名单就不能再用。"""
-    from bookmarks.services.favicon_domains import invalidate_success_domains
+    from bookmarks.services.favicon_domains import invalidate_visible_domains
 
-    invalidate_success_domains()
+    invalidate_visible_domains()
 
 
 class BookmarkAsset(models.Model):
