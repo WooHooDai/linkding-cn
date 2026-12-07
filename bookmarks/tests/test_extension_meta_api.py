@@ -66,9 +66,31 @@ class ExtensionMetaApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
             "trash",
             "restore",
             "archive",
+            "search_syntax",
         ]:
             self.assertIn(capability, capabilities)
             self.assertTrue(capabilities[capability], capability)
+
+        search_syntax = data["search_syntax"]
+        self.assertEqual(
+            [item["name"] for item in search_syntax["fields"]],
+            ["title", "desc", "note", "url", "domain", "author", "hl", "ann"],
+        )
+        self.assertEqual(
+            [item["name"] for item in search_syntax["presence"]],
+            [
+                "tag",
+                "hl",
+                "ann",
+                "snapshot",
+                "favicon",
+                "preview_image",
+                "title",
+                "desc",
+                "author",
+                "note",
+            ],
+        )
 
         endpoints = data["endpoints"]
         self.assertEqual(endpoints["check"], "api/bookmarks/check/")

@@ -9,6 +9,7 @@
 
 from django.conf import settings
 
+from bookmarks.services.search_syntax import search_syntax_payload
 from bookmarks.utils import app_version
 
 SCHEMA_VERSION = 1
@@ -65,6 +66,8 @@ def _capabilities():
         "disable_auto_tags": True,
         # 资产上传是否可用取决于实例配置
         "snapshot_upload": not settings.LD_DISABLE_ASSET_UPLOAD,
+        # 搜索字段 / 关键词 / `+`/`-` 存在性维度由 search_syntax 统一声明
+        "search_syntax": True,
     }
 
 
@@ -76,6 +79,7 @@ def build_extension_meta(user):
         "version": app_version,
         "rules_version": TAG_RULES_VERSION,
         "tag_rules": TAG_RULES,
+        "search_syntax": search_syntax_payload(),
         "capabilities": _capabilities(),
         "endpoints": ENDPOINTS,
         # 新建书签的默认值，扩展的「跟随实例」三态由此决定
