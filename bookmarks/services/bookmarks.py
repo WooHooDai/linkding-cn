@@ -17,6 +17,7 @@ def create_bookmark(
     disable_html_snapshot: bool = False,
     schedule_metadata_enrichment: bool = False,
     excluded_auto_tags: list[str] | None = None,
+    disable_auto_tags: bool = False,
 ):
     from django.db.models import Q
 
@@ -44,6 +45,7 @@ def create_bookmark(
                 tag_string,
                 current_user,
                 excluded_auto_tags=excluded_auto_tags,
+                disable_auto_tags=disable_auto_tags,
             )
 
         # Set currently logged in user as owner
@@ -54,7 +56,13 @@ def create_bookmark(
             bookmark.date_modified = timezone.now()
         bookmark.save()
         # Update tag list
-        _update_bookmark_tags(bookmark, tag_string, current_user, excluded_auto_tags)
+        _update_bookmark_tags(
+            bookmark,
+            tag_string,
+            current_user,
+            excluded_auto_tags,
+            disable_auto_tags=disable_auto_tags,
+        )
         bookmark.save()
 
     # Tasks that don't need to be in the transaction
@@ -92,6 +100,7 @@ def update_bookmark(
     current_user: User,
     tags_may_have_changed: bool = True,
     excluded_auto_tags: list[str] | None = None,
+    disable_auto_tags: bool = False,
 ):
     # Detect URL change
     original_bookmark = Bookmark.objects.get(id=bookmark.id)
@@ -118,7 +127,13 @@ def update_bookmark(
             else set(original_bookmark.tags.values_list("name", flat=True))
         )
         # Update tag list
-        _update_bookmark_tags(bookmark, tag_string, current_user, excluded_auto_tags)
+        _update_bookmark_tags(
+            bookmark,
+            tag_string,
+            current_user,
+            excluded_auto_tags,
+            disable_auto_tags=disable_auto_tags,
+        )
         has_tags_changed = original_tag_names is not None and (
             set(bookmark.tags.values_list("name", flat=True)) != original_tag_names
         )
@@ -840,12 +855,14 @@ def _update_bookmark_tags(
     tag_string: str,
     user: User,
     excluded_auto_tags: list[str] | None = None,
+    disable_auto_tags: bool = False,
 ):
     tag_names = parse_tag_string(tag_string)
     # 用户在表单里明确取消的规则标签不再补：自动标签是默认值，不是不可撤销的强制
     excluded = {name.lower() for name in excluded_auto_tags or ()}
 
-    if user.profile.auto_tagging_rules:
+    # 客户端已把规则标签算进 tag_string（扩展的 chip 即如此），再补一次会加回用户删掉的
+    if user.profile.auto_tagging_rules and not disable_auto_tags:
         auto_tag_names = auto_tagging.get_tags_for_url(
             user.profile.auto_tagging_rules, bookmark.url
         )

@@ -111,12 +111,15 @@ class BookmarkViewSet(
         prefer_async_metadata = self.request.GET.get(
             "prefer_async_metadata", False
         ) in ["true"]
+        # 客户端已把规则标签算进 tag_names 时，保存按它提交的原样落库
+        disable_auto_tags = "disable_auto_tags" in self.request.GET
         return {
             "request": self.request,
             "user": self.request.user,
             "disable_scraping": disable_scraping,
             "disable_html_snapshot": disable_html_snapshot,
             "prefer_async_metadata": prefer_async_metadata,
+            "disable_auto_tags": disable_auto_tags,
         }
 
     @action(methods=["get"], detail=False)

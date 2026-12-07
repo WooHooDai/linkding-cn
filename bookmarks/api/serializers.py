@@ -235,6 +235,7 @@ class BookmarkSerializer(serializers.ModelSerializer):
             self.context["user"],
             disable_html_snapshot=disable_html_snapshot,
             schedule_metadata_enrichment=prefer_async_metadata and not disable_scraping,
+            disable_auto_tags=self.context.get("disable_auto_tags", False),
         )
         # Unless scraping is explicitly disabled, enhance bookmark with website
         # metadata to preserve backwards compatibility with clients that expect
@@ -261,6 +262,7 @@ class BookmarkSerializer(serializers.ModelSerializer):
             tag_string,
             self.context["user"],
             tags_may_have_changed=tags_may_have_changed,
+            disable_auto_tags=self.context.get("disable_auto_tags", False),
         )
 
     def validate_url(self, value):

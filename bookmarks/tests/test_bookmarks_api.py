@@ -543,6 +543,7 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
                 self.get_or_create_test_user(),
                 disable_html_snapshot=False,
                 schedule_metadata_enrichment=False,
+                disable_auto_tags=False,
             )
 
     def test_create_bookmark_does_not_create_html_snapshot_if_disabled(self):
@@ -566,7 +567,25 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
                 self.get_or_create_test_user(),
                 disable_html_snapshot=True,
                 schedule_metadata_enrichment=False,
+                disable_auto_tags=False,
             )
+
+    def test_create_bookmark_with_disable_auto_tags_keeps_submitted_tags(self):
+        """客户端已含规则标签时，服务端不再补一遍。"""
+        self.authenticate()
+        profile = self.get_or_create_test_user().profile
+        profile.auto_tagging_rules = "example tag1"
+        profile.save()
+
+        data = {"url": "https://example.com/", "tag_names": ["mine"]}
+        self.post(
+            reverse("linkding:bookmark-list") + "?disable_auto_tags",
+            data,
+            status.HTTP_201_CREATED,
+        )
+
+        bookmark = Bookmark.objects.get(url=data["url"])
+        self.assertEqual(sorted(bookmark.tag_names), ["mine"])
 
     def test_create_snapshot_returns_conflict_when_automatic_snapshots_disabled(self):
         self.authenticate()
@@ -597,6 +616,23 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
         url = reverse("linkding:bookmark-create-snapshot", args=[bookmark.id])
         response = self.client.post(url)
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_patch_bookmark_with_disable_auto_tags_does_not_merge_rule_tags(self):
+        self.authenticate()
+        profile = self.get_or_create_test_user().profile
+        profile.auto_tagging_rules = "example tag1"
+        profile.save()
+
+        tag = self.setup_tag(name="mine")
+        bookmark = self.setup_bookmark(url="https://example.com/", tags=[tag])
+        self.patch(
+            reverse("linkding:bookmark-detail", args=[bookmark.id]) + "?disable_auto_tags",
+            {"title": "new title"},
+        )
+
+        bookmark.refresh_from_db()
+        self.assertEqual(bookmark.title, "new title")
+        self.assertEqual(sorted(bookmark.tag_names), ["mine"])
 
     def test_create_bookmark_with_same_url_updates_existing_bookmark(self):
         self.authenticate()
