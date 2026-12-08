@@ -272,15 +272,38 @@ def _apply_link_target(html_text, link_target):
     return str(soup)
 
 
-def _convert_markdown(markdown_text, renderer=None, link_target=None):
-    """复用现有 Markdown 扩展配置，返回清洗 + 链接化后的安全 HTML。"""
+def _convert_markdown(
+    markdown_text, renderer=None, link_target=None, tags=None, attrs=None
+):
+    """复用现有 Markdown 扩展配置，返回清洗 + 链接化后的安全 HTML。
+
+    `tags` / `attrs` 留空时用书签笔记那套 markdown 白名单；需要放宽（比如
+    release 说明允许 details/summary、表格、内联 SVG）时由调用方传入。
+    """
     if renderer is None:
         renderer = markdown.Markdown(extensions=["fenced_code", "nl2br"])
 
     as_html = renderer.convert(markdown_text)
     as_html = _rewrite_tasklist(as_html)
-    sanitized_html = bleach.clean(as_html, markdown_tags, markdown_attrs_with_class)
+    sanitized_html = bleach.clean(
+        as_html,
+        tags if tags is not None else markdown_tags,
+        attrs if attrs is not None else markdown_attrs_with_class,
+    )
     return _apply_link_target(linker.linkify(sanitized_html), link_target)
+
+
+def markdown_to_html(
+    markdown_text, tags=None, attrs=None, link_target=None, renderer=None
+):
+    """Markdown → 安全 HTML，允许调用方自定义标签白名单与扩展配置。"""
+    return _convert_markdown(
+        markdown_text,
+        renderer=renderer,
+        link_target=link_target,
+        tags=tags,
+        attrs=attrs,
+    )
 
 
 @register.simple_tag(name="markdown", takes_context=True)

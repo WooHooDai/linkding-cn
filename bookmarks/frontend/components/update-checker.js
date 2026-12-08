@@ -4,6 +4,9 @@ import { gettext } from "../utils/i18n.js";
 const CHECK_INTERVAL = 24 * 60 * 60 * 1000; // 24 hours
 const RETRY_INTERVAL = 60 * 60 * 1000; // 1 hour
 const STORAGE_KEY = "ld:update-checker";
+// 缓存结构变化时递增：旧缓存里的 release.html 可能是升级前的产物
+// （例如被转义成源码的 SVG），丢掉重取一次，避免一直显示旧的坏数据。
+const CACHE_VERSION = 2;
 
 // 版本信息由服务端查（/api/release-info/），浏览器不直连 GitHub：
 // 匿名 API 有频率限制，国内直连也不稳。
@@ -15,7 +18,16 @@ const RELEASE_API =
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    if (!raw) return {};
+    const state = JSON.parse(raw) || {};
+    if (state.v !== CACHE_VERSION) {
+      // 保留"已读版本"，让红点保持已读状态；release 与检查时间清空以便立即重取
+      return {
+        v: CACHE_VERSION,
+        dismissedVersion: state.dismissedVersion,
+      };
+    }
+    return state;
   } catch {
     return {};
   }
@@ -23,7 +35,7 @@ function loadState() {
 
 function saveState(state) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, v: CACHE_VERSION }));
   } catch {
     // ignore
   }

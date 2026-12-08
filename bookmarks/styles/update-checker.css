@@ -91,6 +91,119 @@
   li {
     margin-bottom: var(--unit-1);
   }
+
+  /* 折叠块：release 说明常用 details/summary 收起长列表 */
+  details {
+    margin-bottom: var(--unit-2);
+
+    & > summary {
+      cursor: pointer;
+      font-weight: 600;
+      list-style-position: inside;
+
+      &:hover {
+        color: var(--primary-text-color);
+      }
+    }
+
+    &[open] > summary {
+      margin-bottom: var(--unit-1);
+    }
+
+    /* 展开后的内容缩进一层，层次更清楚 */
+    & > *:not(summary) {
+      margin-left: var(--unit-2);
+    }
+  }
+
+  /* 内联 SVG 图标（octicon 这类）：跟随字号、用当前文字色 */
+  svg {
+    width: 1em;
+    height: 1em;
+    vertical-align: -0.125em;
+    fill: currentColor;
+    flex: none;
+  }
+
+  /* 表格 */
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin-bottom: var(--unit-2);
+  }
+
+  th,
+  td {
+    border: 1px solid var(--border-color);
+    padding: var(--unit-1) var(--unit-2);
+    text-align: left;
+  }
+
+  th {
+    background: var(--code-bg-color);
+    font-weight: 600;
+  }
+
+  img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  /* GitHub 的告警块（> [!TIP] / > [!NOTE] 等） */
+  .markdown-alert {
+    padding: var(--unit-1) var(--unit-2);
+    margin-bottom: var(--unit-2);
+    border-left: 3px solid var(--border-color);
+
+    & > *:first-child {
+      margin-top: 0;
+    }
+
+    & > *:last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  .markdown-alert-title {
+    display: flex;
+    align-items: center;
+    gap: var(--unit-1);
+    line-height: 1;
+    font-weight: 600;
+  }
+
+  .markdown-alert-tip {
+    border-left-color: var(--success-color);
+
+    .markdown-alert-title {
+      color: var(--success-color);
+    }
+  }
+
+  .markdown-alert-note,
+  .markdown-alert-important {
+    border-left-color: var(--primary-color);
+
+    .markdown-alert-title {
+      color: var(--primary-text-color);
+    }
+  }
+
+  .markdown-alert-warning {
+    border-left-color: var(--warning-color);
+
+    .markdown-alert-title {
+      color: var(--warning-color);
+    }
+  }
+
+  .markdown-alert-caution {
+    border-left-color: var(--error-color);
+
+    .markdown-alert-title {
+      color: var(--error-color);
+    }
+  }
 }
 
 .ld-update-modal-footer {
