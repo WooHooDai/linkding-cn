@@ -1,5 +1,7 @@
+from bs4 import BeautifulSoup
 from django.db import IntegrityError, transaction
 from django.test import TestCase
+from django.urls import reverse
 
 from bookmarks.forms import BookmarkBundleForm
 from bookmarks.models import BookmarkBundle, BookmarkSearch
@@ -223,6 +225,36 @@ class BundleTreeQueryTestCase(TestCase, BookmarkFactoryMixin):
         )
 
 
+class SidebarBundleCountsViewTestCase(TestCase, BookmarkFactoryMixin):
+    def setUp(self) -> None:
+        self.user = self.get_or_create_test_user()
+        self.client.force_login(self.user)
+
+    def test_sidebar_content_returns_filtered_bundle_counts(self):
+        music = self.setup_bundle(name="Music", any_tags="music")
+        videos = self.setup_bundle(name="Videos", any_tags="video", order=1)
+        music_tag = self.setup_tag(name="music")
+        video_tag = self.setup_tag(name="video")
+        self.setup_bookmark(title="Alpha song", tags=[music_tag])
+        self.setup_bookmark(title="Beta song", tags=[music_tag])
+        self.setup_bookmark(title="Alpha clip", tags=[video_tag])
+
+        response = self.client.get(
+            reverse("linkding:sidebar.content"),
+            {"ctx": "active", "modules": "bundles", "q": "song"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        soup = BeautifulSoup(response.content.decode(), "html.parser")
+        self.assertEqual(
+            soup.select_one(f"#bundle-total-{music.pk}").get_text(strip=True), "2"
+        )
+        # 别的过滤器只带自己的条件，不继承选中节点的标签
+        self.assertEqual(
+            soup.select_one(f"#bundle-total-{videos.pk}").get_text(strip=True), "0"
+        )
+
+
 class BundleTreeSidebarContextTestCase(TestCase, BookmarkFactoryMixin):
     def setUp(self) -> None:
         self.user = self.get_or_create_test_user()
@@ -250,6 +282,37 @@ class BundleTreeSidebarContextTestCase(TestCase, BookmarkFactoryMixin):
         self.assertFalse(hasattr(context.bundles[0], "items_total"))
         leaf = context.bundles[0].child_nodes[0]
         self.assertEqual(leaf.bookmarks_total, 1)
+
+    def test_counts_follow_current_search_filters(self):
+        music = self.setup_bundle(name="Music", any_tags="music")
+        videos = self.setup_bundle(name="Videos", any_tags="video", order=1)
+        music_tag = self.setup_tag(name="music")
+        video_tag = self.setup_tag(name="video")
+        self.setup_bookmark(title="Alpha song", tags=[music_tag])
+        self.setup_bookmark(title="Beta song", tags=[music_tag])
+        self.setup_bookmark(title="Alpha clip", tags=[video_tag])
+
+        context = BundlesContext(self.build_request(params={"q": "Alpha"}))
+
+        # 计数口径是「当前筛选条件下点进去会看到多少条」，不是全量总数
+        self.assertEqual(context.bundles[0].bookmarks_total, 1)
+        self.assertEqual(context.bundles[1].bookmarks_total, 1)
+
+    def test_counts_use_each_bundle_conditions_without_the_selected_bundle(self):
+        music = self.setup_bundle(name="Music", any_tags="music")
+        videos = self.setup_bundle(name="Videos", any_tags="video", order=1)
+        music_tag = self.setup_tag(name="music")
+        video_tag = self.setup_tag(name="video")
+        self.setup_bookmark(title="Alpha song", tags=[music_tag])
+        self.setup_bookmark(title="Alpha clip", tags=[video_tag])
+
+        # 选中 Music 时，Videos 的计数不应该继承 Music 的标签条件
+        context = BundlesContext(
+            self.build_request(params={"q": "Alpha", "bundle": music.pk})
+        )
+
+        self.assertEqual(context.bundles[0].bookmarks_total, 1)
+        self.assertEqual(context.bundles[1].bookmarks_total, 1)
 
     def test_selected_deep_bundle_marks_ancestors_for_expansion(self):
         group, _ = bundle_services.resolve_path(self.user, "Life")

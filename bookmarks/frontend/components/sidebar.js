@@ -953,9 +953,30 @@ async function loadSidebarContent(page) {
   const modules =
     placeholder.dataset.sidebarLazyModules || "domains,tags,bundles,summary";
   const fingerprint = placeholder.dataset.domainConfigFingerprint || "";
+  // 懒加载也要带上当前筛选条件：否则在带 q/日期/共享等条件的页面上
+  // 第一次打开侧边栏，标签、域名、过滤器计数会按全量算。
+  const sp = new URLSearchParams();
+  for (const [key, value] of new URLSearchParams(window.location.search)) {
+    if (
+      ![
+        "page",
+        "layout",
+        "node_id",
+        "ctx",
+        "modules",
+        "details",
+        "view_mode",
+      ].includes(key) &&
+      value
+    ) {
+      sp.set(key, value);
+    }
+  }
+  sp.set("ctx", ctx);
+  sp.set("modules", modules);
+  const paramsKey = sp.toString();
   const cacheKey =
-    `sidebar-content:${ctx}:${modules}` +
-    (fingerprint ? `:${fingerprint}` : "");
+    `sidebar-content:${paramsKey}` + (fingerprint ? `:${fingerprint}` : "");
 
   let html = null;
   try {
@@ -963,9 +984,6 @@ async function loadSidebarContent(page) {
   } catch {}
 
   if (html === null) {
-    const sp = new URLSearchParams();
-    sp.set("ctx", ctx);
-    sp.set("modules", modules);
     try {
       const resp = await fetch(`/sidebar-content?${sp.toString()}`);
       if (!resp.ok) return;

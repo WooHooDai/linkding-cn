@@ -310,6 +310,8 @@ def index(request: HttpRequest):
 # 页面里只渲染列表容器。片段与页面共用同一个地址，片段内的链接才不会再指回一个
 # 只有列表的端点（分页器按 request.path 生成链接）。
 LIST_PARTIAL_HEADER = "X-LD-List-Partial"
+# 片段响应头带回当前结果总数，前端据此同步标题里的 (N)，不必为这一个数字再拉整页
+BOOKMARKS_TOTAL_HEADER = "X-LD-Bookmarks-Total"
 
 
 def _is_list_partial_request(request: HttpRequest) -> bool:
@@ -329,6 +331,7 @@ def _render_list_partial(request: HttpRequest, bookmark_list):
     )
     # 同一个 URL 有两种表示，不能让缓存把片段发给整页导航
     response["Cache-Control"] = "no-store"
+    response[BOOKMARKS_TOTAL_HEADER] = str(bookmark_list.bookmarks_total)
     return response
 
 

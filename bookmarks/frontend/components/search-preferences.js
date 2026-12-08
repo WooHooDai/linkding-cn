@@ -1,5 +1,6 @@
 import { Behavior, registerBehavior } from "./runtime.js";
 import { refreshBookmarkList } from "../utils/list-refresh.js";
+import { refreshSidebarCounts } from "../utils/sidebar-refresh.js";
 
 // 面板里改完即生效：控件只负责写自己那个参数，静默 300ms 后一次性写进地址栏
 // 并刷新列表——日期这种几秒钟里要改四次的组合条件，因此只发一次请求。
@@ -123,7 +124,10 @@ class SearchPreferences extends Behavior {
     const current = window.location.pathname + window.location.search;
     if (next !== current) window.history.replaceState({}, "", next);
 
-    await refreshBookmarkList({ resetPage: true });
+    await Promise.all([
+      refreshBookmarkList({ resetPage: true }),
+      refreshSidebarCounts(),
+    ]);
     this.syncCreateBundleLink();
   }
 

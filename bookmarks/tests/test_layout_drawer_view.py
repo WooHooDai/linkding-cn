@@ -583,6 +583,8 @@ class LayoutListPartialViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertIsNone(soup.select_one("[data-layout-drawer]"))
         # 同一个 URL 有两种表示，别让缓存把片段发给整页导航
         self.assertIn("no-store", response.headers["Cache-Control"])
+        # 计数随片段一起回来，面板改筛选时标题不必等整页刷新
+        self.assertEqual(response.headers["X-LD-Bookmarks-Total"], "1")
 
     def test_group_by_date_marks_container(self):
         self.setup_bookmark()

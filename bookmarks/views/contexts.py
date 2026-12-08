@@ -280,6 +280,10 @@ def _bookmark_group_rank():
         return datetime.combine(day, datetime.min.time(), tzinfo=tz)
 
     return Case(
+        # 未来日期归入 this_week：_bookmark_group_key 的口径是「周一及以后」，
+        # 明天也会落进本周组；这里若先按 >= 今天算成 today，同一组会被拆成两份，
+        # 组计数与组头就对不上了
+        When(date_added__gte=at_midnight(today + timedelta(days=1)), then=2),
         When(date_added__gte=at_midnight(today), then=0),
         When(date_added__gte=at_midnight(today - timedelta(days=1)), then=1),
         When(
@@ -3232,13 +3236,21 @@ class BundlesContext:
         # 供需要"全部节点"的地方使用（如书签列表刷新的 bundle 计数流）
         self.flat = flat_bundles
         context = context_class(request)
+        # 计数是在当前筛选条件下的「点进去会看到多少条」：搜索词、共享/未读、
+        # 日期、维度等条件都要带上，只把 bundle 这一项换成该节点自己的条件。
+        # 分组节点的计数仍然为空——它只是子并集，不单独筛选书签。
+        search_preferences = getattr(
+            getattr(request, "user_profile", None), "search_preferences", {}
+        )
+        current_search = BookmarkSearch.from_request(
+            request, request.GET, search_preferences
+        )
         for bundle in flat_bundles:
             bundle.has_children = bool(bundle.child_nodes)
             if bundle.has_children:
-                # 分组是纯子并集，本身不筛选书签，所以不显示任何计数
                 bundle.bookmarks_total = None
             elif getattr(bundle, "show_count", True):
-                search = bundle.search_object
+                search = current_search.for_bundle(bundle)
                 queryset = context.get_bookmark_query_set(search)
                 bundle.bookmarks_total = queryset.count()
             else:
@@ -3269,6 +3281,24 @@ class BundlesContext:
         self.clear_bundle_url = (
             f"{request.path}?{encoded_clear}" if encoded_clear else request.path
         )
+
+    def suggestion_payload(self) -> list:
+        """搜索框 `~` 候选：整棵树拍平，带层级与计数。
+
+        侧边栏是懒加载的，树里的节点未必都渲染过，所以候选不从 DOM 里爬。
+        """
+        return [
+            {
+                "id": bundle.id,
+                "name": bundle.name,
+                "path": bundle.path,
+                "depth": bundle.depth,
+                "count": bundle.bookmarks_total,
+                "icon": bundle.icon or "",
+                "icon_name": bundle.icon_name or "",
+            }
+            for bundle in self.flat
+        ]
 
     @staticmethod
     def _flatten(nodes) -> list:

@@ -1,8 +1,15 @@
 // 列表局部刷新：请求页面自身 URL + X-LD-List-Partial，只换 #bookmark-list-container。
 // 分页链接按 request.path 生成，所以必须复用页面 URL，不能另开端点。
 const LIST_PARTIAL_HEADER = "X-LD-List-Partial";
+const BOOKMARKS_TOTAL_HEADER = "X-LD-Bookmarks-Total";
 let refreshSeq = 0;
 let activeController = null;
+
+function applyBookmarksTotal(value) {
+  const total = document.getElementById("bookmark-list-total");
+  if (!total || value === null || value === "") return;
+  total.textContent = `(${value})`;
+}
 
 export async function refreshBookmarkList({ resetPage = false } = {}) {
   const container = document.getElementById("bookmark-list-container");
@@ -24,6 +31,7 @@ export async function refreshBookmarkList({ resetPage = false } = {}) {
   activeController = controller;
 
   let html;
+  let bookmarksTotal;
   try {
     const response = await fetch(url, {
       headers: { [LIST_PARTIAL_HEADER]: "1" },
@@ -31,6 +39,7 @@ export async function refreshBookmarkList({ resetPage = false } = {}) {
       signal: controller.signal,
     });
     if (!response.ok) return false;
+    bookmarksTotal = response.headers.get(BOOKMARKS_TOTAL_HEADER);
     html = await response.text();
   } catch (error) {
     if (error.name !== "AbortError") console.error(error);
@@ -46,6 +55,7 @@ export async function refreshBookmarkList({ resetPage = false } = {}) {
   if (!next) return false;
 
   container.replaceWith(next);
+  applyBookmarksTotal(bookmarksTotal);
   document.dispatchEvent(new CustomEvent("bookmark-list-updated"));
   // 表格列宽按替换时的可用宽度算，切换视图后要等布局稳定再算一次
   requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
