@@ -1,3 +1,4 @@
+from bs4 import BeautifulSoup
 from django.test import TestCase
 from django.urls import reverse
 
@@ -61,12 +62,19 @@ class BundleEditViewTestCase(TestCase, BookmarkFactoryMixin):
             html,
         )
 
-        self.assertInHTML(
-            f'<input type="text" name="search" value="{bundle.search}" '
-            'autocomplete="off" placeholder=" " class="form-input" '
-            'maxlength="256" id="id_search">',
-            html,
+        # 搜索条件复用列表页的搜索框，值是组件属性而不是裸 input
+        search_field = BeautifulSoup(html, "html.parser").select_one(
+            'ld-search-autocomplete[input-name="search"]'
         )
+        self.assertIsNotNone(search_field)
+        self.assertEqual(search_field.get("input-value"), bundle.search)
+        self.assertEqual(search_field.get("suggest-scope"), "form")
+        self.assertTrue(search_field.has_attr("chips-enabled"))
+        # 组件自己持有唯一的 search 提交项，模板不能再渲染一个同名可见 input
+        search_inputs = BeautifulSoup(html, "html.parser").select(
+            'input[name="search"]'
+        )
+        self.assertEqual(search_inputs, [])  # 隐藏 input 由组件运行时创建
 
         self.assertInHTML(
             f"""
@@ -174,10 +182,11 @@ class BundleEditViewTestCase(TestCase, BookmarkFactoryMixin):
         html = response.content.decode()
 
         # 控件已经移除，存量参数在编辑页折成存在性语法，条件仍然可见可改
-        self.assertInHTML(
-            '<input type="text" name="search" maxlength="256" class="form-input" '
-            'autocomplete="off" placeholder=" " value="python -snapshot '
-            '+preview_image -favicon" id="id_search">',
-            html,
+        search_field = BeautifulSoup(html, "html.parser").select_one(
+            'ld-search-autocomplete[input-name="search"]'
+        )
+        self.assertIsNotNone(search_field)
+        self.assertEqual(
+            search_field.get("input-value"), "python -snapshot +preview_image -favicon"
         )
         self.assertNotIn('name="snapshot"', html)

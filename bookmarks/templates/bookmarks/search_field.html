@@ -1,18 +1,7 @@
 {% load i18n %}
 {# 书签页与高亮页共用的搜索输入：同一套 chips 行为、同一套提交按钮 #}
 {% if bundle_options %}{{ bundle_options|json_script:"ld-search-bundles" }}{% endif %}
-<ld-search-autocomplete
-  input-name="q"
-  input-placeholder="{{ search_placeholder }}"
-  input-value="{{ search_value }}"
-  target="{{ search_target|default:'_blank' }}"
-  mode="{{ search_mode|default:'' }}"
-  user="{{ search_user|default:'' }}"
-  shared="{{ search_shared|default:'' }}"
-  unread="{{ search_unread|default:'' }}"
-  {% if bundle_id %}bundle-id="{{ bundle_id }}"{% endif %}
-  {% if request.user_profile.enable_search_chips %}chips-enabled{% endif %}
-></ld-search-autocomplete>
+{% include 'bookmarks/search_query_field.html' with input_name='q' input_placeholder=search_placeholder input_value=search_value search_mode=mode search_user=search_user search_shared=search_shared search_unread=search_unread search_target=search_target chips_enabled=request.user_profile.enable_search_chips bundle_id=bundle_id %}
 <button type="submit" class="btn search-submit"
         aria-label="{% translate 'Search' %}" title="{% translate 'Search' %}">
   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" stroke-width="2"

@@ -137,10 +137,10 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         response = self.client.get(url)
 
         soup = self.make_soup(response.content.decode())
-        search_field = soup.select_one('input[name="search"]')
+        search_field = soup.select_one('ld-search-autocomplete[input-name="search"]')
         all_tags_field = soup.select_one('ld-tag-autocomplete[input-name="all_tags"]')
 
-        self.assertEqual(search_field.get("value"), "machine learning")
+        self.assertEqual(search_field.get("input-value"), "machine learning")
         self.assertEqual(all_tags_field.get("input-value"), "python ai")
 
     def test_should_keep_untagged_in_search_and_map_unread_to_filter(self):
@@ -149,12 +149,12 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         response = self.client.get(url)
 
         soup = self.make_soup(response.content.decode())
-        search_field = soup.select_one('input[name="search"]')
+        search_field = soup.select_one('ld-search-autocomplete[input-name="search"]')
         all_tags_field = soup.select_one('ld-tag-autocomplete[input-name="all_tags"]')
         unread_field = soup.select_one('input[name="unread"][value="yes"]')
 
         # 过滤器搜索与新引擎同语法，!untagged 这类条件不再被丢掉
-        self.assertEqual(search_field.get("value"), "python tutorial !untagged")
+        self.assertEqual(search_field.get("input-value"), "python tutorial !untagged")
         self.assertEqual(all_tags_field.get("input-value"), "")
         self.assertTrue(unread_field.has_attr("checked"))
 
@@ -162,10 +162,10 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         response = self.client.get(reverse("linkding:bundles.new"))
 
         soup = self.make_soup(response.content.decode())
-        search_field = soup.select_one('input[name="search"]')
+        search_field = soup.select_one('ld-search-autocomplete[input-name="search"]')
         all_tags_field = soup.select_one('ld-tag-autocomplete[input-name="all_tags"]')
 
-        self.assertIsNone(search_field.get("value"))
+        self.assertEqual(search_field.get("input-value"), "")
         self.assertEqual(all_tags_field.get("input-value"), "")
 
     def test_should_not_prefill_when_editing_existing_bundle(self):
@@ -182,10 +182,10 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         response = self.client.get(url)
 
         soup = self.make_soup(response.content.decode())
-        search_field = soup.select_one('input[name="search"]')
+        search_field = soup.select_one('ld-search-autocomplete[input-name="search"]')
         all_tags_field = soup.select_one('ld-tag-autocomplete[input-name="all_tags"]')
 
-        self.assertEqual(search_field.get("value"), "Tutorial")
+        self.assertEqual(search_field.get("input-value"), "Tutorial")
         self.assertEqual(all_tags_field.get("input-value"), "java spring")
 
     def test_should_show_correct_preview_with_prefilled_values(self):
@@ -253,9 +253,9 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         response = self.client.get(url)
 
         soup = self.make_soup(response.content.decode())
-        search_field = soup.select_one('input[name="search"]')
+        search_field = soup.select_one('ld-search-autocomplete[input-name="search"]')
         unread_field = soup.select_one('input[name="unread"][value="yes"]')
 
-        self.assertEqual(search_field.get("value"), "python +tag -hl")
+        self.assertEqual(search_field.get("input-value"), "python +tag -hl")
         # shared / unread 还有控件，继续走控件而不是语法
         self.assertTrue(unread_field.has_attr("checked"))

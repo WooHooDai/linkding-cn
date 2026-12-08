@@ -1,0 +1,16 @@
+{% load i18n %}
+{# 只有搜索输入本身：列表页的搜索框与过滤器编辑页的「搜索条件」共用一套 chips、语法提示与隐藏字段 #}
+{% translate 'Search words, #tags, or type / for conditions' as search_placeholder %}
+<ld-search-autocomplete
+  input-name="{{ input_name|default:'q' }}"
+  input-placeholder="{{ input_placeholder|default:search_placeholder }}"
+  input-value="{{ input_value|default_if_none:'' }}"
+  mode="{{ search_mode|default:'' }}"
+  user="{{ search_user|default:'' }}"
+  shared="{{ search_shared|default:'' }}"
+  unread="{{ search_unread|default:'' }}"
+  target="{{ search_target|default:'_blank' }}"
+  suggest-scope="{{ suggest_scope|default:'page' }}"
+  {% if chips_enabled %}chips-enabled{% endif %}
+  {% if bundle_id %}bundle-id="{{ bundle_id }}"{% endif %}
+></ld-search-autocomplete>

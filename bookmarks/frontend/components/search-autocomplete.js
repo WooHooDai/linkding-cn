@@ -1656,9 +1656,16 @@ export class SearchAutocomplete extends TurboLitElement {
         label: "+tag / -tag",
         description: gettext("Has it, or does not have it"),
       },
-      { insert: "~", label: "~", description: gettext("Pick a filter") },
       { insert: '"', label: '"…"', description: gettext("Match a phrase") },
     ];
+    // 表单里的这条查询只是一个字段，`~` 既没有候选也没有 bundle 参数可写
+    if (this.suggestScope !== "form") {
+      rows.splice(3, 0, {
+        insert: "~",
+        label: "~",
+        description: gettext("Pick a filter"),
+      });
+    }
     rows.forEach((row) => {
       row.type = "hint";
       row.index = nextIndex();
