@@ -6,8 +6,8 @@ params、defaults、__init__ 签名、user_params。漏掉一处不会报错，�
 「不限」——筛选条件凭空消失。判定逻辑、bundle 表单的标签文案、URL 参数白名单
 也各有一份。
 
-所以这里定义成数据：名字、标签、两套三态选项、判定方式、是否出现在面板与
-bundle、以及 `+`/`-` 存在性语法里叫什么。其余地方只许从这里派生。
+所以这里定义成数据：名字、标签、两套三态选项、判定方式、出现在哪些界面
+（surfaces）、以及 `+`/`-` 存在性语法里叫什么。其余地方只许从这里派生。
 """
 
 from dataclasses import dataclass
@@ -21,6 +21,12 @@ from django.utils.translation import gettext_lazy as _
 FILTER_ANY = "off"
 FILTER_YES = "yes"
 FILTER_NO = "no"
+
+# 维度出现在哪些界面。存在性语法（`+`/`-`）另由 syntax_name 声明，
+# 一个维度可以只在语法里存在，不再出现在任何表单控件上。
+SURFACE_FORM = "form"
+SURFACE_BUNDLE = "bundle"
+SURFACES = (SURFACE_FORM, SURFACE_BUNDLE)
 
 Choice = list
 
@@ -144,6 +150,12 @@ class Dimension:
     syntax_build_q: Callable[[bool, object], Q] | None = None
     # 面板表单里这几项是可选的（资源三项与高亮/批注）
     form_required: bool = True
+    # 出现在哪些界面。默认两处都有；某个界面退场时只改这里，
+    # 表单字段与模板分支都跟着消失。
+    surfaces: tuple[str, ...] = SURFACES
+
+    def on(self, surface: str) -> bool:
+        return surface in self.surfaces
 
     def apply(self, query_set: QuerySet, value: str, profile) -> QuerySet:
         if self.apply_override is not None:
@@ -187,6 +199,8 @@ DIMENSIONS: tuple[Dimension, ...] = (
         syntax_name="tag",
         apply_override=_apply_tagged,
         syntax_build_q=_tagged_syntax_q,
+        # 过滤器编辑页不再给这个控件：`+tag` / `-tag` 已经能表达，且能参与布尔组合
+        surfaces=(SURFACE_FORM,),
     ),
     Dimension(
         "highlight",
@@ -197,6 +211,7 @@ DIMENSIONS: tuple[Dimension, ...] = (
         help_text=_("Only show bookmarks with highlights, or only ones without."),
         syntax_name="hl",
         form_required=False,
+        surfaces=(SURFACE_FORM,),
     ),
     Dimension(
         "annotation",
@@ -207,6 +222,7 @@ DIMENSIONS: tuple[Dimension, ...] = (
         help_text=_("Only show bookmarks with annotations, or only ones without."),
         syntax_name="ann",
         form_required=False,
+        surfaces=(SURFACE_FORM,),
     ),
     Dimension(
         "snapshot",
@@ -217,6 +233,7 @@ DIMENSIONS: tuple[Dimension, ...] = (
         help_text=_("Only show bookmarks that have a snapshot, or only ones without."),
         syntax_name="snapshot",
         form_required=False,
+        surfaces=(SURFACE_FORM,),
     ),
     Dimension(
         "preview_image",
@@ -229,6 +246,7 @@ DIMENSIONS: tuple[Dimension, ...] = (
         ),
         syntax_name="preview_image",
         form_required=False,
+        surfaces=(SURFACE_FORM,),
     ),
     Dimension(
         "favicon",
@@ -240,6 +258,7 @@ DIMENSIONS: tuple[Dimension, ...] = (
         syntax_name="favicon",
         syntax_build_q=_favicon_syntax_q,
         form_required=False,
+        surfaces=(SURFACE_FORM,),
     ),
 )
 
@@ -251,9 +270,14 @@ def dimension(name: str) -> Dimension:
     return DIMENSION_BY_NAME[name]
 
 
+def dimension_names_for(surface: str) -> tuple[str, ...]:
+    """声明了该界面的维度名，顺序与注册表一致。"""
+    return tuple(d.name for d in DIMENSIONS if d.on(surface))
+
+
 def dimension_choices(name: str, surface: str) -> Choice:
     dim = dimension(name)
-    return list(dim.bundle_choices if surface == "bundle" else dim.form_choices)
+    return list(dim.bundle_choices if surface == SURFACE_BUNDLE else dim.form_choices)
 
 
 def dimension_field(name: str, surface: str):

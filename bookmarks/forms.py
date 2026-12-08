@@ -9,7 +9,9 @@ from django.utils.translation import gettext_lazy as _
 from bookmarks import table_columns
 from bookmarks.services.search_dimensions import (
     DIMENSION_NAMES,
+    SURFACE_BUNDLE,
     dimension_field,
+    dimension_names_for,
 )
 from bookmarks.models import (
     Bookmark,
@@ -24,9 +26,17 @@ from bookmarks.models import (
 )
 from bookmarks.services import auto_tagging, bundles
 from bookmarks.services.bookmarks import create_bookmark, update_bookmark
+from bookmarks.services.search_syntax import dimension_tokens
 from bookmarks.type_defs import HttpRequest
 from bookmarks.utils import extract_url, normalize_bundle_name
 from bookmarks.validators import BookmarkURLValidator
+
+# 过滤器表单上仍有控件的维度，以及只剩语法写法的维度。后者在老数据、
+# 老链接和 API 里还会以参数形式出现，读写两端都要能折成语法。
+BUNDLE_FORM_DIMENSIONS = dimension_names_for(SURFACE_BUNDLE)
+SYNTAX_ONLY_DIMENSIONS = tuple(
+    name for name in DIMENSION_NAMES if name not in BUNDLE_FORM_DIMENSIONS
+)
 
 
 class CustomErrorList(ErrorList):
@@ -250,6 +260,8 @@ class BookmarkBundleForm(forms.ModelForm):
     snapshot = dimension_field("snapshot", "bundle")
     preview_image = dimension_field("preview_image", "bundle")
     favicon = dimension_field("favicon", "bundle")
+    # 过滤器表单上真正存在的三态维度；注册表里没声明 bundle 的会被摘掉
+    DIMENSION_FIELDS = dimension_names_for(SURFACE_BUNDLE)
 
     parent_path = forms.CharField(
         required=False,
@@ -292,9 +304,6 @@ class BookmarkBundleForm(forms.ModelForm):
             "view_mode",
             "table_columns",
             "sort",
-            "shared",
-            "unread",
-            "tagged",
             "date_filter_by",
             "date_filter_type",
             "date_filter_start",
@@ -306,6 +315,9 @@ class BookmarkBundleForm(forms.ModelForm):
     def __init__(self, *args, user=None, **kwargs):
         self.user = user
         super().__init__(*args, **kwargs)
+
+        for name in set(DIMENSION_NAMES) - set(self.DIMENSION_FIELDS):
+            self.fields.pop(name, None)
 
         # 新建时筛选条件开关默认关闭；模型层默认 True 只是方便脚本直接写条件
         if not self.is_bound and not self.instance.pk:
@@ -348,11 +360,22 @@ class BookmarkBundleForm(forms.ModelForm):
             ]
 
         # 优先使用非空search_params
-        params = getattr(self.instance, "search_params", None)
+        params = dict(getattr(self.instance, "search_params", None) or {})
         if params:
             for field_name, value in params.items():
                 if field_name in self.fields:
                     self.fields[field_name].initial = value
+
+            # 迁移、旧数据或 API 写入都可能留下已摘掉的维度键：打开编辑页时
+            # 折成存在性语法放进搜索框，条件才看得见、也改得动
+            folded = dimension_tokens(params, names=SYNTAX_ONLY_DIMENSIONS)
+            if folded:
+                base = self.initial.get("search") or self.instance.search or ""
+                merged = " ".join([base, *folded]).strip()[:256]
+                # 模型表单的初值优先读 form.initial（由 instance 生成），
+                # 只改 fields[...].initial 会被它盖过去
+                self.initial["search"] = merged
+                self.fields["search"].initial = merged
             return
 
         # 否则，使用默认值
@@ -502,7 +525,7 @@ class BookmarkBundleForm(forms.ModelForm):
             "date_filter_start",
             "date_filter_end",
             "date_filter_relative_string",
-            *DIMENSION_NAMES,
+            *self.DIMENSION_FIELDS,
         ]
 
         for field_name in search_field_names:
@@ -522,6 +545,14 @@ class BookmarkBundleForm(forms.ModelForm):
                     )
 
         instance.search_params = search_params
+
+        # 表单已经没有这些维度的控件，但老页面、老链接和 API 仍可能提交它们：
+        # 折成语法追加进搜索串，条件不会因为字段缺席而静默消失
+        folded = dimension_tokens(self.data, names=SYNTAX_ONLY_DIMENSIONS)
+        if folded:
+            instance.search = " ".join(
+                part for part in [instance.search.strip(), *folded] if part
+            )[:256]
 
         if commit:
             instance.save()

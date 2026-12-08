@@ -161,8 +161,8 @@ class BundleEditViewTestCase(TestCase, BookmarkFactoryMixin):
         self.assertIn(bookmark2.title, response.content.decode())
         self.assertNotIn(bookmark3.title, response.content.decode())
 
-    def test_should_render_edit_form_with_prefilled_asset_filter_fields(self):
-        bundle = self.setup_bundle(name="Asset Bundle")
+    def test_should_render_edit_form_with_folded_asset_filter_params(self):
+        bundle = self.setup_bundle(name="Asset Bundle", search="python")
         bundle.search_params = {
             "snapshot": BookmarkSearch.FILTER_ASSET_NO,
             "preview_image": BookmarkSearch.FILTER_ASSET_YES,
@@ -173,15 +173,11 @@ class BundleEditViewTestCase(TestCase, BookmarkFactoryMixin):
         response = self.client.get(reverse("linkding:bundles.edit", args=[bundle.id]))
         html = response.content.decode()
 
+        # 控件已经移除，存量参数在编辑页折成存在性语法，条件仍然可见可改
         self.assertInHTML(
-            '<input type="radio" name="snapshot" value="no" checked id="id_snapshot_2">',
+            '<input type="text" name="search" maxlength="256" class="form-input" '
+            'autocomplete="off" placeholder=" " value="python -snapshot '
+            '+preview_image -favicon" id="id_search">',
             html,
         )
-        self.assertInHTML(
-            '<input type="radio" name="preview_image" value="yes" checked id="id_preview_image_1">',
-            html,
-        )
-        self.assertInHTML(
-            '<input type="radio" name="favicon" value="no" checked id="id_favicon_2">',
-            html,
-        )
+        self.assertNotIn('name="snapshot"', html)

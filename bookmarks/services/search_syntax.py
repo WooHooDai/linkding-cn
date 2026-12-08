@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from django.utils.translation import gettext_lazy as _
 
-from bookmarks.services.search_dimensions import DIMENSIONS
+from bookmarks.services.search_dimensions import DIMENSIONS, FILTER_NO, FILTER_YES
 
 
 @dataclass(frozen=True)
@@ -91,6 +91,25 @@ DIMENSION_PRESENCE_NAMES = tuple(presence.name for presence in _DIMENSION_PRESEN
 
 FIELD_NAMES = tuple(field.name for field in SEARCH_FIELDS)
 KEYWORD_NAMES = tuple(keyword.name for keyword in SEARCH_KEYWORDS)
+
+
+def dimension_tokens(values, names=None) -> list[str]:
+    """把「有/无」维度的取值折成存在性语法。
+
+    过滤器编辑页不再给这些控件（`+tag` / `-hl` 这类写法直接表达同一条条件，
+    还能参与布尔组合），但存量过滤器与「从当前筛选新建过滤器」的链接里
+    仍会带着 `tagged=yes` 这样的参数。折成语法写进搜索串，判定走同一条路径，
+    条件不会静默消失。
+    """
+    tokens = []
+    for dim in DIMENSIONS:
+        if not dim.syntax_name or (names is not None and dim.name not in names):
+            continue
+        value = values.get(dim.name)
+        if value not in (FILTER_YES, FILTER_NO):
+            continue
+        tokens.append(("+" if value == FILTER_YES else "-") + dim.syntax_name)
+    return tokens
 
 
 def search_syntax_payload() -> dict:

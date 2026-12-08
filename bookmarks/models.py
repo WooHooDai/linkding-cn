@@ -25,8 +25,11 @@ from bookmarks import table_columns
 from bookmarks.services.search_dimensions import (
     DIMENSION_NAMES,
     FILTER_ANY,
+    SURFACE_BUNDLE,
+    SURFACE_FORM,
     dimension_choices,
     dimension_field,
+    dimension_names_for,
 )
 from bookmarks.utils import extract_hostname, normalize_url, unique
 from bookmarks.validators import BookmarkURLValidator
@@ -1238,6 +1241,9 @@ class BookmarkSearchForm(forms.Form):
     favicon = dimension_field("favicon", "form")
     highlight = dimension_field("highlight", "form")
     annotation = dimension_field("annotation", "form")
+    # 面板上真正存在的三态维度。注册表里没声明 form 的，实例化时从 fields 里摘掉，
+    # 模板里 `'x' in preferences_form.editable_fields` 之类的分支随之失效。
+    DIMENSION_FIELDS = dimension_names_for(SURFACE_FORM)
 
     def __init__(
         self,
@@ -1249,6 +1255,9 @@ class BookmarkSearchForm(forms.Form):
         editable_fields = editable_fields or []
         self.editable_fields = editable_fields
 
+        for name in set(DIMENSION_NAMES) - set(self.DIMENSION_FIELDS):
+            self.fields.pop(name, None)
+
         # set choices for user field if users are provided
         if users:
             user_choices = [(user.username, user.username) for user in users]
@@ -1256,6 +1265,9 @@ class BookmarkSearchForm(forms.Form):
             self.fields["user"].choices = user_choices
 
         for param in search.params:
+            if param not in self.fields:
+                continue
+
             # set initial values for modified params
             if param in ["date_filter_start", "date_filter_end"]:
                 value = getattr(search, param)

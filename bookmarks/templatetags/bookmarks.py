@@ -6,10 +6,29 @@ from bookmarks.models import (
     BookmarkSearchForm,
     User,
 )
-from bookmarks.services.search_dimensions import DIMENSION_NAMES
+from bookmarks.services.search_dimensions import (
+    DIMENSION_NAMES,
+    SURFACE_FORM,
+    dimension_names_for,
+)
 from bookmarks.utils import parse_relative_date_string
 
 register = template.Library()
+
+# 面板上可编辑的维度完全由注册表决定：某个维度不再出现在 form 界面时，
+# 这里和模板里的 `{% if %}` 一起失效，不需要再改第二处。
+PANEL_DIMENSION_NAMES = dimension_names_for(SURFACE_FORM)
+# 回收站只留前三个，且同样受注册表约束
+TRASH_PANEL_DIMENSION_NAMES = tuple(
+    name for name in ("shared", "unread", "tagged") if name in PANEL_DIMENSION_NAMES
+)
+DATE_FILTER_NAMES = [
+    "date_filter_by",
+    "date_filter_type",
+    "date_filter_start",
+    "date_filter_end",
+    "date_filter_relative_string",
+]
 
 
 @register.inclusion_tag(
@@ -21,28 +40,15 @@ def bookmark_search(context, search: BookmarkSearch, mode: str = ""):
     if mode == "shared":
         preferences_form = BookmarkSearchForm(
             search,
-            editable_fields=[
-                "health_status",
-                "date_filter_by",
-                "date_filter_type",
-                "date_filter_start",
-                "date_filter_end",
-                "date_filter_relative_string",
-            ],
+            editable_fields=["health_status", *DATE_FILTER_NAMES],
         )
     elif mode == "trash":
         preferences_form = BookmarkSearchForm(
             search,
             editable_fields=[
-                "shared",
-                "unread",
-                "tagged",
+                *TRASH_PANEL_DIMENSION_NAMES,
                 "health_status",
-                "date_filter_by",
-                "date_filter_type",
-                "date_filter_start",
-                "date_filter_end",
-                "date_filter_relative_string",
+                *DATE_FILTER_NAMES,
             ],
         )
         deleted_date_label = _("Date deleted")
@@ -60,17 +66,9 @@ def bookmark_search(context, search: BookmarkSearch, mode: str = ""):
         preferences_form = BookmarkSearchForm(
             search,
             editable_fields=[
-                "shared",
-                "unread",
-                "tagged",
-                "highlight",
-                "annotation",
+                *PANEL_DIMENSION_NAMES,
                 "health_status",
-                "date_filter_by",
-                "date_filter_type",
-                "date_filter_start",
-                "date_filter_end",
-                "date_filter_relative_string",
+                *DATE_FILTER_NAMES,
             ],
         )
 

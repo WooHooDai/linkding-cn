@@ -15,7 +15,12 @@ from bookmarks import table_columns
 from bookmarks.services import bundles
 from bookmarks.services.bundles import BundleMoveError
 from bookmarks.services.icon_loader import PRESET_ICON_NAMES
-from bookmarks.services.search_dimensions import DIMENSION_NAMES
+from bookmarks.services.search_dimensions import (
+    DIMENSION_NAMES,
+    SURFACE_BUNDLE,
+    dimension_names_for,
+)
+from bookmarks.services.search_syntax import dimension_tokens
 from bookmarks.services.search_query_parser import (
     AndExpression,
     SearchQueryParseError,
@@ -28,6 +33,12 @@ from bookmarks.utils import parse_relative_date_string
 from bookmarks.views import access
 from bookmarks.views import health_check as health_check_views
 from bookmarks.views.contexts import ActiveBookmarkListContext
+
+# 过滤器表单上仍有控件的维度；其余维度的地址栏参数要折成存在性语法
+BUNDLE_DIMENSION_NAMES = dimension_names_for(SURFACE_BUNDLE)
+SYNTAX_ONLY_DIMENSION_NAMES = [
+    name for name in DIMENSION_NAMES if name not in BUNDLE_DIMENSION_NAMES
+]
 
 
 @login_required
@@ -228,6 +239,15 @@ def _handle_edit(request: HttpRequest, template: str, bundle: BookmarkBundle = N
             if param_value:
                 initial_data[field] = param_value
 
+        # 表单上已经没有这些维度控件了（`+tag` / `-hl` 语法替它们），但地址栏里
+        # 仍可能带着参数，比如「从当前筛选新建过滤器」。折成语法写进搜索串，
+        # 否则这几个条件会被静默丢掉
+        tokens = dimension_tokens(request.GET, names=SYNTAX_ONLY_DIMENSION_NAMES)
+        if tokens:
+            initial_data["search"] = " ".join(
+                part for part in [initial_data.get("search", ""), *tokens] if part
+            )
+
         # 从搜索栏「存为过滤器」进来时，查询参数就是筛选条件，开关直接打开
         filter_fields = {
             "search",
@@ -235,7 +255,7 @@ def _handle_edit(request: HttpRequest, template: str, bundle: BookmarkBundle = N
             "all_tags",
             "excluded_tags",
             "date_filter_by",
-            *DIMENSION_NAMES,
+            *BUNDLE_DIMENSION_NAMES,
         }
         if any(
             initial_data.get(field) not in (None, "", "off") for field in filter_fields

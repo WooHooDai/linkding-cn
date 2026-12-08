@@ -14,7 +14,12 @@ from bookmarks.services.search_dimensions import (
     FILTER_ANY,
     FILTER_NO,
     FILTER_YES,
+    SURFACE_BUNDLE,
+    SURFACE_FORM,
+    SURFACES,
     DIMENSIONS,
+    dimension,
+    dimension_names_for,
     syntax_dimension,
 )
 
@@ -37,18 +42,26 @@ class SearchDimensionRegistryTestCase(TestCase):
         with self.assertRaises(TypeError):
             BookmarkSearch(not_a_dimension=FILTER_YES)
 
-    def test_form_fields_exist_for_every_dimension(self):
+    def test_form_fields_follow_declared_surfaces(self):
+        # 某个界面是否出现这个维度，只有一个答案：注册表的 surfaces
         search_form = BookmarkSearchForm(BookmarkSearch())
         bundle_form = BookmarkBundleForm()
         for name in DIMENSION_NAMES:
-            self.assertIn(name, search_form.fields)
-            self.assertIn(name, bundle_form.fields)
+            dim = dimension(name)
+            self.assertEqual(name in search_form.fields, dim.on(SURFACE_FORM))
+            self.assertEqual(name in bundle_form.fields, dim.on(SURFACE_BUNDLE))
 
     def test_form_and_bundle_choices_both_carry_three_states(self):
         search_form = BookmarkSearchForm(BookmarkSearch())
         bundle_form = BookmarkBundleForm()
         for name in DIMENSION_NAMES:
-            for field in (search_form.fields[name], bundle_form.fields[name]):
+            fields = []
+            if name in search_form.fields:
+                fields.append(search_form.fields[name])
+            if name in bundle_form.fields:
+                fields.append(bundle_form.fields[name])
+            self.assertTrue(fields, f"{name} 在两个界面都没有字段")
+            for field in fields:
                 values = [value for value, _label in field.choices]
                 self.assertEqual(values, [FILTER_ANY, FILTER_YES, FILTER_NO])
 
@@ -70,8 +83,14 @@ class SearchDimensionRegistryTestCase(TestCase):
 
     def test_bundle_filter_keys_come_from_the_registry(self):
         form = BookmarkBundleForm()
-        # bundle 的保存白名单与 Meta.fields 都要覆盖全部维度
-        self.assertLessEqual(set(DIMENSION_NAMES), set(form.fields))
+        # bundle 的保存白名单与 Meta.fields 只覆盖声明了 bundle 的维度
+        bundle_names = dimension_names_for(SURFACE_BUNDLE)
+        self.assertLessEqual(set(bundle_names), set(form.fields))
         self.assertTrue(
             all(getattr(dimension, "help_text", None) for dimension in DIMENSIONS)
         )
+
+    def test_surfaces_only_carry_known_values(self):
+        for dim in DIMENSIONS:
+            self.assertTrue(dim.surfaces, f"{dim.name} 没有声明任何界面")
+            self.assertLessEqual(set(dim.surfaces), set(SURFACES))

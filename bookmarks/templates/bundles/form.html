@@ -138,8 +138,8 @@
 
 <div class="form-group {% if form.search.errors %}has-error{% endif %}">
   <div class="bundle-label-row">
-    <label for="{{ form.search.id_for_label }}" class="form-label">{% translate "Search terms" %}</label>
-    {% translate 'Search terms that must appear in the bookmark.' as bundle_help %}
+    <label for="{{ form.search.id_for_label }}" class="form-label">{% translate "Search query" %}</label>
+    {% translate 'The same syntax as the search bar: words, "phrases", +tag / -tag, field:value, and or / not.' as bundle_help %}
       {% include "bundles/help.html" with text=bundle_help %}
   </div>
   {% formfield form.search class="form-input" autocomplete="off" placeholder=" " %}
@@ -203,12 +203,6 @@
 
 {% include "bundles/segment.html" with field=form.shared hide_help=True %}
 {% include "bundles/segment.html" with field=form.unread hide_help=True %}
-{% include "bundles/segment.html" with field=form.tagged hide_help=True %}
-{% include "bundles/segment.html" with field=form.highlight hide_help=True %}
-
-<div ld-annotation-filter>
-  {% include "bundles/segment.html" with field=form.annotation hide_help=True %}
-</div>
 
 {# Date filter fields #}
 <div ld-date-filter-fields>
@@ -271,10 +265,6 @@
     <input type="hidden" name="date_filter_relative_string" value="{{ form.date_filter_relative_string.value|default:'' }}">
   </div>
 </div>
-
-{% include "bundles/segment.html" with field=form.snapshot hide_help=True %}
-{% include "bundles/segment.html" with field=form.preview_image hide_help=True %}
-{% include "bundles/segment.html" with field=form.favicon hide_help=True %}
   </div>
 </div>
 

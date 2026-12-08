@@ -180,6 +180,9 @@ export class SearchAutocomplete extends TurboLitElement {
     unread: { type: String },
     target: { type: String },
     chipsEnabled: { type: Boolean, attribute: "chips-enabled" },
+    // 候选作用域：page 是列表页那套（标签/历史/书签），form 只给表单用
+    // 语法类候选（字段/维度/标签），不带历史与书签跳转
+    suggestScope: { type: String, attribute: "suggest-scope" },
     isFocus: { state: true },
     isOpen: { state: true },
     suggestions: { state: true },
@@ -197,6 +200,7 @@ export class SearchAutocomplete extends TurboLitElement {
     this.unread = "";
     this.target = "_blank";
     this.chipsEnabled = false;
+    this.suggestScope = "page";
     this.isFocus = false;
     this.isOpen = false;
     this.suggestions = {
@@ -227,7 +231,10 @@ export class SearchAutocomplete extends TurboLitElement {
     this.style.setProperty("--menu-max-height", "400px");
     this.field = this.querySelector(".form-autocomplete-input");
     this.editor = this.querySelector(".search-token-editor");
-    this.hiddenInput = this.querySelector("input[name='q']");
+    // 隐藏字段按 input-name 找：同一套组件要能挂到 q，也要能挂到 bundle 表单的 search
+    this.hiddenInput =
+      this.querySelector(`input[name="${this.inputName || "q"}"]`) ||
+      this.querySelector("input[name='q']");
     this.menu = this.querySelector(".menu");
     this.searchHistory.pushCurrent();
 
@@ -240,7 +247,7 @@ export class SearchAutocomplete extends TurboLitElement {
 
     // 尾随空格只是分隔符，别跟着 q 一起进地址栏
     this.closest("form")?.addEventListener("submit", () => {
-      this.hiddenInput.value = this.text.trim();
+      this.writeHiddenInput({ trim: true });
     });
 
     this.positionController = new PositionController({
@@ -274,9 +281,25 @@ export class SearchAutocomplete extends TurboLitElement {
     return this.segments.reduce((total, segment) => total + segment.value.length, 0);
   }
 
+  // 真正提交到服务端的查询串。bundle 胶囊在编辑器里占位置，但不进 q；
+  // 其余情况与编辑器文本一致（只有 ~ 语法上线后两者才会分叉）
+  queryText() {
+    return this.segments.map((segment) => segment.value).join("");
+  }
+
+  // 把查询串写回隐藏字段，值真变了才派发 input —— 表单预览、
+  // 地址栏同步都靠这个事件，而不是靠调用方自己去调同步函数
+  writeHiddenInput({ trim = false } = {}) {
+    if (!this.hiddenInput) return;
+    const value = trim ? this.queryText().trim() : this.queryText();
+    if (this.hiddenInput.value === value) return;
+    this.hiddenInput.value = value;
+    this.hiddenInput.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
   syncQuery() {
     this.text = this.segments.map((segment) => segment.value).join("");
-    if (this.hiddenInput) this.hiddenInput.value = this.text;
+    this.writeHiddenInput();
     if (this.editor) {
       this.editor.dataset.empty = this.text.length ? "false" : "true";
     }
@@ -599,7 +622,7 @@ export class SearchAutocomplete extends TurboLitElement {
 
   restoreHistory(text) {
     this.setQuery(text, { commit: true });
-    this.hiddenInput.value = text;
+    this.writeHiddenInput();
     this.editor.focus();
     this.setCaret(text.length);
     this.editor.scrollLeft = this.editor.scrollWidth;
@@ -1435,17 +1458,20 @@ export class SearchAutocomplete extends TurboLitElement {
     }
 
     const query = this.text.trim();
-    const recentSearches = this.searchHistory
-      .getRecentSearches(query, 5)
-      .map((value) => ({
-        type: "search",
-        index: nextIndex(),
-        label: value,
-        value,
-      }));
+    // 表单里这条查询只是过滤器的一个字段，历史与书签跳转既帮不上忙
+    // （选了书签会跳出表单），也没有对应的整条查询可记
+    const formScope = this.suggestScope === "form";
+    const recentSearches = formScope
+      ? []
+      : this.searchHistory.getRecentSearches(query, 5).map((value) => ({
+          type: "search",
+          index: nextIndex(),
+          label: value,
+          value,
+        }));
 
     let bookmarks = [];
-    if (query && query.length >= 3) {
+    if (!formScope && query && query.length >= 3) {
       const path = this.mode ? `/${this.mode}` : "";
       const suggestionSearch = {
         user: this.user,

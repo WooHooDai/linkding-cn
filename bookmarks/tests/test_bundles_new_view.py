@@ -203,41 +203,34 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertNotContains(response, bookmark2.title)
         self.assertNotContains(response, bookmark3.title)
 
-    def test_should_default_bundle_asset_filters_to_off_in_expected_order(self):
+    def test_should_not_render_presence_controls_anymore(self):
         response = self.client.get(reverse("linkding:bundles.new"))
         soup = self.make_soup(response.content.decode())
 
-        # 标签文案随 i18n 变化，改用 label id 检查渲染顺序
-        html = response.content.decode()
-        self.assertLess(
-            html.index("id_snapshot-label"),
-            html.index("id_preview_image-label"),
-        )
-        self.assertLess(
-            html.index("id_preview_image-label"),
-            html.index("id_favicon-label"),
-        )
-
-        self.assertTrue(
-            soup.select_one('input[name="snapshot"][value="off"]').has_attr(
-                "checked"
+        # 这些「有/无」条件改由搜索语法表达（`+tag` / `-hl` / `+snapshot` …）
+        for name in [
+            "tagged",
+            "highlight",
+            "annotation",
+            "snapshot",
+            "preview_image",
+            "favicon",
+        ]:
+            self.assertIsNone(
+                soup.select_one(f'input[name="{name}"]'),
+                f"{name} 控件应当已经从过滤器表单移除",
             )
-        )
-        self.assertTrue(
-            soup.select_one('input[name="preview_image"][value="off"]').has_attr(
-                "checked"
-            )
-        )
-        self.assertTrue(
-            soup.select_one('input[name="favicon"][value="off"]').has_attr("checked")
-        )
+        # 共享与未读没有对应的存在性写法，控件保留
+        self.assertIsNotNone(soup.select_one('input[name="shared"]'))
+        self.assertIsNotNone(soup.select_one('input[name="unread"]'))
 
-    def test_should_persist_asset_filters_in_search_params(self):
+    def test_should_fold_presence_params_into_search_query(self):
         form_data = self.create_form_data(
             {
-                "snapshot": BookmarkSearch.FILTER_ASSET_NO,
-                "preview_image": BookmarkSearch.FILTER_ASSET_YES,
-                "favicon": BookmarkSearch.FILTER_ASSET_NO,
+                "search": "python",
+                "tagged": BookmarkSearch.FILTER_TAGGED_TAGGED,
+                "highlight": "no",
+                "snapshot": "no",
             }
         )
 
@@ -246,12 +239,23 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertRedirects(response, reverse("linkding:bundles.index"))
 
         bundle = BookmarkBundle.objects.get(name=form_data["name"])
-        self.assertEqual(
-            bundle.search_params["snapshot"], BookmarkSearch.FILTER_ASSET_NO
+        # 表单已经不认这些键，保存时不会写回 search_params
+        self.assertNotIn("tagged", bundle.search_params)
+        self.assertNotIn("highlight", bundle.search_params)
+        self.assertNotIn("snapshot", bundle.search_params)
+        # 条件本身没有丢：折成存在性语法进了搜索串
+        self.assertEqual(bundle.search, "python +tag -hl -snapshot")
+
+    def test_should_fold_presence_params_from_create_bundle_link(self):
+        url = reverse("linkding:bundles.new") + "?" + urlencode(
+            {"q": "python", "tagged": "yes", "highlight": "no", "unread": "yes"}
         )
-        self.assertEqual(
-            bundle.search_params["preview_image"], BookmarkSearch.FILTER_ASSET_YES
-        )
-        self.assertEqual(
-            bundle.search_params["favicon"], BookmarkSearch.FILTER_ASSET_NO
-        )
+        response = self.client.get(url)
+
+        soup = self.make_soup(response.content.decode())
+        search_field = soup.select_one('input[name="search"]')
+        unread_field = soup.select_one('input[name="unread"][value="yes"]')
+
+        self.assertEqual(search_field.get("value"), "python +tag -hl")
+        # shared / unread 还有控件，继续走控件而不是语法
+        self.assertTrue(unread_field.has_attr("checked"))
