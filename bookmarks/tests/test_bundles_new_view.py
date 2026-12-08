@@ -259,3 +259,36 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertEqual(search_field.get("input-value"), "python +tag -hl")
         # shared / unread 还有控件，继续走控件而不是语法
         self.assertTrue(unread_field.has_attr("checked"))
+
+    def test_should_prefill_health_status_from_create_bundle_link(self):
+        url = reverse("linkding:bundles.new") + "?" + urlencode(
+            {"q": "python", "health_status": "ok,dead"}
+        )
+        response = self.client.get(url)
+
+        soup = self.make_soup(response.content.decode())
+        health_values = [
+            checkbox["value"]
+            for checkbox in soup.select('input[name="health_status"]')
+            if checkbox.has_attr("checked")
+        ]
+        self.assertEqual(health_values, ["ok", "dead"])
+        # 带条件进来时筛选开关必须直接打开，否则预填的条件不会生效
+        self.assertTrue(
+            soup.select_one('input[name="filters_enabled"]').has_attr("checked")
+        )
+
+    def test_should_save_and_count_health_status_filter(self):
+        form_data = self.create_form_data(
+            {
+                "filters_enabled": "on",
+                "health_status": ["ok", "dead"],
+            }
+        )
+
+        response = self.client.post(reverse("linkding:bundles.new"), form_data)
+
+        self.assertRedirects(response, reverse("linkding:bundles.index"))
+        bundle = BookmarkBundle.objects.get(name=form_data["name"])
+        self.assertEqual(bundle.search_params["health_status"], ["ok", "dead"])
+        self.assertTrue(bundle.has_filter())

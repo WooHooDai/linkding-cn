@@ -18,6 +18,7 @@ from bookmarks.models import (
     BookmarkBundle,
     BookmarkSearch,
     BookmarkSearchForm,
+    HEALTH_STATUS_CHOICES,
     Tag,
     UserProfile,
     build_tag_string,
@@ -226,6 +227,13 @@ class BookmarkBundleForm(forms.ModelForm):
     shared = dimension_field("shared", "bundle")
     unread = dimension_field("unread", "bundle")
     tagged = dimension_field("tagged", "bundle")
+    health_status = forms.MultipleChoiceField(
+        required=False,
+        choices=HEALTH_STATUS_CHOICES,
+        widget=forms.CheckboxSelectMultiple,
+        label=_("Health status"),
+        help_text=_("Select the health statuses to include; leave empty for any."),
+    )
     date_filter_by = forms.ChoiceField(
         choices=BookmarkSearchForm.FILTER_DATE_BY_CHOICES,
         widget=forms.Select,
@@ -304,6 +312,7 @@ class BookmarkBundleForm(forms.ModelForm):
             "view_mode",
             "table_columns",
             "sort",
+            "health_status",
             "date_filter_by",
             "date_filter_type",
             "date_filter_start",
@@ -314,13 +323,19 @@ class BookmarkBundleForm(forms.ModelForm):
 
     def __init__(self, *args, user=None, **kwargs):
         self.user = user
+        initial = kwargs.get("initial") or {}
         super().__init__(*args, **kwargs)
 
         for name in set(DIMENSION_NAMES) - set(self.DIMENSION_FIELDS):
             self.fields.pop(name, None)
 
-        # 新建时筛选条件开关默认关闭；模型层默认 True 只是方便脚本直接写条件
-        if not self.is_bound and not self.instance.pk:
+        # 新建时筛选条件开关默认关闭；模型层默认 True 只是方便脚本直接写条件。
+        # 从「存为过滤器」等入口带来的 initial 明确打开了开关时，不能被默认值覆盖。
+        if (
+            not self.is_bound
+            and not self.instance.pk
+            and "filters_enabled" not in initial
+        ):
             self.initial["filters_enabled"] = False
 
         # 层级字段：新建时为空（根级），编辑时回填当前父级路径
@@ -382,6 +397,7 @@ class BookmarkBundleForm(forms.ModelForm):
         defaults = BookmarkSearch.defaults
         for field_name in [
             "sort",
+            "health_status",
             "date_filter_by",
             "date_filter_type",
             *DIMENSION_NAMES,
@@ -520,6 +536,7 @@ class BookmarkBundleForm(forms.ModelForm):
         search_params = {}
         search_field_names = [
             "sort",
+            "health_status",
             "date_filter_by",
             "date_filter_type",
             "date_filter_start",

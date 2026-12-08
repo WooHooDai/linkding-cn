@@ -223,6 +223,17 @@ def _handle_edit(request: HttpRequest, template: str, bundle: BookmarkBundle = N
         if unread_param:
             initial_data["unread"] = unread_param
 
+        # 健康状态：面板序列化成逗号分隔的单参数，旧表单也可能传多个同名参数
+        health_values = []
+        for raw_value in request.GET.getlist("health_status"):
+            health_values.extend(
+                value.strip()
+                for value in raw_value.split(",")
+                if value.strip() and value.strip() != "all"
+            )
+        if health_values:
+            initial_data["health_status"] = health_values
+
         # Prefill date filters
         date_filter_fields = [
             "date_filter_by",
@@ -254,6 +265,7 @@ def _handle_edit(request: HttpRequest, template: str, bundle: BookmarkBundle = N
             "any_tags",
             "all_tags",
             "excluded_tags",
+            "health_status",
             "date_filter_by",
             *BUNDLE_DIMENSION_NAMES,
         }

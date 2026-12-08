@@ -601,6 +601,19 @@ body:has(.bundles-editor-page) > .content.container {
   }
 }
 
+/* 健康状态是多选，标签独占一行，勾选项在下一行自动换行 */
+.bundle-health-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--unit-1);
+}
+
+.bundle-health-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--unit-1) var(--unit-4);
+}
+
 /* 编辑页：筛选条件区。标题和「过滤器名称」同级，右侧一个开关控制是否启用 */
 .bundle-filters-section {
   border-top: 1px solid var(--secondary-border-color);

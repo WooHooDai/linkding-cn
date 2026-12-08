@@ -4692,6 +4692,9 @@ msgstr "只显示已分享的书签，或只显示未分享的。"
 msgid "Only show unread bookmarks, or only read ones."
 msgstr "只显示未读的书签，或只显示已读的。"
 
+msgid "Select the health statuses to include; leave empty for any."
+msgstr "选择要包含的健康状态；不选表示不限。"
+
 msgid "Only show bookmarks that have tags, or only ones without tags."
 msgstr "只显示带标签的书签，或只显示没有标签的。"
 

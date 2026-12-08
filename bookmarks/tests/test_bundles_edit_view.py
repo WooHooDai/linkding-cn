@@ -190,3 +190,18 @@ class BundleEditViewTestCase(TestCase, BookmarkFactoryMixin):
             search_field.get("input-value"), "python -snapshot +preview_image -favicon"
         )
         self.assertNotIn('name="snapshot"', html)
+
+    def test_should_render_saved_health_status_in_edit_form(self):
+        bundle = self.setup_bundle(name="Health Bundle")
+        bundle.search_params = {"health_status": ["ok", "dead"]}
+        bundle.save()
+
+        response = self.client.get(reverse("linkding:bundles.edit", args=[bundle.id]))
+        soup = BeautifulSoup(response.content.decode(), "html.parser")
+        checked = [
+            checkbox["value"]
+            for checkbox in soup.select('input[name="health_status"]')
+            if checkbox.has_attr("checked")
+        ]
+
+        self.assertEqual(checked, ["ok", "dead"])

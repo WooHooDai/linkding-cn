@@ -553,9 +553,10 @@ class BookmarkBundle(models.Model):
         "favicon",
         "highlight",
         "annotation",
+        "health_status",
         "date_filter_by",
     )
-    FILTER_OFF_VALUES = ("", "off", None)
+    FILTER_OFF_VALUES = ("", "off", None, [])
 
     name = models.CharField(max_length=256, blank=False)
     # 归一化后的名字，用于同级重名判定；由 save() 维护

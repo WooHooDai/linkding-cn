@@ -154,8 +154,31 @@ class BookmarkSearchTagTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         # 面板即时生效：没有表单，也没有「应用 / 保存为默认」
         self.assertIsNone(soup.select_one("form#search_preferences"))
         self.assertIsNone(panel.select_one('button[type="submit"]'))
-        self.assertIsNotNone(panel.select_one("[data-create-bundle]"))
+        create_bundle = panel.select_one("[data-create-bundle]")
+        self.assertIsNotNone(create_bundle)
+        self.assertIn("btn-primary", create_bundle.get("class", []))
         self.assertIsNotNone(panel.select_one("[data-clear-filters]"))
+
+        # 面板控件顺序：排序、分组、未读、已分享、健康状态、日期
+        order = [
+            node.get("id")
+            for node in panel.select(
+                "#search-panel-sort, #search-panel-group, #search-unread-label, "
+                "#search-shared-label, #search-health-status-label, "
+                "#date-filter-by-label"
+            )
+        ]
+        self.assertEqual(
+            order,
+            [
+                "search-panel-sort",
+                "search-panel-group",
+                "search-unread-label",
+                "search-shared-label",
+                "search-health-status-label",
+                "date-filter-by-label",
+            ],
+        )
 
         # 「有/无」控件已经交给 `+tag` / `-hl` 语法，两个界面都不再渲染
         for name in [

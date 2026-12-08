@@ -205,6 +205,25 @@
 {% include "bundles/segment.html" with field=form.shared hide_help=True %}
 {% include "bundles/segment.html" with field=form.unread hide_help=True %}
 
+<div class="form-group bundle-health-group">
+  <div class="bundle-label-row">
+    <label class="form-label" id="bundle-health-status-label">{{ form.health_status.label }}</label>
+    {% include "bundles/help.html" with text=form.health_status.help_text %}
+  </div>
+  <div class="bundle-health-options" role="group" aria-labelledby="bundle-health-status-label">
+    {% for checkbox in form.health_status %}
+      <label for="{{ checkbox.id_for_label }}" class="form-checkbox form-inline">
+        {{ checkbox.tag }}
+        <i class="form-icon"></i>
+        {{ checkbox.choice_label }}
+      </label>
+    {% endfor %}
+  </div>
+  {% if form.health_status.errors %}
+    <div class="form-input-hint">{{ form.health_status.errors }}</div>
+  {% endif %}
+</div>
+
 {# Date filter fields #}
 <div ld-date-filter-fields>
   <div class="form-group bundle-field-row">

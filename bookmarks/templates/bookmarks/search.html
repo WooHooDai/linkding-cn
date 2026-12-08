@@ -28,14 +28,24 @@
     {# 面板即时生效：改哪个控件就只写自己那个参数，不再有「应用 / 保存为默认」 #}
     <div class="menu menu-panel" tabindex="0">
       <div id="search_preferences" ld-search-preferences ld-date-filter-fields>
-        {% if 'shared' in preferences_form.editable_fields %}
+        {# 排序与分组是「怎么看」，本来就在工具栏上；面板里也放一份，两处共用同一套写入 #}
+        <div class="form-group pref-row">
+          <label for="search-panel-sort" class="form-label">{% translate "Sort by" %}</label>
+          <select id="search-panel-sort" class="form-select select-sm"
+                  {% if search.bundle or not request.user.is_authenticated %}data-toolbar-nav="sort"{% else %}data-sort-pref{% endif %}>
+            {% for value, label in sort_choices %}
+              <option value="{{ value }}"{% if search.sort == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% if request.user.is_authenticated %}
           <div class="form-group pref-row">
-            <label id="search-shared-label" class="form-label">{% translate "Shared" %}</label>
-            <div class="pref-segment" role="radiogroup" aria-labelledby="search-shared-label">
-              {% for radio in preferences_form.shared %}
-                <label class="pref-segment-option">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
-              {% endfor %}
-            </div>
+            <label for="search-panel-group" class="form-label">{% translate "Group by" %}</label>
+            <select id="search-panel-group" class="form-select select-sm"
+                    data-toolbar-pref="group_by_date" data-toolbar-pref-apply="fragment">
+              <option value="">{% translate "None" %}</option>
+              <option value="on"{% if group_by_date %} selected{% endif %}>{% translate "Date" context "group_option" %}</option>
+            </select>
           </div>
         {% endif %}
         {% if 'unread' in preferences_form.editable_fields %}
@@ -43,6 +53,16 @@
             <label id="search-unread-label" class="form-label">{% translate "Unread" %}</label>
             <div class="pref-segment" role="radiogroup" aria-labelledby="search-unread-label">
               {% for radio in preferences_form.unread %}
+                <label class="pref-segment-option">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+        {% if 'shared' in preferences_form.editable_fields %}
+          <div class="form-group pref-row">
+            <label id="search-shared-label" class="form-label">{% translate "Shared" %}</label>
+            <div class="pref-segment" role="radiogroup" aria-labelledby="search-shared-label">
+              {% for radio in preferences_form.shared %}
                 <label class="pref-segment-option">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
               {% endfor %}
             </div>
@@ -132,30 +152,9 @@
           </div>
         {% endif %}
 
-        {# 排序与分组是「怎么看」，本来就在工具栏上；面板里也放一份，两处共用同一套写入 #}
-        <div class="form-group pref-row">
-          <label for="search-panel-sort" class="form-label">{% translate "Sort by" %}</label>
-          <select id="search-panel-sort" class="form-select select-sm"
-                  {% if search.bundle or not request.user.is_authenticated %}data-toolbar-nav="sort"{% else %}data-sort-pref{% endif %}>
-            {% for value, label in sort_choices %}
-              <option value="{{ value }}"{% if search.sort == value %} selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        {% if request.user.is_authenticated %}
-          <div class="form-group pref-row">
-            <label for="search-panel-group" class="form-label">{% translate "Group by" %}</label>
-            <select id="search-panel-group" class="form-select select-sm"
-                    data-toolbar-pref="group_by_date" data-toolbar-pref-apply="fragment">
-              <option value="">{% translate "None" %}</option>
-              <option value="on"{% if group_by_date %} selected{% endif %}>{% translate "Date" context "group_option" %}</option>
-            </select>
-          </div>
-        {% endif %}
-
         <div class="actions">
           {% if request.user.is_authenticated %}
-            <a class="btn btn-sm" data-create-bundle href="{% url 'linkding:bundles.new' %}">{% translate "Save as filter" %}</a>
+            <a class="btn btn-primary btn-sm" data-create-bundle href="{% url 'linkding:bundles.new' %}">{% translate "Save as filter" %}</a>
           {% endif %}
           <button type="button" class="btn btn-sm" data-clear-filters>{% translate "Clear filters" %}</button>
         </div>
