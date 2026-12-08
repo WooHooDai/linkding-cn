@@ -165,7 +165,7 @@ class BookmarkArchivedViewTestCase(
         self.assertVisibleTags(response, visible_tags)
         self.assertInvisibleTags(response, invisible_tags)
 
-    def test_should_list_bookmarks_and_tags_for_search_preferences(self):
+    def test_ignores_legacy_filter_preferences(self):
         user_profile = self.user.profile
         user_profile.search_preferences = {
             "unread": BookmarkSearch.FILTER_UNREAD_YES,
@@ -192,11 +192,10 @@ class BookmarkArchivedViewTestCase(
         unread_tags = self.get_tags_from_bookmarks(unread_bookmarks)
         read_tags = self.get_tags_from_bookmarks(read_bookmarks)
 
+        # 面板已即时生效、不再写筛选偏好：存量里的 unread 偏好不再参与默认
         response = self.client.get(reverse("linkding:bookmarks.archived"))
-        self.assertVisibleBookmarks(response, unread_bookmarks)
-        self.assertInvisibleBookmarks(response, read_bookmarks)
-        self.assertVisibleTags(response, unread_tags)
-        self.assertInvisibleTags(response, read_tags)
+        self.assertVisibleBookmarks(response, unread_bookmarks + read_bookmarks)
+        self.assertVisibleTags(response, unread_tags + read_tags)
 
     def test_should_display_selected_tags_from_query(self):
         tags = [
@@ -429,86 +428,26 @@ class BookmarkArchivedViewTestCase(
             reverse("linkding:bookmarks.archived") + "?q=foo&sort=title_asc",
         )
 
-    DEFAULT_PREFERENCES = {
-        "shared": BookmarkSearch.FILTER_SHARED_OFF,
-        "unread": BookmarkSearch.FILTER_UNREAD_OFF,
-        "tagged": BookmarkSearch.FILTER_TAGGED_OFF,
-        "date_filter_by": BookmarkSearch.FILTER_DATE_OFF,
-        "date_filter_type": BookmarkSearch.FILTER_DATE_TYPE_ABSOLUTE,
-        "date_filter_relative_string": None,
-    }
-
-    def test_save_search_preferences(self):
+    def test_post_does_not_save_search_preferences(self):
         user_profile = self.user.profile
-
-        # no params
-        self.client.post(
-            reverse("linkding:bookmarks.archived"),
-            {
-                "save": "",
-            },
-        )
-        user_profile.refresh_from_db()
-        self.assertEqual(user_profile.search_preferences, self.DEFAULT_PREFERENCES)
-
-        # 排序是独立偏好，保存筛选不该把它一起写进去
-        self.client.post(
-            reverse("linkding:bookmarks.archived"),
-            {
-                "save": "",
-                "sort": BookmarkSearch.SORT_TITLE_ASC,
-            },
-        )
-        user_profile.refresh_from_db()
-        self.assertEqual(user_profile.search_preferences, self.DEFAULT_PREFERENCES)
-
-        # add a param
-        self.client.post(
-            reverse("linkding:bookmarks.archived"),
-            {
-                "save": "",
-                "sort": BookmarkSearch.SORT_TITLE_ASC,
-                "unread": BookmarkSearch.FILTER_UNREAD_YES,
-            },
-        )
-        user_profile.refresh_from_db()
-        self.assertEqual(
-            user_profile.search_preferences,
-            {
-                **self.DEFAULT_PREFERENCES,
-                "unread": BookmarkSearch.FILTER_UNREAD_YES,
-            },
-        )
-
-        # remove a param
-        self.client.post(
-            reverse("linkding:bookmarks.archived"),
-            {
-                "save": "",
-                "unread": BookmarkSearch.FILTER_UNREAD_YES,
-            },
-        )
-        user_profile.refresh_from_db()
-        self.assertEqual(
-            user_profile.search_preferences,
-            {**self.DEFAULT_PREFERENCES, "unread": BookmarkSearch.FILTER_UNREAD_YES},
-        )
-
-        # ignores non-preferences
-        user_profile.search_preferences = {}
+        user_profile.search_preferences = {"sort": BookmarkSearch.SORT_TITLE_ASC}
         user_profile.save()
-        self.client.post(
+
+        # 「保存为默认」已去掉：POST 里的 save 只是个普通未知参数，
+        # 既不写偏好，也不进地址栏
+        response = self.client.post(
             reverse("linkding:bookmarks.archived"),
-            {
-                "save": "",
-                "q": "foo",
-                "user": "john",
-                "page": "3",
-                "sort": BookmarkSearch.SORT_TITLE_ASC,
-            },
+            {"save": "", "unread": BookmarkSearch.FILTER_UNREAD_YES},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response.url,
+            reverse("linkding:bookmarks.archived") + "?unread=yes",
         )
         user_profile.refresh_from_db()
-        self.assertEqual(user_profile.search_preferences, self.DEFAULT_PREFERENCES)
+        self.assertEqual(
+            user_profile.search_preferences, {"sort": BookmarkSearch.SORT_TITLE_ASC}
+        )
 
     def test_url_encode_bookmark_actions_url(self):
         url = reverse("linkding:bookmarks.archived") + "?q=%23foo"

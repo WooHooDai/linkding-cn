@@ -10,8 +10,7 @@
     {% endfor %}
   </form>
   <ld-dropdown class="search-options dropdown">
-    <button type="button" aria-label="{% translate 'Filter' %}"
-            class="btn dropdown-toggle{% if search.has_modified_preferences %} badge{% endif %}">
+    <button type="button" aria-label="{% translate 'Filter' %}" class="btn dropdown-toggle">
       <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" stroke-width="2"
            stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
         <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
@@ -26,13 +25,12 @@
         <path d="M18 9v11"></path>
       </svg>
     </button>
+    {# 面板即时生效：改哪个控件就只写自己那个参数，不再有「应用 / 保存为默认」 #}
     <div class="menu menu-panel" tabindex="0">
-      <form id="search_preferences" ld-date-filter-fields action="" method="post">
-        {% csrf_token %}
+      <div id="search_preferences" ld-search-preferences ld-date-filter-fields>
         {% if 'shared' in preferences_form.editable_fields %}
           <div class="form-group pref-row">
-            <label id="search-shared-label"
-                   class="form-label{% if 'shared' in search.modified_params %} text-bold{% endif %}">{% translate "Shared" %}</label>
+            <label id="search-shared-label" class="form-label">{% translate "Shared" %}</label>
             <div class="pref-segment" role="radiogroup" aria-labelledby="search-shared-label">
               {% for radio in preferences_form.shared %}
                 <label class="pref-segment-option">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
@@ -42,8 +40,7 @@
         {% endif %}
         {% if 'unread' in preferences_form.editable_fields %}
           <div class="form-group pref-row">
-            <label id="search-unread-label"
-                   class="form-label{% if 'unread' in search.modified_params %} text-bold{% endif %}">{% translate "Unread" %}</label>
+            <label id="search-unread-label" class="form-label">{% translate "Unread" %}</label>
             <div class="pref-segment" role="radiogroup" aria-labelledby="search-unread-label">
               {% for radio in preferences_form.unread %}
                 <label class="pref-segment-option">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
@@ -51,43 +48,9 @@
             </div>
           </div>
         {% endif %}
-        {% if 'tagged' in preferences_form.editable_fields %}
-          <div class="form-group pref-row">
-            <label id="search-tagged-label"
-                   class="form-label{% if 'tagged' in search.modified_params %} text-bold{% endif %}">{% translate "Has tags" %}</label>
-            <div class="pref-segment" role="radiogroup" aria-labelledby="search-tagged-label">
-              {% for radio in preferences_form.tagged %}
-                <label class="pref-segment-option">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
-              {% endfor %}
-            </div>
-          </div>
-        {% endif %}
-        {% if 'highlight' in preferences_form.editable_fields %}
-          <div class="form-group pref-row">
-            <label id="search-highlight-label"
-                   class="form-label{% if 'highlight' in search.modified_params %} text-bold{% endif %}">{% translate "Has highlights" %}</label>
-            <div class="pref-segment" role="radiogroup" aria-labelledby="search-highlight-label">
-              {% for radio in preferences_form.highlight %}
-                <label class="pref-segment-option">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
-              {% endfor %}
-            </div>
-          </div>
-        {% endif %}
-        {% if 'annotation' in preferences_form.editable_fields %}
-          <div class="form-group pref-row" ld-annotation-filter>
-            <label id="search-annotation-label"
-                   class="form-label{% if 'annotation' in search.modified_params %} text-bold{% endif %}">{% translate "Has annotations" %}</label>
-            <div class="pref-segment" role="radiogroup" aria-labelledby="search-annotation-label">
-              {% for radio in preferences_form.annotation %}
-                <label class="pref-segment-option">{{ radio.tag }}<span>{{ radio.choice_label }}</span></label>
-              {% endfor %}
-            </div>
-          </div>
-        {% endif %}
         {% if 'health_status' in preferences_form.editable_fields %}
           <div class="form-group pref-row pref-row-stacked" ld-health-filter>
-            <label id="search-health-status-label"
-                   class="form-label{% if 'health_status' in search.modified_params %} text-bold{% endif %}">{% translate "Health status" %}</label>
+            <label id="search-health-status-label" class="form-label">{% translate "Health status" %}</label>
             <div class="pref-segment" role="radiogroup" aria-labelledby="search-health-status-label">
               <label class="pref-segment-option">
                 <input type="radio" name="health_filter_mode" value="off"{% if not health_filter_active %} checked{% endif %}>
@@ -168,17 +131,35 @@
             <input type="hidden" name="date_filter_relative_string" value="{{ search.date_filter_relative_string }}">
           </div>
         {% endif %}
+
+        {# 排序与分组是「怎么看」，本来就在工具栏上；面板里也放一份，两处共用同一套写入 #}
+        <div class="form-group pref-row">
+          <label for="search-panel-sort" class="form-label">{% translate "Sort by" %}</label>
+          <select id="search-panel-sort" class="form-select select-sm"
+                  {% if search.bundle or not request.user.is_authenticated %}data-toolbar-nav="sort"{% else %}data-sort-pref{% endif %}>
+            {% for value, label in sort_choices %}
+              <option value="{{ value }}"{% if search.sort == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {% if request.user.is_authenticated %}
+          <div class="form-group pref-row">
+            <label for="search-panel-group" class="form-label">{% translate "Group by" %}</label>
+            <select id="search-panel-group" class="form-select select-sm"
+                    data-toolbar-pref="group_by_date" data-toolbar-pref-apply="fragment">
+              <option value="">{% translate "None" %}</option>
+              <option value="on"{% if group_by_date %} selected{% endif %}>{% translate "Date" context "group_option" %}</option>
+            </select>
+          </div>
+        {% endif %}
+
         <div class="actions">
           {% if request.user.is_authenticated %}
-            <button type="submit" class="btn btn-sm" name="save">{% translate "Save as default" %}</button>
+            <a class="btn btn-sm" data-create-bundle href="{% url 'linkding:bundles.new' %}">{% translate "Save as filter" %}</a>
           {% endif %}
-          <button type="submit" class="btn btn-sm btn-primary" name="apply">{% translate "Apply" %}</button>
+          <button type="button" class="btn btn-sm" data-clear-filters>{% translate "Clear filters" %}</button>
         </div>
-
-        {% for hidden_field in preferences_form.hidden_fields %}
-          {{ hidden_field }}
-        {% endfor %}
-      </form>
+      </div>
     </div>
   </ld-dropdown>
 </div>

@@ -267,7 +267,7 @@ class BookmarkIndexViewTestCase(
         self.assertVisibleTags(response, visible_tags)
         self.assertInvisibleTags(response, invisible_tags)
 
-    def test_should_list_bookmarks_and_tags_for_search_preferences(self):
+    def test_ignores_legacy_filter_preferences(self):
         user_profile = self.user.profile
         user_profile.search_preferences = {
             "unread": BookmarkSearch.FILTER_UNREAD_YES,
@@ -284,11 +284,10 @@ class BookmarkIndexViewTestCase(
         unread_tags = self.get_tags_from_bookmarks(unread_bookmarks)
         read_tags = self.get_tags_from_bookmarks(read_bookmarks)
 
+        # 面板已即时生效、不再写筛选偏好：存量里的 unread 偏好不再参与默认
         response = self.client.get(reverse("linkding:bookmarks.index"))
-        self.assertVisibleBookmarks(response, unread_bookmarks)
-        self.assertInvisibleBookmarks(response, read_bookmarks)
-        self.assertVisibleTags(response, unread_tags)
-        self.assertInvisibleTags(response, read_tags)
+        self.assertVisibleBookmarks(response, unread_bookmarks + read_bookmarks)
+        self.assertVisibleTags(response, unread_tags + read_tags)
 
     def test_should_show_empty_list_for_bare_field_prefix(self):
         bookmark = self.setup_bookmark(title="hello world")
@@ -539,86 +538,26 @@ class BookmarkIndexViewTestCase(
             response.url, reverse("linkding:bookmarks.index") + "?q=foo&sort=title_asc"
         )
 
-    DEFAULT_PREFERENCES = {
-        "shared": BookmarkSearch.FILTER_SHARED_OFF,
-        "unread": BookmarkSearch.FILTER_UNREAD_OFF,
-        "tagged": BookmarkSearch.FILTER_TAGGED_OFF,
-        "date_filter_by": BookmarkSearch.FILTER_DATE_OFF,
-        "date_filter_type": BookmarkSearch.FILTER_DATE_TYPE_ABSOLUTE,
-        "date_filter_relative_string": None,
-    }
-
-    def test_save_search_preferences(self):
+    def test_post_does_not_save_search_preferences(self):
         user_profile = self.user.profile
-
-        # no params
-        self.client.post(
-            reverse("linkding:bookmarks.index"),
-            {
-                "save": "",
-            },
-        )
-        user_profile.refresh_from_db()
-        self.assertEqual(user_profile.search_preferences, self.DEFAULT_PREFERENCES)
-
-        # 排序是独立偏好，保存筛选不该把它一起写进去
-        self.client.post(
-            reverse("linkding:bookmarks.index"),
-            {
-                "save": "",
-                "sort": BookmarkSearch.SORT_TITLE_ASC,
-            },
-        )
-        user_profile.refresh_from_db()
-        self.assertEqual(user_profile.search_preferences, self.DEFAULT_PREFERENCES)
-
-        # add a param
-        self.client.post(
-            reverse("linkding:bookmarks.index"),
-            {
-                "save": "",
-                "sort": BookmarkSearch.SORT_TITLE_ASC,
-                "unread": BookmarkSearch.FILTER_UNREAD_YES,
-            },
-        )
-        user_profile.refresh_from_db()
-        self.assertEqual(
-            user_profile.search_preferences,
-            {
-                **self.DEFAULT_PREFERENCES,
-                "unread": BookmarkSearch.FILTER_UNREAD_YES,
-            },
-        )
-
-        # remove a param
-        self.client.post(
-            reverse("linkding:bookmarks.index"),
-            {
-                "save": "",
-                "unread": BookmarkSearch.FILTER_UNREAD_YES,
-            },
-        )
-        user_profile.refresh_from_db()
-        self.assertEqual(
-            user_profile.search_preferences,
-            {**self.DEFAULT_PREFERENCES, "unread": BookmarkSearch.FILTER_UNREAD_YES},
-        )
-
-        # ignores non-preferences
-        user_profile.search_preferences = {}
+        user_profile.search_preferences = {"sort": BookmarkSearch.SORT_TITLE_ASC}
         user_profile.save()
-        self.client.post(
+
+        # 「保存为默认」已去掉：POST 里的 save 只是个普通未知参数，
+        # 既不写偏好，也不进地址栏
+        response = self.client.post(
             reverse("linkding:bookmarks.index"),
-            {
-                "save": "",
-                "q": "foo",
-                "user": "john",
-                "page": "3",
-                "sort": BookmarkSearch.SORT_TITLE_ASC,
-            },
+            {"save": "", "unread": BookmarkSearch.FILTER_UNREAD_YES},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response.url,
+            reverse("linkding:bookmarks.index") + "?unread=yes",
         )
         user_profile.refresh_from_db()
-        self.assertEqual(user_profile.search_preferences, self.DEFAULT_PREFERENCES)
+        self.assertEqual(
+            user_profile.search_preferences, {"sort": BookmarkSearch.SORT_TITLE_ASC}
+        )
 
     def test_random_sort_reshuffles_on_each_list_load(self):
         url = reverse("linkding:bookmarks.index") + "?sort=random"
@@ -645,15 +584,11 @@ class BookmarkIndexViewTestCase(
             user_profile.search_preferences["sort"], BookmarkSearch.SORT_TITLE_ASC
         )
 
-        # 之后保存筛选默认值，不能把排序顶回去
+        # 旧表单提交 save 也只是跳转，不会把偏好改回去
         self.client.post(url, {"save": "", "unread": BookmarkSearch.FILTER_UNREAD_YES})
         user_profile.refresh_from_db()
         self.assertEqual(
-            user_profile.search_preferences["sort"], BookmarkSearch.SORT_TITLE_ASC
-        )
-        self.assertEqual(
-            user_profile.search_preferences["unread"],
-            BookmarkSearch.FILTER_UNREAD_YES,
+            user_profile.search_preferences, {"sort": BookmarkSearch.SORT_TITLE_ASC}
         )
 
         # 非法值不落库
@@ -1117,13 +1052,11 @@ class BookmarkIndexViewTestCase(
         self.assertIsNone(search_form.select_one('input[name="domain_view"]'))
         self.assertIsNone(search_form.select_one('input[name="domain_compact"]'))
 
-        search_preferences_form = soup.select_one("form#search_preferences")
-        self.assertIsNotNone(search_preferences_form)
+        search_preferences = soup.select_one("#search_preferences")
+        self.assertIsNotNone(search_preferences)
+        self.assertIsNone(search_preferences.select_one('input[name="domain_view"]'))
         self.assertIsNone(
-            search_preferences_form.select_one('input[name="domain_view"]')
-        )
-        self.assertIsNone(
-            search_preferences_form.select_one('input[name="domain_compact"]')
+            search_preferences.select_one('input[name="domain_compact"]')
         )
 
     def test_domain_menu_shows_full_mode_action_when_icon_mode_is_enabled(self):
@@ -2345,7 +2278,7 @@ class BookmarkIndexViewTestCase(
         q_component = search_form.select_one("[input-name='q']")
         self.assertTrue(q_input is not None or q_component is not None)
 
-        search_preferences = template_soup.select_one("form#search_preferences")
+        search_preferences = template_soup.select_one("#search_preferences")
         self.assertIsNotNone(search_preferences)
 
         selected_by = search_preferences.select_one(
@@ -2399,7 +2332,7 @@ class BookmarkIndexViewTestCase(
         soup = self.make_soup(response.content.decode())
         search_form = soup.select_one("form#search")
         self.assertIsNotNone(search_form)
-        search_preferences = soup.select_one("form#search_preferences")
+        search_preferences = soup.select_one("#search_preferences")
         self.assertIsNotNone(search_preferences)
 
         for selector in (

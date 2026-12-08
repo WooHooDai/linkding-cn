@@ -686,17 +686,8 @@ def search_action(request: HttpRequest):
     if "set_sort" in request.POST:
         return _save_sort_preference(request)
 
-    if "save" in request.POST:
-        if not request.user.is_authenticated:
-            return HttpResponseForbidden()
-
-        field = _search_preferences_field(request)
-        stored = dict(getattr(request.user_profile, field) or {})
-        search = BookmarkSearch.from_request(request, request.POST, stored)
-        # 合并而不是覆盖：面板提交不到的偏好（如排序）要原样留着
-        preferences = {**stored, **search.preferences_dict}
-        setattr(request.user_profile, field, preferences)
-        request.user_profile.save(update_fields=[field])
+    # 面板已经即时生效，不再有「保存为默认」：这里只剩「把 POST 里的参数折成
+    # 地址栏参数」这一种用途（旧表单、外部工具仍可能这么提交）
 
     # Handle single random bookmark request
     if "random_single" in request.POST:

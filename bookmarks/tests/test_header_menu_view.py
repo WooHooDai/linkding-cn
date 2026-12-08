@@ -196,8 +196,8 @@ class BookmarkHeaderMenuViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         # 布局不允许禁用，即便存进来是 false 也得照旧渲染
         self.assertIsNotNone(actions.select_one("[data-layout-drawer-toggle]"))
         self.assertIsNotNone(actions.select_one("[data-sidebar-toggle]"))
-        # 更多里一项都不剩：整行和开合一起收起来
-        self.assertIsNone(soup.select_one("[data-sort-pref]"))
+        # 更多里一项都不剩：整行和开合一起收起来（面板里的排序不算工具栏的）
+        self.assertIsNone(soup.select_one(".header-row-tools [data-sort-pref]"))
         self.assertTrue(soup.select_one("[data-tools-toggle]").has_attr("hidden"))
 
     def test_shared_toolbar_has_no_bulk_or_group_controls(self):
@@ -208,8 +208,10 @@ class BookmarkHeaderMenuViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         actions = soup.select_one(".section-header.header-stack .header-actions")
         self.assertIsNotNone(actions)
         self.assertIsNone(actions.select_one(".bulk-edit-active-toggle"))
-        self.assertIsNone(soup.select_one("[data-toolbar-pref='group_by_date']"))
-        self.assertIsNotNone(soup.select_one("[data-sort-pref]"))
+        self.assertIsNone(actions.select_one("[data-toolbar-pref='group_by_date']"))
+        # 排序控件仍在工具栏里（登录时写偏好，匿名时走地址栏）
+        self.assertIsNone(soup.select_one("[data-toolbar-action='group']"))
+        self.assertIsNotNone(soup.select_one("[data-toolbar-action='sort']"))
 
     def test_index_toolbar_splits_search_and_list_controls(self):
         soup = self.render_index()

@@ -199,8 +199,8 @@ DIMENSIONS: tuple[Dimension, ...] = (
         syntax_name="tag",
         apply_override=_apply_tagged,
         syntax_build_q=_tagged_syntax_q,
-        # 过滤器编辑页不再给这个控件：`+tag` / `-tag` 已经能表达，且能参与布尔组合
-        surfaces=(SURFACE_FORM,),
+        # `+tag` / `-tag` 已经能表达，且能参与布尔组合，两个界面都不再给控件
+        surfaces=(),
     ),
     Dimension(
         "highlight",
@@ -211,7 +211,7 @@ DIMENSIONS: tuple[Dimension, ...] = (
         help_text=_("Only show bookmarks with highlights, or only ones without."),
         syntax_name="hl",
         form_required=False,
-        surfaces=(SURFACE_FORM,),
+        surfaces=(),
     ),
     Dimension(
         "annotation",
@@ -222,7 +222,7 @@ DIMENSIONS: tuple[Dimension, ...] = (
         help_text=_("Only show bookmarks with annotations, or only ones without."),
         syntax_name="ann",
         form_required=False,
-        surfaces=(SURFACE_FORM,),
+        surfaces=(),
     ),
     Dimension(
         "snapshot",
@@ -233,7 +233,7 @@ DIMENSIONS: tuple[Dimension, ...] = (
         help_text=_("Only show bookmarks that have a snapshot, or only ones without."),
         syntax_name="snapshot",
         form_required=False,
-        surfaces=(SURFACE_FORM,),
+        surfaces=(),
     ),
     Dimension(
         "preview_image",
@@ -246,7 +246,7 @@ DIMENSIONS: tuple[Dimension, ...] = (
         ),
         syntax_name="preview_image",
         form_required=False,
-        surfaces=(SURFACE_FORM,),
+        surfaces=(),
     ),
     Dimension(
         "favicon",
@@ -258,7 +258,7 @@ DIMENSIONS: tuple[Dimension, ...] = (
         syntax_name="favicon",
         syntax_build_q=_favicon_syntax_q,
         form_required=False,
-        surfaces=(SURFACE_FORM,),
+        surfaces=(),
     ),
 )
 

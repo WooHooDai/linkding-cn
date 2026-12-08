@@ -2209,10 +2209,10 @@ class QueriesTestCase(TestCase, BookmarkFactoryMixin):
             None, {}, self.profile.trash_search_preferences
         )
 
-        # 验证使用了用户的偏好设置
+        # 验证使用了用户的偏好设置：面板不再写筛选偏好，只剩排序生效
         self.assertEqual(search.sort, BookmarkSearch.SORT_DELETED_ASC)
-        self.assertEqual(search.shared, BookmarkSearch.FILTER_SHARED_SHARED)
-        self.assertEqual(search.unread, BookmarkSearch.FILTER_UNREAD_YES)
+        self.assertEqual(search.shared, BookmarkSearch.FILTER_SHARED_OFF)
+        self.assertEqual(search.unread, BookmarkSearch.FILTER_UNREAD_OFF)
 
         # 验证查询结果按删除时间升序排列
         query = queries.query_trashed_bookmarks(self.user, self.profile, search)

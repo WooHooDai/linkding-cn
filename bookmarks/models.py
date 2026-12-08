@@ -823,16 +823,11 @@ class BookmarkSearch:
         "annotation",
         "health_status",
     ]
-    # 会写进 profile 的偏好。排序不在此列：它在工具栏上改即存（见 views.search_action
-    # 的 set_sort），所以既不该被「保存为默认」覆盖，也不该参与「与默认不同」的圆点判定。
-    preferences = [
-        "shared",
-        "unread",
-        "tagged",
-        "date_filter_by",
-        "date_filter_type",
-        "date_filter_relative_string",
-    ]
+    # 会写进 profile 的偏好。筛选面板已经改成即时生效、不再「保存为默认」，
+    # 所以这里只剩排序：它属于「怎么看」，在工具栏与面板上改即存。
+    # 老 profile 里可能还躺着 shared / unread / tagged / 日期，读取时一律
+    # 按这份清单过滤——留着它们生效，用户就没有入口改回来了。
+    preferences = ["sort"]
     defaults = {
         "q": "",
         "user": "",
@@ -928,6 +923,11 @@ class BookmarkSearch:
             )
         if not preferences:
             preferences = {}
+        preferences = {
+            key: value
+            for key, value in preferences.items()
+            if key in BookmarkSearch.preferences
+        }
         self.defaults = {**BookmarkSearch.defaults, **preferences}
         self.request = request
 
@@ -1038,20 +1038,8 @@ class BookmarkSearch:
         return [field for field in self.params if self.is_modified(field)]
 
     @property
-    def modified_preferences(self):
-        return [
-            preference
-            for preference in self.preferences
-            if self.is_modified(preference)
-        ]
-
-    @property
     def has_modifications(self):
         return len(self.modified_params) > 0
-
-    @property
-    def has_modified_preferences(self):
-        return len(self.modified_preferences) > 0
 
     @property
     def query_params(self):
@@ -1183,15 +1171,10 @@ class BookmarkSearchForm(forms.Form):
         (BookmarkSearch.SORT_ANNOTATIONS_ASC, _("Annotation count ↑")),
         (BookmarkSearch.SORT_RANDOM, _("Random")),
     ]
-    # 筛选面板把这三态渲染成分段控件，标签只留「是/否」，
-    # 「不限」由分段控件的第一项表达。
-    # 三态选项来自 search_dimensions，各维度自带面板与 bundle 两套文案
+    # 「有/无」这类三态控件已从两个界面退场，改由 `+tag` / `-hl` 语法表达；
+    # 留下的两组是状态开关，它们没有对应的存在性写法
     FILTER_SHARED_CHOICES = dimension_choices("shared", "form")
     FILTER_UNREAD_CHOICES = dimension_choices("unread", "form")
-    FILTER_TAGGED_CHOICES = dimension_choices("tagged", "form")
-    FILTER_ASSET_CHOICES = dimension_choices("snapshot", "form")
-    FILTER_HIGHLIGHT_CHOICES = dimension_choices("highlight", "form")
-    FILTER_ANNOTATION_CHOICES = dimension_choices("annotation", "form")
     FILTER_DATE_BY_CHOICES = [
         (BookmarkSearch.FILTER_DATE_OFF, _("Any")),
         (BookmarkSearch.FILTER_DATE_BY_ADDED, pgettext_lazy("date_filter", "Added")),

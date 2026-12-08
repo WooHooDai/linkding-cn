@@ -51,7 +51,8 @@ class BookmarkSearchModelTest(TestCase, BookmarkFactoryMixin):
         self.assertEqual(search.unread, BookmarkSearch.FILTER_UNREAD_YES)
         self.assertEqual(search.tagged, BookmarkSearch.FILTER_TAGGED_TAGGED)
 
-        # respects preferences
+        # respects preferences：面板不再写偏好，存量里只认排序，
+        # 其余键（老版本的 shared/unread/tagged）一律按基础默认
         preferences = {
             "sort": BookmarkSearch.SORT_TITLE_ASC,
             "unread": BookmarkSearch.FILTER_UNREAD_YES,
@@ -64,16 +65,11 @@ class BookmarkSearchModelTest(TestCase, BookmarkFactoryMixin):
         self.assertEqual(search.user, "")
         self.assertEqual(search.sort, BookmarkSearch.SORT_TITLE_ASC)
         self.assertEqual(search.shared, BookmarkSearch.FILTER_SHARED_OFF)
-        self.assertEqual(search.unread, BookmarkSearch.FILTER_UNREAD_YES)
-        self.assertEqual(search.tagged, BookmarkSearch.FILTER_TAGGED_TAGGED)
+        self.assertEqual(search.unread, BookmarkSearch.FILTER_UNREAD_OFF)
+        self.assertEqual(search.tagged, BookmarkSearch.FILTER_TAGGED_OFF)
 
         # query overrides preferences
-        preferences = {
-            "sort": BookmarkSearch.SORT_TITLE_ASC,
-            "shared": BookmarkSearch.FILTER_SHARED_SHARED,
-            "unread": BookmarkSearch.FILTER_UNREAD_YES,
-            "tagged": BookmarkSearch.FILTER_TAGGED_TAGGED,
-        }
+        preferences = {"sort": BookmarkSearch.SORT_TITLE_ASC}
         query_dict = QueryDict("sort=title_desc&shared=no&unread=off&tagged=no")
 
         search = BookmarkSearch.from_request(None, query_dict, preferences)
@@ -145,44 +141,22 @@ class BookmarkSearchModelTest(TestCase, BookmarkFactoryMixin):
         )
 
         # preferences are not query params if they match default
-        preferences = {
-            "sort": BookmarkSearch.SORT_TITLE_ASC,
-            "unread": BookmarkSearch.FILTER_UNREAD_YES,
-        }
+        preferences = {"sort": BookmarkSearch.SORT_TITLE_ASC}
         search = BookmarkSearch(preferences=preferences)
         self.assertEqual(search.query_params, {})
 
         # param is not a query param if it matches the preference
-        preferences = {
-            "sort": BookmarkSearch.SORT_TITLE_ASC,
-            "unread": BookmarkSearch.FILTER_UNREAD_YES,
-        }
         search = BookmarkSearch(
-            sort=BookmarkSearch.SORT_TITLE_ASC,
-            unread=BookmarkSearch.FILTER_UNREAD_YES,
-            preferences=preferences,
+            sort=BookmarkSearch.SORT_TITLE_ASC, preferences=preferences
         )
         self.assertEqual(search.query_params, {})
 
         # overriding preferences is a query param
-        preferences = {
-            "sort": BookmarkSearch.SORT_TITLE_ASC,
-            "shared": BookmarkSearch.FILTER_SHARED_SHARED,
-            "unread": BookmarkSearch.FILTER_UNREAD_YES,
-        }
         search = BookmarkSearch(
-            sort=BookmarkSearch.SORT_TITLE_DESC,
-            shared=BookmarkSearch.FILTER_SHARED_UNSHARED,
-            unread=BookmarkSearch.FILTER_UNREAD_OFF,
-            preferences=preferences,
+            sort=BookmarkSearch.SORT_TITLE_DESC, preferences=preferences
         )
         self.assertEqual(
-            search.query_params,
-            {
-                "sort": BookmarkSearch.SORT_TITLE_DESC,
-                "shared": BookmarkSearch.FILTER_SHARED_UNSHARED,
-                "unread": BookmarkSearch.FILTER_UNREAD_OFF,
-            },
+            search.query_params, {"sort": BookmarkSearch.SORT_TITLE_DESC}
         )
 
     def test_modified_params(self):
@@ -224,41 +198,26 @@ class BookmarkSearchModelTest(TestCase, BookmarkFactoryMixin):
         )
 
         # preferences are not modified params
-        preferences = {
-            "sort": BookmarkSearch.SORT_TITLE_ASC,
-            "unread": BookmarkSearch.FILTER_UNREAD_YES,
-        }
+        preferences = {"sort": BookmarkSearch.SORT_TITLE_ASC}
         bookmark_search = BookmarkSearch(preferences=preferences)
         modified_params = bookmark_search.modified_params
         self.assertEqual(len(modified_params), 0)
 
         # param is not modified if it matches the preference
-        preferences = {
-            "sort": BookmarkSearch.SORT_TITLE_ASC,
-            "unread": BookmarkSearch.FILTER_UNREAD_YES,
-        }
         bookmark_search = BookmarkSearch(
-            sort=BookmarkSearch.SORT_TITLE_ASC,
-            unread=BookmarkSearch.FILTER_UNREAD_YES,
-            preferences=preferences,
+            sort=BookmarkSearch.SORT_TITLE_ASC, preferences=preferences
         )
         modified_params = bookmark_search.modified_params
         self.assertEqual(len(modified_params), 0)
 
         # overriding preferences is a modified param
-        preferences = {
-            "sort": BookmarkSearch.SORT_TITLE_ASC,
-            "shared": BookmarkSearch.FILTER_SHARED_SHARED,
-            "unread": BookmarkSearch.FILTER_UNREAD_YES,
-        }
         bookmark_search = BookmarkSearch(
             sort=BookmarkSearch.SORT_TITLE_DESC,
             shared=BookmarkSearch.FILTER_SHARED_UNSHARED,
-            unread=BookmarkSearch.FILTER_UNREAD_OFF,
             preferences=preferences,
         )
         modified_params = bookmark_search.modified_params
-        self.assertCountEqual(modified_params, ["sort", "shared", "unread"])
+        self.assertCountEqual(modified_params, ["sort", "shared"])
 
     def test_has_modifications(self):
         # no params
@@ -281,18 +240,11 @@ class BookmarkSearchModelTest(TestCase, BookmarkFactoryMixin):
         self.assertTrue(bookmark_search.has_modifications)
 
     def test_preferences_dict(self):
-        # no params
+        # 面板不再写别的偏好，字典里只有排序
         bookmark_search = BookmarkSearch()
         self.assertEqual(
             bookmark_search.preferences_dict,
-            {
-                "shared": BookmarkSearch.FILTER_SHARED_OFF,
-                "unread": BookmarkSearch.FILTER_UNREAD_OFF,
-                "tagged": BookmarkSearch.FILTER_TAGGED_OFF,
-                "date_filter_by": BookmarkSearch.FILTER_DATE_OFF,
-                "date_filter_type": BookmarkSearch.FILTER_DATE_TYPE_ABSOLUTE,
-                "date_filter_relative_string": None,
-            },
+            {"sort": BookmarkSearch.SORT_ADDED_DESC},
         )
 
         # with params
@@ -301,14 +253,7 @@ class BookmarkSearchModelTest(TestCase, BookmarkFactoryMixin):
         )
         self.assertEqual(
             bookmark_search.preferences_dict,
-            {
-                "shared": BookmarkSearch.FILTER_SHARED_OFF,
-                "unread": BookmarkSearch.FILTER_UNREAD_YES,
-                "tagged": BookmarkSearch.FILTER_TAGGED_OFF,
-                "date_filter_by": BookmarkSearch.FILTER_DATE_OFF,
-                "date_filter_type": BookmarkSearch.FILTER_DATE_TYPE_ABSOLUTE,
-                "date_filter_relative_string": None,
-            },
+            {"sort": BookmarkSearch.SORT_TITLE_DESC},
         )
 
         # only returns preferences
@@ -318,12 +263,5 @@ class BookmarkSearchModelTest(TestCase, BookmarkFactoryMixin):
         )
         self.assertEqual(
             bookmark_search.preferences_dict,
-            {
-                "shared": BookmarkSearch.FILTER_SHARED_OFF,
-                "unread": BookmarkSearch.FILTER_UNREAD_OFF,
-                "tagged": BookmarkSearch.FILTER_TAGGED_OFF,
-                "date_filter_by": BookmarkSearch.FILTER_DATE_OFF,
-                "date_filter_type": BookmarkSearch.FILTER_DATE_TYPE_ABSOLUTE,
-                "date_filter_relative_string": None,
-            },
+            {"sort": BookmarkSearch.SORT_ADDED_DESC},
         )

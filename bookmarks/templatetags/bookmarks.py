@@ -83,6 +83,14 @@ def bookmark_search(context, search: BookmarkSearch, mode: str = ""):
         if hasattr(bundles_context, "suggestion_payload")
         else []
     )
+    # 面板里的排序 / 分组要和工具栏显示同一份状态
+    sort_choices = (
+        BookmarkSearchForm.trash_sort_choices()
+        if mode == "trash"
+        else BookmarkSearchForm.SORT_CHOICES
+    )
+    bookmark_list = context.get("bookmark_list")
+    group_by_date = bool(getattr(bookmark_list, "group_by_date", False))
 
     return {
         "request": context["request"],
@@ -96,6 +104,8 @@ def bookmark_search(context, search: BookmarkSearch, mode: str = ""):
         "health_filter_active": bool(search.health_status),
         # 搜索框 `~` 候选：一次组装好注入前端，避免从懒加载的树里爬
         "bundle_options": bundle_options,
+        "sort_choices": sort_choices,
+        "group_by_date": group_by_date,
     }
 
 

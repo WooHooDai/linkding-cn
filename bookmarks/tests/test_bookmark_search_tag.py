@@ -146,130 +146,66 @@ class BookmarkSearchTagTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         # 模板的 hidden_fields 循环必须跳过它，否则会出现两份同名参数
         self.assertNoHiddenInput(soup.select_one("form#search"), "bundle")
 
-    def test_preferences_form_inputs(self):
-        # Without params
-        url = "/test"
-        rendered_template = self.render_template(url)
+    def test_search_panel_controls(self):
+        rendered_template = self.render_template("/test")
         soup = self.make_soup(rendered_template)
-        preferences_form = soup.select_one("form#search_preferences")
+        panel = soup.select_one("#search_preferences")
 
-        self.assertNoHiddenInput(preferences_form, "q")
-        self.assertNoHiddenInput(preferences_form, "user")
-        self.assertNoHiddenInput(preferences_form, "sort")
-        self.assertNoHiddenInput(preferences_form, "shared")
-        self.assertNoHiddenInput(preferences_form, "unread")
+        # 面板即时生效：没有表单，也没有「应用 / 保存为默认」
+        self.assertIsNone(soup.select_one("form#search_preferences"))
+        self.assertIsNone(panel.select_one('button[type="submit"]'))
+        self.assertIsNotNone(panel.select_one("[data-create-bundle]"))
+        self.assertIsNotNone(panel.select_one("[data-clear-filters]"))
 
-        self.assertIsNone(preferences_form.select_one('select[name="sort"]'))
-        self.assertRadioGroup(
-            preferences_form, "shared", BookmarkSearch.FILTER_SHARED_OFF
-        )
-        self.assertRadioGroup(
-            preferences_form, "unread", BookmarkSearch.FILTER_UNREAD_OFF
-        )
+        # 「有/无」控件已经交给 `+tag` / `-hl` 语法，两个界面都不再渲染
+        for name in [
+            "tagged",
+            "highlight",
+            "annotation",
+            "snapshot",
+            "preview_image",
+            "favicon",
+        ]:
+            self.assertNoRadioGroup(panel, name)
+
+        # 状态开关没有对应的语法，保留
+        self.assertRadioGroup(panel, "shared", BookmarkSearch.FILTER_SHARED_OFF)
+        self.assertRadioGroup(panel, "unread", BookmarkSearch.FILTER_UNREAD_OFF)
+
+        # 排序与分组回到面板（即时生效，不随「应用」提交）
+        self.assertIsNotNone(panel.select_one('select[id="search-panel-sort"]'))
+        self.assertIsNotNone(panel.select_one('select[id="search-panel-group"]'))
 
         # With params
-        url = "/test?q=foo&user=john&sort=title_asc&shared=yes&unread=yes"
+        url = "/test?q=foo&sort=title_asc&shared=yes&unread=yes"
         rendered_template = self.render_template(url)
         soup = self.make_soup(rendered_template)
-        preferences_form = soup.select_one("form#search_preferences")
+        panel = soup.select_one("#search_preferences")
 
-        self.assertHiddenInput(preferences_form, "q", "foo")
-        self.assertHiddenInput(preferences_form, "user", "john")
-        # 排序被 URL 覆盖时只作为 hidden 原样带走，面板里没有它的控件
-        self.assertHiddenInput(preferences_form, "sort", BookmarkSearch.SORT_TITLE_ASC)
-        self.assertIsNone(preferences_form.select_one('select[name="sort"]'))
-        self.assertNoHiddenInput(preferences_form, "shared")
-        self.assertNoHiddenInput(preferences_form, "unread")
-
-        self.assertRadioGroup(
-            preferences_form, "shared", BookmarkSearch.FILTER_SHARED_SHARED
-        )
-        self.assertRadioGroup(
-            preferences_form, "unread", BookmarkSearch.FILTER_UNREAD_YES
+        self.assertRadioGroup(panel, "shared", BookmarkSearch.FILTER_SHARED_SHARED)
+        self.assertRadioGroup(panel, "unread", BookmarkSearch.FILTER_UNREAD_YES)
+        sort_select = panel.select_one('select[id="search-panel-sort"]')
+        self.assertEqual(sort_select["data-sort-pref"], "")
+        self.assertEqual(
+            sort_select.select_one("option[selected]")["value"],
+            BookmarkSearch.SORT_TITLE_ASC,
         )
 
-    def test_preferences_form_inputs_shared_mode(self):
-        # Without params
-        url = "/test"
-        rendered_template = self.render_template(url, mode="shared")
+    def test_search_panel_inputs_shared_mode(self):
+        rendered_template = self.render_template("/test?q=foo", mode="shared")
         soup = self.make_soup(rendered_template)
-        preferences_form = soup.select_one("form#search_preferences")
+        panel = soup.select_one("#search_preferences")
 
-        self.assertNoHiddenInput(preferences_form, "q")
-        self.assertNoHiddenInput(preferences_form, "user")
-        self.assertNoHiddenInput(preferences_form, "sort")
-        self.assertNoHiddenInput(preferences_form, "shared")
-        self.assertNoHiddenInput(preferences_form, "unread")
+        # 共享页只筛健康状态与日期
+        self.assertNoRadioGroup(panel, "shared")
+        self.assertNoRadioGroup(panel, "unread")
+        self.assertIsNotNone(panel.select_one('select[name="date_filter_by"]'))
 
-        self.assertIsNone(preferences_form.select_one('select[name="sort"]'))
-        self.assertNoRadioGroup(preferences_form, "shared")
-        self.assertNoRadioGroup(preferences_form, "unread")
+    def test_search_panel_has_no_modification_marker(self):
+        # 漏斗按钮不再有「与默认不同」的圆点：面板即时生效，没有默认可存
+        for url in ["/test", "/test?shared=yes", "/test?sort=title_asc"]:
+            rendered_template = self.render_template(url)
+            soup = self.make_soup(rendered_template)
+            button = soup.select_one(".search-options button.dropdown-toggle")
+            self.assertNotIn("badge", button["class"])
 
-        # With params
-        url = "/test?q=foo&user=john&sort=title_asc"
-        rendered_template = self.render_template(url, mode="shared")
-        soup = self.make_soup(rendered_template)
-        preferences_form = soup.select_one("form#search_preferences")
-
-        self.assertHiddenInput(preferences_form, "q", "foo")
-        self.assertHiddenInput(preferences_form, "user", "john")
-        self.assertHiddenInput(preferences_form, "sort", BookmarkSearch.SORT_TITLE_ASC)
-        self.assertIsNone(preferences_form.select_one('select[name="sort"]'))
-        self.assertNoHiddenInput(preferences_form, "shared")
-        self.assertNoHiddenInput(preferences_form, "unread")
-
-        self.assertNoRadioGroup(preferences_form, "shared")
-        self.assertNoRadioGroup(preferences_form, "unread")
-
-    def test_modified_indicator(self):
-        # Without modifications
-        url = "/test"
-        rendered_template = self.render_template(url)
-        soup = self.make_soup(rendered_template)
-        button = soup.select_one(".search-options button.dropdown-toggle")
-
-        self.assertNotIn("badge", button["class"])
-
-        # 排序是独立偏好，不再点亮筛选按钮
-        url = "/test?sort=title_asc"
-        rendered_template = self.render_template(url)
-        soup = self.make_soup(rendered_template)
-        button = soup.select_one(".search-options button.dropdown-toggle")
-
-        self.assertNotIn("badge", button["class"])
-
-        # With modifications
-        url = "/test?shared=yes"
-        rendered_template = self.render_template(url)
-        soup = self.make_soup(rendered_template)
-        button = soup.select_one(".search-options button.dropdown-toggle")
-
-        self.assertIn("badge", button["class"])
-
-        # Ignores non-preferences modifications
-        url = "/test?q=foo&user=john"
-        rendered_template = self.render_template(url)
-        soup = self.make_soup(rendered_template)
-        button = soup.select_one(".search-options button.dropdown-toggle")
-
-        self.assertNotIn("badge", button["class"])
-
-    def test_modified_labels(self):
-        # Without modifications
-        url = "/test"
-        rendered_template = self.render_template(url)
-
-        self.assertUnmodifiedLabel(rendered_template, "Shared")
-        self.assertUnmodifiedLabel(rendered_template, "Unread")
-
-        # Modified shared
-        url = "/test?shared=yes"
-        rendered_template = self.render_template(url)
-        self.assertModifiedLabel(rendered_template, "Shared")
-        self.assertUnmodifiedLabel(rendered_template, "Unread")
-
-        # Modified unread
-        url = "/test?unread=yes"
-        rendered_template = self.render_template(url)
-        self.assertUnmodifiedLabel(rendered_template, "Shared")
-        self.assertModifiedLabel(rendered_template, "Unread")

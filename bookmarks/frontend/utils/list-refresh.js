@@ -2,6 +2,7 @@
 // 分页链接按 request.path 生成，所以必须复用页面 URL，不能另开端点。
 const LIST_PARTIAL_HEADER = "X-LD-List-Partial";
 let refreshSeq = 0;
+let activeController = null;
 
 export async function refreshBookmarkList({ resetPage = false } = {}) {
   const container = document.getElementById("bookmark-list-container");
@@ -16,16 +17,23 @@ export async function refreshBookmarkList({ resetPage = false } = {}) {
   }
 
   const seq = ++refreshSeq;
+  // 条件连着改时，上一次请求还在路上就取消：seq 只丢过期响应，
+  // 请求本身还是会完整跑一遍，服务端白查一轮
+  activeController?.abort();
+  const controller = new AbortController();
+  activeController = controller;
+
   let html;
   try {
     const response = await fetch(url, {
       headers: { [LIST_PARTIAL_HEADER]: "1" },
       credentials: "same-origin",
+      signal: controller.signal,
     });
     if (!response.ok) return false;
     html = await response.text();
   } catch (error) {
-    console.error(error);
+    if (error.name !== "AbortError") console.error(error);
     return false;
   }
 
