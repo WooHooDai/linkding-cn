@@ -1,6 +1,6 @@
 {% load i18n %}
 {# 只有搜索输入本身：列表页的搜索框与过滤器编辑页的「搜索条件」共用一套 chips、语法提示与隐藏字段 #}
-{% translate 'Search words, #tags, or type / for conditions' as search_placeholder %}
+{% translate 'Search' as search_placeholder %}
 <ld-search-autocomplete
   input-name="{{ input_name|default:'q' }}"
   input-placeholder="{{ input_placeholder|default:search_placeholder }}"

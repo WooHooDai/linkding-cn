@@ -1384,8 +1384,8 @@ msgid "Smart filter"
 msgstr "智能过滤器"
 
 #: bookmarks/frontend/components/search-autocomplete.js:1495
-msgid "Use ( ) for grouping; supports and / or / not; wrap terms containing spaces as \"keyword\""
-msgstr "支持使用 () 分组；支持 and、or、not；支持使用 \"关键词\" 包裹含空格的搜索词"
+msgid "Supports: grouping `()`; logical operators `and`, `or`, `not`; keywords with spaces, e.g. `\"hello world\"`"
+msgstr "支持：分组`()`；逻辑运算符`and`、`or`、`not`；关键词含空格，如`\"hello world\"`"
 
 #: bookmarks/frontend/components/search-autocomplete.js:1555
 msgid "Multiple filters share this name; choose one below or type the full path"

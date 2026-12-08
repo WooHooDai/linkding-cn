@@ -116,6 +116,14 @@ function mergeSegments(segments) {
   return merged;
 }
 
+// 说明文案里的反引号按 Markdown 的习惯理解：成对包住的部分作为 <code> 渲染，
+// 其余保持普通文字。这样翻译文案里仍能一眼看出哪些是字面语法。
+function renderInlineCode(text) {
+  return String(text || "")
+    .split("`")
+    .map((part, index) => (index % 2 ? html`<code>${part}</code>` : part));
+}
+
 // 搜索框里同时存在已定型的 chip 和还在编辑的文本，只有后者才参与联想补全
 function wordBoundsInText(text, caret) {
   let start = caret;
@@ -1649,32 +1657,30 @@ export class SearchAutocomplete extends TurboLitElement {
   // 真正的候选（标签、条件、过滤器）紧接着由同一条流程弹出来
   syntaxHints(nextIndex) {
     const rows = [
-      { insert: "#", label: "#tag", description: gettext("Filter by a tag") },
-      { insert: "/", label: "/", description: gettext("Pick a condition") },
-      {
-        insert: "+",
-        label: "+tag / -tag",
-        description: gettext("Has it, or does not have it"),
-      },
-      { insert: '"', label: '"…"', description: gettext("Match a phrase") },
+      { insert: "#", label: "#", description: gettext("Tag") },
+      { insert: "/", label: "/", description: gettext("Search scope") },
+      { insert: "+", label: "+", description: gettext("Field has a value") },
+      { insert: "-", label: "-", description: gettext("Field has no value") },
     ];
     // 表单里的这条查询只是一个字段，`~` 既没有候选也没有 bundle 参数可写
     if (this.suggestScope !== "form") {
-      rows.splice(3, 0, {
+      rows.splice(1, 0, {
         insert: "~",
         label: "~",
-        description: gettext("Pick a filter"),
+        description: gettext("Smart filter"),
       });
     }
     rows.forEach((row) => {
       row.type = "hint";
       row.index = nextIndex();
     });
-    // 最后一条只讲组合方式，不可点选，也就没有 index（方向键会跳过它）
+    // 最后一条只讲组合方式与引号，不可点选，也就没有 index（方向键会跳过它）。
+    // 反引号片段在 renderSyntaxNote 里渲染成 <code>，和普通说明文字区分开。
     rows.push({
-      type: "hint",
-      label: "and · or · not",
-      description: gettext("Combine conditions, field:value for a field"),
+      type: "hint-note",
+      label: gettext(
+        'Supports: grouping `()`; logical operators `and`, `or`, `not`; keywords with spaces, e.g. `"hello world"`',
+      ),
     });
     return rows;
   }
@@ -2022,43 +2028,53 @@ export class SearchAutocomplete extends TurboLitElement {
     return field ? field.label : "";
   }
 
+  renderSyntaxNote(suggestion) {
+    return html`<li class="menu-item search-syntax-note">
+      ${renderInlineCode(suggestion.label)}
+    </li>`;
+  }
+
+  renderSuggestion(suggestion) {
+    return html`<li
+      class="menu-item ${suggestion.index !== undefined &&
+      this.selectedIndex === suggestion.index
+        ? "selected"
+        : ""}"
+    >
+      <a
+        class="search-suggestion is-${suggestion.type}${suggestion.description
+          ? " has-hint"
+          : ""}"
+        href="#"
+        style="padding-left: calc(var(--unit-4) + ${(suggestion.depth || 0) *
+        14}px)"
+        @pointerdown=${(event) => {
+          event.preventDefault();
+          // 菜单马上收起，补发的 click 会按坐标落到下面的行上
+          swallowNextClickIn(event.currentTarget.getBoundingClientRect());
+          this.completeSuggestion(suggestion);
+        }}
+        @click=${(event) => event.preventDefault()}
+      >
+        <span class="search-suggestion-label">${suggestion.label}</span>
+        ${suggestion.description
+          ? html`<span class="search-suggestion-hint"
+              >${suggestion.description}</span
+            >`
+          : ""}
+      </a>
+    </li>`;
+  }
+
   renderSuggestions(suggestions, title) {
     if (suggestions.length === 0) return "";
 
     return html`
       ${title ? html`<li class="menu-item group-item">${title}</li>` : ""}
-      ${suggestions.map(
-        (suggestion) => html`
-          <li
-            class="menu-item ${suggestion.index !== undefined &&
-            this.selectedIndex === suggestion.index
-              ? "selected"
-              : ""}"
-          >
-            <a
-              class="search-suggestion is-${suggestion.type}${suggestion.description
-                ? " has-hint"
-                : ""}"
-              href="#"
-              style="padding-left: calc(var(--unit-4) + ${(suggestion.depth || 0) *
-              14}px)"
-              @pointerdown=${(event) => {
-                event.preventDefault();
-                // 菜单马上收起，补发的 click 会按坐标落到下面的行上
-                swallowNextClickIn(event.currentTarget.getBoundingClientRect());
-                this.completeSuggestion(suggestion);
-              }}
-              @click=${(event) => event.preventDefault()}
-            >
-              <span class="search-suggestion-label">${suggestion.label}</span>
-              ${suggestion.description
-                ? html`<span class="search-suggestion-hint"
-                    >${suggestion.description}</span
-                  >`
-                : ""}
-            </a>
-          </li>
-        `,
+      ${suggestions.map((suggestion) =>
+        suggestion.type === "hint-note"
+          ? this.renderSyntaxNote(suggestion)
+          : this.renderSuggestion(suggestion),
       )}
     `;
   }

@@ -171,7 +171,7 @@ class I18nTestCase(TestCase, BookmarkFactoryMixin):
         self.assertIn("Settings", index_html)
         # 搜索框已换成 <ld-search-autocomplete>，占位文案走自定义属性
         self.assertIn(
-            'input-placeholder="Search words, #tags, or type / for conditions"',
+            'input-placeholder="Search bookmarks"',
             index_html,
         )
         self.assertIn(">Bundles<", index_html)

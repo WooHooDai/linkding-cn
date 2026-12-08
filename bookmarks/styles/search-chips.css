@@ -267,6 +267,67 @@
   gap: var(--unit-2);
 }
 
+/* 搜索建议菜单必须跟搜索框同宽。全局 .menu 的 min-width: max-content 会在窄屏
+   被语法说明撑宽，Floating UI 为了避让视口又把它推到搜索框左边；这里把下限
+   让回 0，宽度继续由定位控制器按输入框实测宽度写。 */
+.search-container .form-autocomplete .menu {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  /* 与标签自动补全菜单同一套定制滚动条：8px 窄条、主题边框色拇指。
+     gutter 预留宽度，候选增减时菜单内容不会左右跳。 */
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--secondary-border-color) transparent;
+  overscroll-behavior: contain;
+
+  &::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--secondary-border-color);
+    border-radius: 4px;
+  }
+}
+
+/* 语法提示是两列：左边固定一格放符号，右边从同一起点开始读说明。
+   普通候选的说明仍然右对齐，只有这两列需要按行对齐。 */
+.menu-item > a.search-suggestion.is-hint.has-hint {
+  gap: var(--unit-3);
+}
+
+.menu-item > a.search-suggestion.is-hint .search-suggestion-label {
+  flex: 0 0 1.4em;
+  width: 1.4em;
+}
+
+.menu-item > a.search-suggestion.is-hint .search-suggestion-hint {
+  margin-left: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 底部说明横跨整行，不可点选：逻辑词、括号分组和引号短语都在这一条里讲完 */
+.menu-item.search-syntax-note {
+  padding: var(--unit-2) calc(var(--unit-2) + var(--unit-4));
+  color: var(--tertiary-text-color);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 说明里的字面语法按项目内联 code 样式呈现；整段是不换行的小片段，
+   避免 `"hello world"` 从中间被拆到两行 */
+.menu-item.search-syntax-note code {
+  padding: 0.05em 0.25em;
+  font-size: 0.95em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
 .menu-item > a.search-suggestion.is-field .search-suggestion-label,
 .menu-item > a.search-suggestion.is-presence .search-suggestion-label {
   font-family: var(--mono-font-family);

@@ -2435,9 +2435,9 @@ msgstr "添加中..."
 msgid "Failed, please try again."
 msgstr "失败，请重试。"
 
-#: bookmarks/templates/bookmarks/search.html:7
-msgid "Search words, #tags, or type / for conditions"
-msgstr "搜索词、#标签，或输入 / 选择条件"
+#: bookmarks/templates/bookmarks/search.html:2
+msgid "Search bookmarks"
+msgstr "搜索书签"
 
 #: bookmarks/templates/bookmarks/search.html:21
 msgid "Search preferences"
@@ -2579,14 +2579,6 @@ msgstr "预览"
 #: bookmarks/templates/bundles/form.html:4
 msgid "Filter name"
 msgstr "过滤器名称"
-
-#: bookmarks/templates/bundles/form.html:14
-msgid "Search terms"
-msgstr "搜索词"
-
-#: bookmarks/templates/bundles/form.html:22
-msgid "Search terms that must appear in the bookmark."
-msgstr "书签中必须包含的搜索词。"
 
 #: bookmarks/templates/bundles/form.html:34
 msgid "The bookmark must contain at least one of these tags."
@@ -5320,3 +5312,17 @@ msgstr "针对单个 URL 测试合并配置、元数据、快照、阅读器、�
 msgid ""
 "Remote: https:// URL. Local: absolute path or relative path under adapters/ ."
 msgstr "远程：https:// URL；本地：adapters/ 下的绝对路径或相对路径。"
+
+#: bookmarks/templates/bookmarks/search.html:158
+msgid "Save as filter"
+msgstr "存为过滤器"
+
+#: bookmarks/templates/bundles/form.html:141
+msgid "Search query"
+msgstr "搜索条件"
+
+#: bookmarks/templates/bundles/form.html:142
+msgid ""
+"The same syntax as the search bar: words, \"phrases\", +tag / -tag, "
+"field:value, and or / not."
+msgstr "与搜索栏同一套语法：词、“短语”、+tag / -tag、field:值，以及 and / or / not。"
