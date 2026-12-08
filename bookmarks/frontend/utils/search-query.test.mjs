@@ -66,6 +66,10 @@ const {
   isPresenceCommand,
   presenceNames,
   matchPresenceFields,
+  matchBundleWord,
+  resolveBundleWord,
+  duplicateBundleNames,
+  bundleDisplayName,
 } = await loadBundled("bookmarks/frontend/utils/search-query.js");
 
 const texts = (tokens) => tokens.map((token) => token.text);
@@ -568,4 +572,88 @@ test("matchPresenceFields: 没命中任何维度时不算条件", () => {
   assert.ok(match);
   assert.deepEqual(match.matches, []);
   assert.equal(match.sign, "+");
+});
+
+// ---------- 全角符号 ----------
+
+test("tokenizeQuery: 全角符号按半角识别，定型写成半角", () => {
+  assert.deepEqual(texts(tokenizeQuery("＃标签")), ["#标签"]);
+  assert.deepEqual(texts(tokenizeQuery("！untagged")), ["!untagged"]);
+  const presence = tokenizeQuery("－tag");
+  assert.equal(presence[0].type, "presence");
+  assert.equal(presence[0].text, "-tag");
+});
+
+test("tokenizeQuery: 全角折半角不改变下标", () => {
+  const tokens = tokenizeQuery("青蛙 ＋tag");
+  assert.equal(tokens[1].start, 3);
+  assert.equal(tokens[1].end, 7);
+  assert.equal(tokens[1].text, "+tag");
+});
+
+test("splitTokenText: 过滤器胶囊把 ~ 当前缀，名字是主体", () => {
+  assert.deepEqual(splitTokenText({ type: "bundle", text: "~精选" }), {
+    key: "~",
+    value: "精选",
+  });
+});
+
+// ---------- matchBundleWord ----------
+
+test("matchBundleWord: ~名字 与全角 ～名字 精确命中过滤器", () => {
+  const bundles = [
+    { id: 1, name: "精选" },
+    { id: 2, name: "读书", path: "阅读/读书" },
+    { id: 3, name: "精选集" },
+  ];
+
+  assert.equal(matchBundleWord("~精选", bundles).id, 1);
+  assert.equal(matchBundleWord("～精选", bundles).id, 1);
+  // 完整路径也是可以输入的写法
+  assert.equal(matchBundleWord("~阅读/读书", bundles).id, 2);
+  // 打了一半或者只多不少都不算命中：不能提前吞掉用户还没打完的名字
+  assert.equal(matchBundleWord("~精", bundles), null);
+  assert.equal(matchBundleWord("~精选集", bundles).id, 3);
+  assert.equal(matchBundleWord("~不存在", bundles), null);
+  assert.equal(matchBundleWord("~", bundles), null);
+  assert.equal(matchBundleWord("精选", bundles), null);
+});
+
+test("matchBundleWord: 重名短名不猜，完整路径仍可命中", () => {
+  const bundles = [
+    { id: 1, name: "软件", path: "工作/软件", depth: 1 },
+    { id: 2, name: "软件", path: "生活/软件", depth: 1 },
+    { id: 3, name: "阅读", path: "生活/阅读", depth: 1 },
+  ];
+
+  assert.equal(matchBundleWord("~软件", bundles), null);
+  const ambiguous = resolveBundleWord("~软件", bundles);
+  assert.equal(ambiguous.ambiguous, true);
+  assert.equal(ambiguous.matches.length, 2);
+  assert.equal(matchBundleWord("~工作/软件", bundles).id, 1);
+  assert.equal(matchBundleWord("~生活/软件", bundles).id, 2);
+  assert.equal(matchBundleWord("~生活/阅读", bundles).id, 3);
+
+  const duplicates = duplicateBundleNames(bundles);
+  assert.deepEqual([...duplicates].sort(), ["软件"]);
+  assert.equal(bundleDisplayName(bundles[0], duplicates), "工作/软件");
+  assert.equal(bundleDisplayName(bundles[1], duplicates), "生活/软件");
+  // 唯一名字仍然显示短名，底层路径不受影响
+  assert.equal(bundleDisplayName(bundles[2], duplicates), "阅读");
+});
+
+test("matchBundleWord: 根级与子级同名时，根级路径本身仍可命中", () => {
+  const bundles = [
+    { id: 1, name: "AI", path: "AI", depth: 0 },
+    { id: 2, name: "AI", path: "AI/AI", depth: 1 },
+  ];
+
+  assert.equal(matchBundleWord("~AI", bundles).id, 1);
+  assert.equal(matchBundleWord("~ai", bundles).id, 1);
+  const resolved = resolveBundleWord("~AI/AI", bundles);
+  assert.equal(resolved.bundle.id, 2);
+  assert.equal(resolved.ambiguous, false);
+  const duplicates = duplicateBundleNames(bundles);
+  assert.equal(bundleDisplayName(bundles[0], duplicates), "AI");
+  assert.equal(bundleDisplayName(bundles[1], duplicates), "AI/AI");
 });

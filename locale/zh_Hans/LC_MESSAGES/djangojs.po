@@ -1362,3 +1362,39 @@ msgstr "原因"
 #: site_adapters/frontend/site-adapters.js:1259
 msgid "Content signals"
 msgstr "内容信号"
+
+#: bookmarks/frontend/components/search-autocomplete.js:1477
+msgid "Tag"
+msgstr "标签"
+
+#: bookmarks/frontend/components/search-autocomplete.js:1478
+msgid "Search scope"
+msgstr "搜索范围"
+
+#: bookmarks/frontend/components/search-autocomplete.js:1484
+msgid "Field has a value"
+msgstr "字段有值"
+
+#: bookmarks/frontend/components/search-autocomplete.js:1485
+msgid "Field has no value"
+msgstr "字段无值"
+
+#: bookmarks/frontend/components/search-autocomplete.js:1488
+msgid "Smart filter"
+msgstr "智能过滤器"
+
+#: bookmarks/frontend/components/search-autocomplete.js:1495
+msgid "Use ( ) for grouping; supports and / or / not; wrap terms containing spaces as \"keyword\""
+msgstr "支持使用 () 分组；支持 and、or、not；支持使用 \"关键词\" 包裹含空格的搜索词"
+
+#: bookmarks/frontend/components/search-autocomplete.js:1555
+msgid "Multiple filters share this name; choose one below or type the full path"
+msgstr "有多个同名过滤器，请从下面选择一个，或输入完整路径"
+
+#: bookmarks/frontend/components/search-autocomplete.js:1908
+msgid "Syntax"
+msgstr "语法"
+
+#: bookmarks/frontend/components/search-autocomplete.js:1909
+msgid "Filters"
+msgstr "过滤器"

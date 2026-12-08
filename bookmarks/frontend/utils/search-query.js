@@ -77,6 +77,23 @@ const TAG_STOP = "()\"'";
 const ESCAPABLE = "()\"'#!\\";
 const OPERATORS = new Set(["and", "or", "not"]);
 
+// 全角符号在中文输入法下很容易打出来：识别时一律当半角，定型后写半角，
+// 查询串里不留下两个长得一样的符号
+const FULLWIDTH_OPERATORS = {
+  "＃": "#",
+  "＋": "+",
+  "－": "-",
+  "！": "!",
+  "～": "~",
+};
+
+function normalizeOperators(text) {
+  return text.replace(
+    /[＃＋－！～]/g,
+    (char) => FULLWIDTH_OPERATORS[char] || char,
+  );
+}
+
 function isSpace(char) {
   return /\s/.test(char);
 }
@@ -213,17 +230,19 @@ function tryReadField(text, start) {
  */
 export function tokenizeQuery(text) {
   const tokens = [];
-  const length = text.length;
+  // 全角符号折成半角只换来可读性，字符数不变，token 的 start/end 仍对应原文
+  const source = normalizeOperators(text);
+  const length = source.length;
   let index = 0;
 
   while (index < length) {
-    if (isSpace(text[index])) {
+    if (isSpace(source[index])) {
       index += 1;
       continue;
     }
 
     const start = index;
-    const char = text[index];
+    const char = source[index];
 
     if (char === "(" || char === ")") {
       index += 1;
@@ -232,7 +251,7 @@ export function tokenizeQuery(text) {
     }
 
     if (char === '"' || char === "'") {
-      const quoted = readQuoted(text, start);
+      const quoted = readQuoted(source, start);
       index = quoted.end;
       tokens.push({
         type: "phrase",
@@ -246,13 +265,13 @@ export function tokenizeQuery(text) {
     }
 
     if (char === "+" || char === "-") {
-      const rest = readPlain(text, start + 1, TAG_STOP);
+      const rest = readPlain(source, start + 1, TAG_STOP);
       // 只有已知维度才算条件；拼错的名字、`-1` 这类普通词仍走下面的 term 分支
       if (rest.text && presenceNames().includes(rest.text)) {
         index = rest.end;
         tokens.push({
           type: "presence",
-          text: text.slice(start, index),
+          text: source.slice(start, index),
           start,
           end: index,
           complete: index < length,
@@ -262,12 +281,12 @@ export function tokenizeQuery(text) {
     }
 
     if (char === "#" || char === "!") {
-      const rest = readPlain(text, start + 1, TAG_STOP);
+      const rest = readPlain(source, start + 1, TAG_STOP);
       index = rest.end;
       if (rest.text) {
         tokens.push({
           type: char === "#" ? "tag" : "keyword",
-          text: text.slice(start, index),
+          text: source.slice(start, index),
           start,
           end: index,
           complete: index < length,
@@ -276,14 +295,14 @@ export function tokenizeQuery(text) {
       continue;
     }
 
-    const field = tryReadField(text, start);
+    const field = tryReadField(source, start);
     if (field) {
       tokens.push(field);
       index = field.end;
       continue;
     }
 
-    const rest = readPlain(text, start, TERM_STOP);
+    const rest = readPlain(source, start, TERM_STOP);
     index = rest.end;
     if (!rest.text) {
       // 理论上不会走到；兜底推进一格，避免死循环
@@ -302,6 +321,84 @@ export function tokenizeQuery(text) {
   }
 
   return tokens;
+}
+
+/**
+ * 过滤器名字的归一化键：与后端 `name_key` 一样按大小写不敏感判重。
+ */
+export function bundleNameKey(name) {
+  return String(name || "").trim().toLocaleLowerCase();
+}
+
+/**
+ * 出现不止一次的名字。重名跨父级存在，`软件` 可能在 `工作/软件` 和
+ * `生活/软件` 下各有一个；只要命中这个集合，界面就必须显示完整路径。
+ */
+export function duplicateBundleNames(bundles = []) {
+  const counts = new Map();
+  for (const bundle of bundles) {
+    const key = bundleNameKey(bundle?.name);
+    if (!key) continue;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  return new Set(
+    [...counts.entries()]
+      .filter(([, count]) => count > 1)
+      .map(([key]) => key),
+  );
+}
+
+/**
+ * 胶囊上该写的名字：重名给完整路径，唯一给短名。底层路径始终另存，
+ * 将来树里新增同名节点时，重新渲染就会自动从短名切换到完整路径。
+ */
+export function bundleDisplayName(bundle, duplicates) {
+  if (!bundle) return "";
+  if (duplicates?.has(bundleNameKey(bundle.name))) {
+    return bundle.path || bundle.name;
+  }
+  return bundle.name;
+}
+
+/**
+ * `~名字` / `～名字` 选过滤器：完整路径永远认；短名只在全树唯一时认。
+ * 重名短名返回 `ambiguous: true`，由调用方提示用户选候选或写完整路径，
+ * 不能像以前那样按树序静默取第一个。
+ */
+export function resolveBundleWord(word, bundles = []) {
+  const match = /^(?:~|～)(\S.*)$/.exec(word || "");
+  if (!match) return { bundle: null, ambiguous: false, name: "", matches: [] };
+
+  const name = match[1];
+  const key = bundleNameKey(name);
+  const pathMatch = bundles.find(
+    (bundle) => bundleNameKey(bundle.path || bundle.name) === key,
+  );
+  if (pathMatch) {
+    return { bundle: pathMatch, ambiguous: false, name, matches: [pathMatch] };
+  }
+
+  const nameMatches = bundles.filter(
+    (bundle) => bundleNameKey(bundle.name) === key,
+  );
+  if (nameMatches.length === 1) {
+    return {
+      bundle: nameMatches[0],
+      ambiguous: false,
+      name,
+      matches: nameMatches,
+    };
+  }
+  return {
+    bundle: null,
+    ambiguous: nameMatches.length > 1,
+    name,
+    matches: nameMatches,
+  };
+}
+
+export function matchBundleWord(word, bundles = []) {
+  return resolveBundleWord(word, bundles).bundle;
 }
 
 /**
@@ -451,6 +548,10 @@ export function splitTokenText(token) {
   // `+tag` 的加号也是前缀，和 # ! 一样弱化
   if (token.type === "presence") {
     return { key: token.text[0], value: token.text.slice(1) };
+  }
+  // 过滤器胶囊：`~` 是前缀，后面是过滤器名（只存在于编辑器里，不进 q）
+  if (token.type === "bundle") {
+    return { key: "~", value: token.text.slice(1) };
   }
   // 引号当前缀弱化掉，剩下的（含结尾引号）原样显示，读起来还是 `"短语"`
   if (token.type === "phrase") {

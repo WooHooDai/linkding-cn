@@ -146,6 +146,26 @@
   background: color-mix(in srgb, var(--chip-keyword) 9%, transparent);
 }
 
+/* `~精选` 是「换一个数据集看」，不是一条筛掉个别书签的条件：
+   与关键词同一套强调色，但前缀 `~` 更淡，主体是过滤器名本身 */
+.search-chip.is-bundle {
+  color: var(--chip-keyword);
+  border-color: color-mix(in srgb, var(--chip-keyword) 38%, transparent);
+  background: color-mix(in srgb, var(--chip-keyword) 12%, transparent);
+
+  & .search-chip-key {
+    opacity: 0.55;
+    font-family: var(--mono-font-family);
+  }
+}
+
+/* 过滤器图标排在 `~` 与名字之间：它只是装饰，不参与字符下标计算 */
+.search-chip-icon {
+  flex: 0 0 auto;
+  margin: 0 0.18em 0 0.05em;
+  line-height: 1;
+}
+
 .search-chip.is-field {
   /* 竖条跟皮肤走：--primary-color 是填充色，键的文字用 --primary-text-color
      （各皮肤为对比度单独调过）。要单独指定，覆盖这两个变量即可 */
@@ -250,6 +270,12 @@
 .menu-item > a.search-suggestion.is-field .search-suggestion-label,
 .menu-item > a.search-suggestion.is-presence .search-suggestion-label {
   font-family: var(--mono-font-family);
+}
+
+/* 语法提示里的符号（#、/、+、~、"）照输入形式写成等宽，读起来就是「打这个」 */
+.menu-item > a.search-suggestion.is-hint .search-suggestion-label {
+  font-family: var(--mono-font-family);
+  color: var(--primary-text-color);
 }
 
 .search-suggestion-hint {

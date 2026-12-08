@@ -77,6 +77,13 @@ def bookmark_search(context, search: BookmarkSearch, mode: str = ""):
         search.date_filter_relative_string
     )
 
+    bundles_context = context.get("bundles")
+    bundle_options = (
+        bundles_context.suggestion_payload()
+        if hasattr(bundles_context, "suggestion_payload")
+        else []
+    )
+
     return {
         "request": context["request"],
         "search": search,
@@ -87,6 +94,8 @@ def bookmark_search(context, search: BookmarkSearch, mode: str = ""):
         "date_filter_relative_unit": date_filter_relative_unit,
         # 健康状态收敛为「不筛选 / 筛选」两态，筛选态才展开多选勾选框
         "health_filter_active": bool(search.health_status),
+        # 搜索框 `~` 候选：一次组装好注入前端，避免从懒加载的树里爬
+        "bundle_options": bundle_options,
     }
 
 

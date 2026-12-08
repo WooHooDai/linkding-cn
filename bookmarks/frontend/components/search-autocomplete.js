@@ -11,7 +11,10 @@ import { clampText, debounce } from "../utils/input.js";
 import { gettext, interpolate } from "../utils/i18n.js";
 import {
   analyzeTokens,
+  bundleDisplayName,
+  bundleNameKey,
   chipSeparatorPositions,
+  duplicateBundleNames,
   formatFieldTerm,
   insertGapsAt,
   insertionBetween,
@@ -19,6 +22,7 @@ import {
   openPhraseAt,
   phraseBoundsAt,
   quotePhrase,
+  resolveBundleWord,
   searchSyntax,
   separatorFlagsAt,
   shiftIndex,
@@ -183,6 +187,9 @@ export class SearchAutocomplete extends TurboLitElement {
     // 候选作用域：page 是列表页那套（标签/历史/书签），form 只给表单用
     // 语法类候选（字段/维度/标签），不带历史与书签跳转
     suggestScope: { type: String, attribute: "suggest-scope" },
+    // 当前页面已选中的过滤器：搜索框把它渲染成一枚胶囊，回车时连同 bundle 一起提交
+    bundleId: { type: String, attribute: "bundle-id" },
+    bundleValue: { state: true },
     isFocus: { state: true },
     isOpen: { state: true },
     suggestions: { state: true },
@@ -201,11 +208,16 @@ export class SearchAutocomplete extends TurboLitElement {
     this.target = "_blank";
     this.chipsEnabled = false;
     this.suggestScope = "page";
+    this.bundleId = "";
+    this.bundleValue = "";
+    this.bundlePayload = null;
     this.isFocus = false;
     this.isOpen = false;
     this.suggestions = {
       fields: [],
       values: [],
+      hints: [],
+      bundles: [],
       recentSearches: [],
       bookmarks: [],
       tags: [],
@@ -235,6 +247,8 @@ export class SearchAutocomplete extends TurboLitElement {
     this.hiddenInput =
       this.querySelector(`input[name="${this.inputName || "q"}"]`) ||
       this.querySelector("input[name='q']");
+    // 表单作用域没有 bundle 参数，查找结果为空即可
+    this.bundleInput = this.querySelector('input[name="bundle"]');
     this.menu = this.querySelector(".menu");
     this.searchHistory.pushCurrent();
 
@@ -245,8 +259,32 @@ export class SearchAutocomplete extends TurboLitElement {
     // 地址栏里带来的查询一进来就是已确认的条件，直接全部定型
     this.setQuery(this.inputValue || "", { commit: true, caret: null });
 
-    // 尾随空格只是分隔符，别跟着 q 一起进地址栏
-    this.closest("form")?.addEventListener("submit", () => {
+    // 地址栏里的 bundle 也还原成一枚胶囊：q 里没有 `~名字`，条件得让人看得见
+    const bundle = this.bundleOptions().find(
+      (item) => String(item.id) === String(this.bundleId),
+    );
+    if (bundle) {
+      // 地址栏的 bundle 是这一页真正的筛选条件：q 里即使还写着 `~名字`
+      // 也只保留这一枚胶囊，避免两个过滤器同名打架
+      this.segments = mergeSegments([
+        this.bundleChip(bundle),
+        ...this.segments.filter((segment) => !segment.bundleId),
+      ]);
+      this.renderEditor(null);
+    }
+
+    // 提交前统一收口：点击搜索按钮、移动端「前往」这类路径不一定经过
+    // 回车或失焦，`~名字` 得在这里定型，否则会原样进 q
+    this.closest("form")?.addEventListener("submit", (event) => {
+      this.syncFromDom();
+      this.commitAll();
+      this.renderEditor(null);
+      // 重名短名没有确定的过滤器，不能拿 `~软件` 当普通词去搜
+      if (this.rejectAmbiguousBundle()) {
+        event.preventDefault();
+        return;
+      }
+      // 尾随空格只是分隔符，别跟着 q 一起进地址栏
       this.writeHiddenInput({ trim: true });
     });
 
@@ -274,17 +312,128 @@ export class SearchAutocomplete extends TurboLitElement {
     if (!this.chipsEnabled) {
       return mergeSegments([{ type: "text", value: text }]);
     }
-    return textToSegments(text);
+    return mergeSegments(this.resolveBundleSegments(textToSegments(text)));
+  }
+
+  // `~名字` 与胶囊是同一件事的两种呈现：提交（空格 / 回车 / 失焦）时，
+  // 文本里精确命中过滤器名字的整词直接换成胶囊，走 bundle 参数提交。
+  // 只在定型时做，打字过程中不抢字符——否则 `~精选` 会在打到 `精选集` 之前
+  // 就被吞成过滤器。
+  resolveBundleSegments(segments) {
+    if (this.suggestScope === "form") return segments;
+    const bundles = this.bundleOptions();
+    if (!bundles.length) return segments;
+    return segments.map((segment) => {
+      if (segment.bundleId) {
+        const selected = bundles.find(
+          (bundle) => String(bundle.id) === String(segment.bundleId),
+        );
+        return selected ? this.bundleChip(selected) : segment;
+      }
+      if (segment.type !== "chip") return segment;
+      const resolved = resolveBundleWord(segment.value, bundles);
+      return resolved.bundle ? this.bundleChip(resolved.bundle) : segment;
+    });
+  }
+
+  // 胶囊的规范值永远是完整路径；显示值按当前树里的重名情况现算。
+  // 以后新增一个同名过滤器，页面重新渲染就会自动从短名切成路径。
+  bundleChip(bundle) {
+    const duplicates = duplicateBundleNames(this.bundleOptions());
+    return {
+      type: "chip",
+      value: `~${bundleDisplayName(bundle, duplicates)}`,
+      tokenType: "bundle",
+      bundleId: String(bundle.id),
+      bundlePath: String(bundle.path || bundle.name || ""),
+      icon: bundle.icon || "",
+    };
+  }
+
+  normalizeBundleSegments() {
+    const bundles = this.bundleOptions();
+    if (!bundles.length) return false;
+    const duplicates = duplicateBundleNames(bundles);
+    const byId = new Map(bundles.map((bundle) => [String(bundle.id), bundle]));
+    let changed = false;
+    const normalized = this.segments.map((segment) => {
+      const bundleId = segment.bundleId || segment.originBundleId;
+      if (!bundleId) return segment;
+      const bundle = byId.get(String(bundleId));
+      if (!bundle) return segment;
+      const value = `~${bundleDisplayName(bundle, duplicates)}`;
+      const bundlePath = String(bundle.path || bundle.name || "");
+      if (!segment.bundleId) {
+        if (segment.value === value) return segment;
+        changed = true;
+        return { ...segment, value, originBundlePath: bundlePath };
+      }
+      if (
+        segment.value === value &&
+        segment.bundlePath === bundlePath &&
+        segment.icon === (bundle.icon || "")
+      ) {
+        return segment;
+      }
+      changed = true;
+      return {
+        ...segment,
+        value,
+        bundlePath,
+        icon: bundle.icon || "",
+      };
+    });
+    if (changed) this.segments = mergeSegments(normalized);
+    return changed;
+  }
+
+  // 当前编辑器里有没有「只有短名、但全树有多项同名」的过滤器词。
+  // 有就不能当成普通搜索词提交，必须继续选候选或写完整路径。
+  ambiguousBundleWord() {
+    const bundles = this.bundleOptions();
+    if (!bundles.length) return "";
+    for (const segment of this.segments) {
+      if (segment.bundleId || segment.type !== "chip") continue;
+      const resolved = resolveBundleWord(segment.value, bundles);
+      if (resolved.ambiguous) return resolved.name;
+    }
+    return "";
+  }
+
+  rejectAmbiguousBundle() {
+    if (!this.ambiguousBundleWord()) return false;
+    this.suggestionsDismissed = false;
+    this.setCaret(this.queryLength());
+    this.loadSuggestions();
+    return true;
   }
 
   queryLength() {
     return this.segments.reduce((total, segment) => total + segment.value.length, 0);
   }
 
-  // 真正提交到服务端的查询串。bundle 胶囊在编辑器里占位置，但不进 q；
-  // 其余情况与编辑器文本一致（只有 ~ 语法上线后两者才会分叉）
+  // 真正提交到服务端的查询串。`~过滤器` 胶囊在编辑器里占一个位置，
+  // 但它走的是 bundle 参数（整页渲染才带上视图模式与列配置），不进 q
   queryText() {
-    return this.segments.map((segment) => segment.value).join("");
+    return this.segments
+      .filter((segment) => !segment.bundleId)
+      .map((segment) => segment.value)
+      .join("");
+  }
+
+  // 页面注入的过滤器候选（id/名字/层级/图标）。侧边栏是懒加载的，
+  // 树里的节点未必都渲染了，所以不从 DOM 爬
+  bundleOptions() {
+    if (this.bundlePayload) return this.bundlePayload;
+    let payload = [];
+    try {
+      const element = document.getElementById("ld-search-bundles");
+      if (element?.textContent) payload = JSON.parse(element.textContent);
+    } catch {
+      payload = [];
+    }
+    this.bundlePayload = Array.isArray(payload) ? payload : [];
+    return this.bundlePayload;
   }
 
   // 把查询串写回隐藏字段，值真变了才派发 input —— 表单预览、
@@ -297,9 +446,22 @@ export class SearchAutocomplete extends TurboLitElement {
     this.hiddenInput.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
+  currentBundleChip() {
+    return this.segments.find((segment) => segment.bundleId) || null;
+  }
+
   syncQuery() {
     this.text = this.segments.map((segment) => segment.value).join("");
     this.writeHiddenInput();
+    // 胶囊化开或删除之后 bundle 参数必须同步清掉，
+    // 否则会出现「q 里没有过滤器、URL 还按过滤器筛」的空结果
+    this.bundleValue = this.currentBundleChip()?.bundleId || "";
+    // 回车是「定型 → 立即提交」，Lit 的模板更新还在微任务里，必须直接落 DOM，
+    // 否则刚打出来的 `~名字` 会变成 q 里的文字而不是 bundle 参数
+    if (this.bundleInput) {
+      this.bundleInput.value = this.bundleValue;
+      this.bundleInput.disabled = !this.bundleValue;
+    }
     if (this.editor) {
       this.editor.dataset.empty = this.text.length ? "false" : "true";
     }
@@ -358,6 +520,10 @@ export class SearchAutocomplete extends TurboLitElement {
           type: "chip",
           value: node.dataset.value || "",
           tokenType: node.dataset.tokenType,
+          // bundle 标记跟着胶囊走：同步回片段时丢了它，换个焦点 bundle 参数就没了
+          bundleId: node.dataset.bundleId || "",
+          bundlePath: node.dataset.bundlePath || "",
+          icon: node.dataset.icon || "",
         });
       } else if (node.matches?.(`.${GAP_CLASS}`)) {
         // gap 现在有宽度、光标可以落进去打字：一旦掺进非空白，就按普通文本读，
@@ -369,7 +535,22 @@ export class SearchAutocomplete extends TurboLitElement {
             : { type: "text", value },
         );
       } else if (node.matches?.(`.${DRAFT_CLASS}`)) {
-        segments.push({ type: "text", value: node.textContent || "", draft: true });
+        const value = node.textContent || "";
+        // 化开的过滤器只有文本没被改过才继续算原节点；用户一动字就丢掉来源，
+        // 避免把改过的 `~软件` 又悄悄绑回旧过滤器
+        const originBundleId = node.dataset.originBundleId || "";
+        const unchanged = originBundleId && node.dataset.draftValue === value;
+        segments.push({
+          type: "text",
+          value,
+          draft: true,
+          ...(unchanged
+            ? {
+                originBundleId,
+                originBundlePath: node.dataset.originBundlePath || "",
+              }
+            : {}),
+        });
       } else if (node.tagName !== "BR") {
         // 粘贴带格式的文本会被清理成纯文本，不让外部标签混进编辑器
         segments.push({ type: "text", value: node.textContent || "" });
@@ -455,12 +636,17 @@ export class SearchAutocomplete extends TurboLitElement {
       text: segment.value,
     });
     const chip = document.createElement("span");
-    chip.className = `${CHIP_CLASS} is-${segment.tokenType || "term"}`;
+    chip.className = `${CHIP_CLASS} is-${segment.tokenType || "term"}${
+      segment.bundleId ? " is-bundle" : ""
+    }`;
     if (state.invalid) chip.classList.add("is-invalid");
     if (state.negated) chip.classList.add("is-negated");
     if (state.dropped) chip.classList.add("is-inactive");
     chip.dataset.value = segment.value;
     chip.dataset.tokenType = segment.tokenType || "term";
+    if (segment.bundleId) chip.dataset.bundleId = segment.bundleId;
+    if (segment.bundlePath) chip.dataset.bundlePath = segment.bundlePath;
+    if (segment.icon) chip.dataset.icon = segment.icon;
     chip.setAttribute("contenteditable", "false");
     chip.title = state.invalid
       ? gettext("Unknown keyword, this condition is ignored")
@@ -475,6 +661,12 @@ export class SearchAutocomplete extends TurboLitElement {
       keyNode.className = "search-chip-key";
       keyNode.textContent = key;
       label.appendChild(keyNode);
+    }
+    if (segment.icon) {
+      const iconNode = document.createElement("span");
+      iconNode.className = "search-chip-icon";
+      iconNode.textContent = segment.icon;
+      label.appendChild(iconNode);
     }
     const valueNode = document.createElement("span");
     valueNode.className = "search-chip-value";
@@ -525,6 +717,7 @@ export class SearchAutocomplete extends TurboLitElement {
   renderEditor(start, end) {
     // 模型写进 DOM 前的唯一收口：chip 两侧必须有空白。粘贴、补全、地址栏带入
     // 这些不经过输入事件的路径全靠这里兜住，光标跟着插入的位置一起后移
+    this.normalizeBundleSegments();
     const length = this.segments.reduce(
       (total, segment) => total + segment.value.length,
       0,
@@ -564,6 +757,11 @@ export class SearchAutocomplete extends TurboLitElement {
         const draft = document.createElement("span");
         draft.className = DRAFT_CLASS;
         draft.textContent = segment.value;
+        if (segment.originBundleId) {
+          draft.dataset.originBundleId = segment.originBundleId;
+          draft.dataset.originBundlePath = segment.originBundlePath || "";
+          draft.dataset.draftValue = segment.value;
+        }
         nodes.push(draft);
       } else {
         nodes.push(document.createTextNode(segment.value));
@@ -663,6 +861,17 @@ export class SearchAutocomplete extends TurboLitElement {
         next.push({ ...segment, value: head });
       }
       const overlap = segment.value.slice(overlapStart - start, overlapEnd - start);
+      const fullOverlap = overlapStart === start && overlapEnd === end;
+      if (segment.type === "text" && segment.originBundleId && fullOverlap) {
+        const bundle = this.bundleOptions().find(
+          (item) => String(item.id) === String(segment.originBundleId),
+        );
+        if (bundle) {
+          flush();
+          next.push(this.bundleChip(bundle));
+          continue;
+        }
+      }
       if (segment.type === "chip") {
         flush();
         next.push({ ...segment, value: overlap });
@@ -795,6 +1004,17 @@ export class SearchAutocomplete extends TurboLitElement {
         const end = cursor + segment.value.length;
         cursor = end;
         if (segment.type === "chip" && start < to && end > from) {
+          // 化开的过滤器仍保留来源路径：文本没被编辑时重新定型能回到原节点，
+          // 即使这时树里刚好新增了同名过滤器，也不会改指到别人
+          if (segment.bundleId) {
+            return {
+              type: "text",
+              value: segment.value,
+              draft: true,
+              originBundleId: segment.bundleId,
+              originBundlePath: segment.bundlePath || "",
+            };
+          }
           return { type: "text", value: segment.value, draft: true };
         }
         return { ...segment };
@@ -1143,6 +1363,8 @@ export class SearchAutocomplete extends TurboLitElement {
     const caret = start ?? this.queryLength();
     this.commitAll();
     this.renderEditor(caret);
+    // 重名短名未消歧：留在输入框里，把候选菜单重新拉出来，不提交
+    if (this.rejectAmbiguousBundle()) return;
     this.dismissSuggestions();
     this.closest("form")?.requestSubmit();
   }
@@ -1203,6 +1425,9 @@ export class SearchAutocomplete extends TurboLitElement {
     this.isFocus = true;
     // 上一次失焦把候选列表按下去过，重新聚焦后按方向键还得能拉出来
     this.suggestionsDismissed = false;
+    // 空输入时才主动展开：这时菜单里放的是语法提示；已经写着条件时
+    // 点进输入框不该立刻弹一堆候选
+    if (!this.text.trim()) this.loadSuggestions();
   }
 
   // 程序化聚焦（快捷键）默认把光标放在 offset 0，接着打字会把新词并进第一个
@@ -1315,6 +1540,18 @@ export class SearchAutocomplete extends TurboLitElement {
     return this.text.substring(bounds.start, bounds.end);
   }
 
+  // 绝对下标落在哪个片段里：补全时整段替换，比按字符切更稳
+  segmentIndexAt(index) {
+    let cursor = 0;
+    for (let i = 0; i < this.segments.length; i += 1) {
+      const segment = this.segments[i];
+      const end = cursor + segment.value.length;
+      if (index >= cursor && index < end) return i;
+      cursor = end;
+    }
+    return Math.max(0, this.segments.length - 1);
+  }
+
   // 光标所在词的完整区间（左右都算满），补全时整词替换
   getWordRangeAtCaret() {
     const { segments, start } = this.readEditor();
@@ -1355,6 +1592,84 @@ export class SearchAutocomplete extends TurboLitElement {
         label: `${field.name}:`,
         description: field.label,
       }));
+  }
+
+  // `~` / `～` 之后弹出过滤器候选，选中后只在搜索框里登记一枚胶囊、不跳转，
+  // 按下回车才连同已有条件一起提交。不是 `~` 开头的词返回 null，交给后续流程
+  bundleSuggestions(word, nextIndex) {
+    const sign = word?.[0];
+    if (sign !== "~" && sign !== "～") return null;
+    // 表单里没有 bundle 这个参数，选了也无处安放
+    if (this.suggestScope === "form") return null;
+
+    const needle = word.slice(1).toLowerCase();
+    const bundles = this.bundleOptions();
+    const duplicates = duplicateBundleNames(bundles);
+    const resolution = resolveBundleWord(word, bundles);
+    const candidates = bundles
+      .filter(
+        (item) =>
+          !needle ||
+          String(item.name).toLowerCase().includes(needle) ||
+          String(item.path || "")
+            .toLowerCase()
+            .includes(needle),
+      )
+      .map((item) => {
+        const duplicated = duplicates.has(bundleNameKey(item.name));
+        const display = bundleDisplayName(item, duplicates);
+        return {
+          type: "bundle",
+          index: nextIndex(),
+          id: item.id,
+          name: item.name,
+          path: item.path,
+          depth: item.depth || 0,
+          icon: item.icon || "",
+          label: item.icon ? `${item.icon} ${display}` : display,
+          // 重名的 label 已经是完整路径，再重复一遍路径只是噪音；
+          // 唯一的层级节点仍然把路径放在右侧做定位提示
+          description: duplicated ? "" : item.depth ? item.path : "",
+        };
+      });
+
+    // 短名命中多个节点时不猜，直接告诉用户必须选一个或写完整路径
+    if (resolution.ambiguous) {
+      candidates.unshift({
+        type: "hint-note",
+        label: gettext(
+          "Multiple filters share this name; choose one below or type the full path",
+        ),
+      });
+    }
+    return candidates;
+  }
+
+  // 空输入时展开的菜单：把能打的东西列一遍。点一下只是把符号填进去，
+  // 真正的候选（标签、条件、过滤器）紧接着由同一条流程弹出来
+  syntaxHints(nextIndex) {
+    const rows = [
+      { insert: "#", label: "#tag", description: gettext("Filter by a tag") },
+      { insert: "/", label: "/", description: gettext("Pick a condition") },
+      {
+        insert: "+",
+        label: "+tag / -tag",
+        description: gettext("Has it, or does not have it"),
+      },
+      { insert: "~", label: "~", description: gettext("Pick a filter") },
+      { insert: '"', label: '"…"', description: gettext("Match a phrase") },
+    ];
+    rows.forEach((row) => {
+      row.type = "hint";
+      row.index = nextIndex();
+    });
+    // 最后一条只讲组合方式，不可点选，也就没有 index（方向键会跳过它）
+    rows.push({
+      type: "hint",
+      label: "and · or · not",
+      description: gettext("Combine conditions, field:value for a field"),
+    });
+    return rows;
   }
 
   // `+` / `-` 的候选：符号决定「有」还是「没有」，但两边是同一份维度清单。
@@ -1403,6 +1718,32 @@ export class SearchAutocomplete extends TurboLitElement {
     const nextIndex = () => suggestionIndex++;
 
     const currentWord = this.getCurrentWord();
+
+    // 空输入时菜单只放语法提示：帮助文案放在这里而不是 placeholder，
+    // 一行放不下的内容正好摊成几行
+    if (!this.text.trim()) {
+      this.updateSuggestions([], [], [], [], [], [], this.syntaxHints(nextIndex));
+      this.toggleSuggestions();
+      return;
+    }
+
+    // 定型后光标可能已经落到分隔空格后面，当前词为空；重名短名仍要
+    // 把「选一个或写完整路径」的候选重新顶出来，不能因为词结束就消失
+    const ambiguous = this.ambiguousBundleWord();
+    if (ambiguous) {
+      const bundleCandidates = this.bundleSuggestions(`~${ambiguous}`, nextIndex);
+      this.updateSuggestions([], [], [], [], [], bundleCandidates || [], []);
+      this.toggleSuggestions();
+      return;
+    }
+
+    // `~` 的本意是「挑一个过滤器」，此时标签与历史都是噪音
+    const bundleCandidates = this.bundleSuggestions(currentWord, nextIndex);
+    if (bundleCandidates) {
+      this.updateSuggestions([], [], [], [], [], bundleCandidates, []);
+      this.toggleSuggestions();
+      return;
+    }
 
     // `+` / `-` 同理：本意是「挑一个维度」，符号决定方向
     const presence = this.presenceSuggestions(currentWord, nextIndex);
@@ -1457,7 +1798,7 @@ export class SearchAutocomplete extends TurboLitElement {
       }));
     }
 
-    const query = this.text.trim();
+    const query = this.queryText().trim();
     // 表单里这条查询只是过滤器的一个字段，历史与书签跳转既帮不上忙
     // （选了书签会跳出表单），也没有对应的整条查询可记
     const formScope = this.suggestScope === "form";
@@ -1512,20 +1853,30 @@ export class SearchAutocomplete extends TurboLitElement {
     tagSuggestions,
     fieldSuggestions,
     valueSuggestions,
+    bundleSuggestions = [],
+    hintSuggestions = [],
   ) {
     const fields = fieldSuggestions || [];
     const values = valueSuggestions || [];
     const tags = tagSuggestions || [];
+    const hints = hintSuggestions || [];
+    const bundles = bundleSuggestions || [];
+    // 只有带 index 的条目能被方向键选中：纯说明性的语法提示行不参与
+    const selectable = (list) => list.filter((item) => item.index !== undefined);
     this.suggestions = {
       fields,
       values,
+      hints,
+      bundles,
       recentSearches: recentSearches || [],
       bookmarks: bookmarks || [],
       tags,
       // 条件优先：`/` 之后这几项本来就是空的，值补全则直接顶在第一条等着回车
       total: [
+        ...selectable(hints),
         ...fields,
         ...values,
+        ...selectable(bundles),
         ...tags,
         ...(recentSearches || []),
         ...(bookmarks || []),
@@ -1535,8 +1886,10 @@ export class SearchAutocomplete extends TurboLitElement {
     // 补全型候选（条件 / 字段值 / 标签）第一条直接高亮，回车即上屏。
     // 历史与书签不抢回车：历史是整条替换当前输入，书签会打开新标签页——
     // 让它们吃掉回车就毁掉了「打完词按回车就搜」这条最常走的路，所以只由
-    // 方向键显式选中。补全型候选都排在 total 前面，所以只需看前三条组是否为空
-    this.selectedIndex = fields.length || values.length || tags.length ? 0 : undefined;
+    // 方向键显式选中。补全型候选都排在 total 前面，所以只需看前三条组是否为空。
+    // 语法提示与过滤器也不抢回车：空输入时回车就该提交，选了过滤器也该先看结果
+    this.selectedIndex =
+      fields.length || values.length || tags.length ? 0 : undefined;
   }
 
   completeSuggestion(suggestion) {
@@ -1577,6 +1930,41 @@ export class SearchAutocomplete extends TurboLitElement {
     if (suggestion.type === "bookmark") {
       window.open(suggestion.bookmark.url, this.target);
       this.close();
+    }
+    if (suggestion.type === "hint") {
+      // 纯说明性的那几行没有 insert，点了不动
+      if (!suggestion.insert) return;
+      const bounds = this.getCurrentWordBounds();
+      this.syncFromDom();
+      this.replaceRange(bounds.start, bounds.end, suggestion.insert);
+      const caret = bounds.start + suggestion.insert.length;
+      this.renderEditor(caret);
+      // 填完符号立刻接上对应的候选（# 标签、/ 条件、+ 有无、~ 过滤器）
+      this.afterEdit();
+      return;
+    }
+    if (suggestion.type === "bundle") {
+      const bounds = this.getWordRangeAtCaret();
+      this.syncFromDom();
+      this.commitDrafts();
+      // 整个触发词所在的片段一起换掉：`~`、打了一半的名字、全角波浪号
+      // 都在同一个片段里，按字符区间切很容易留下一截 `~`
+      const index = this.segmentIndexAt(bounds.start);
+      const before = this.segments
+        .slice(0, index)
+        .filter((segment) => !segment.bundleId);
+      const after = this.segments
+        .slice(index + 1)
+        .filter((segment) => !segment.bundleId);
+      const chip = this.bundleChip(suggestion);
+      this.segments = mergeSegments([...before, chip, ...after]);
+      const caret =
+        before.reduce((total, segment) => total + segment.value.length, 0) +
+        chip.value.length;
+      // 只登记在搜索框里，不跳转：回车才带着已有条件一起提交
+      this.renderEditor(caret);
+      this.close();
+      return;
     }
     if (suggestion.type === "presence") {
       recordRecent("presence", `${suggestion.sign}${suggestion.name}`);
@@ -1635,7 +2023,8 @@ export class SearchAutocomplete extends TurboLitElement {
       ${suggestions.map(
         (suggestion) => html`
           <li
-            class="menu-item ${this.selectedIndex === suggestion.index
+            class="menu-item ${suggestion.index !== undefined &&
+            this.selectedIndex === suggestion.index
               ? "selected"
               : ""}"
           >
@@ -1644,6 +2033,8 @@ export class SearchAutocomplete extends TurboLitElement {
                 ? " has-hint"
                 : ""}"
               href="#"
+              style="padding-left: calc(var(--unit-4) + ${(suggestion.depth || 0) *
+              14}px)"
               @pointerdown=${(event) => {
                 event.preventDefault();
                 // 菜单马上收起，补发的 click 会按坐标落到下面的行上
@@ -1694,7 +2085,17 @@ export class SearchAutocomplete extends TurboLitElement {
           ></div>
         </div>
         <input type="hidden" name="${this.inputName}" value="" />
+        ${this.suggestScope === "form"
+          ? ""
+          : html`<input
+              type="hidden"
+              name="bundle"
+              .value=${this.bundleValue}
+              ?disabled=${!this.bundleValue}
+            />`}
         <ul class="menu ${this.isOpen ? "open" : ""}">
+          ${this.renderSuggestions(this.suggestions.hints, gettext("Syntax"))}
+          ${this.renderSuggestions(this.suggestions.bundles, gettext("Filters"))}
           ${this.renderSuggestions(
             this.suggestions.fields,
             gettext("Conditions"),

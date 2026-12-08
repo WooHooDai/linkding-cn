@@ -301,7 +301,7 @@ class I18nTestCase(TestCase, BookmarkFactoryMixin):
             new_response, '<h2 id="preview-heading">Preview</h2>', html=True
         )
         self.assertContains(new_response, "Filter name")
-        self.assertContains(new_response, "Search terms")
+        self.assertContains(new_response, "Search query")
         self.assertContains(new_response, "Required tags")
         self.assertContains(new_response, "Excluded tags")
         self.assertContains(new_response, 'value="Save"')

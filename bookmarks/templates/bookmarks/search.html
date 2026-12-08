@@ -4,9 +4,9 @@
 <div class="search-container">
   <form id="search" action="" method="get" role="search">
     {# 候选列表点选后不必回到键盘：鼠标直接点输入框右端的回车按钮提交 #}
-    {% include 'bookmarks/search_field.html' with search_placeholder=search_placeholder search_value=search.q|default_if_none:'' search_target=request.user_profile.bookmark_link_target search_mode=mode search_user=search.user search_shared=search.shared search_unread=search.unread %}
+    {% include 'bookmarks/search_field.html' with search_placeholder=search_placeholder search_value=search.q|default_if_none:'' search_target=request.user_profile.bookmark_link_target search_mode=mode search_user=search.user search_shared=search.shared search_unread=search.unread bundle_options=bundle_options bundle_id=search.bundle.id|default_if_none:'' %}
     {% for hidden_field in search_form.hidden_fields %}
-      {{ hidden_field }}
+      {% if hidden_field.name != 'bundle' %}{{ hidden_field }}{% endif %}
     {% endfor %}
   </form>
   <ld-dropdown class="search-options dropdown">

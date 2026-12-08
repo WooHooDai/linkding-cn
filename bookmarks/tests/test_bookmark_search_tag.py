@@ -1,3 +1,5 @@
+import json
+
 from bs4 import BeautifulSoup
 from django.template import RequestContext, Template
 from django.test import RequestFactory, TestCase
@@ -7,7 +9,7 @@ from bookmarks.tests.helpers import BookmarkFactoryMixin, HtmlTestMixin
 
 
 class BookmarkSearchTagTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
-    def render_template(self, url: str, mode: str = ""):
+    def render_template(self, url: str, mode: str = "", bundles=None):
         rf = RequestFactory()
         request = rf.get(url)
         request.user = self.get_or_create_test_user()
@@ -19,6 +21,7 @@ class BookmarkSearchTagTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
                 "request": request,
                 "search": search,
                 "mode": mode,
+                "bundles": bundles,
             },
         )
         template_to_render = Template(
@@ -107,6 +110,41 @@ class BookmarkSearchTagTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
             search_form, "shared", BookmarkSearch.FILTER_SHARED_SHARED
         )
         self.assertHiddenInput(search_form, "unread", BookmarkSearch.FILTER_UNREAD_YES)
+
+    def test_search_input_carries_active_bundle(self):
+        bundle = self.setup_bundle(name="精选", icon="⭐")
+
+        class _PayloadStub:
+            def suggestion_payload(self):
+                return [
+                    {
+                        "id": bundle.id,
+                        "name": bundle.name,
+                        "path": bundle.name,
+                        "depth": 0,
+                        "count": 3,
+                        "icon": bundle.icon or "",
+                        "icon_name": "",
+                    }
+                ]
+
+        rendered = self.render_template(
+            f"/test?bundle={bundle.id}", bundles=_PayloadStub()
+        )
+        soup = self.make_soup(rendered)
+
+        search_input = soup.select_one('ld-search-autocomplete[input-name="q"]')
+        # 搜索框靠这个属性把 URL 里的过滤器还原成胶囊
+        self.assertEqual(search_input["bundle-id"], str(bundle.id))
+
+        payload = soup.select_one("#ld-search-bundles")
+        self.assertIsNotNone(payload)
+        options = json.loads(payload.text)
+        self.assertEqual([option["name"] for option in options], ["精选"])
+
+        # bundle 参数由组件在浏览器里创建并维护（胶囊删掉就要清空），
+        # 模板的 hidden_fields 循环必须跳过它，否则会出现两份同名参数
+        self.assertNoHiddenInput(soup.select_one("form#search"), "bundle")
 
     def test_preferences_form_inputs(self):
         # Without params
