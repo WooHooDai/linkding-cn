@@ -1,3 +1,5 @@
+from urllib.parse import parse_qs, urlparse
+
 from django.urls import reverse
 from playwright.sync_api import expect, sync_playwright
 
@@ -5,7 +7,7 @@ from bookmarks.tests_e2e.helpers import LinkdingE2ETestCase
 
 
 class LayoutDrawerInPlaceE2ETestCase(LinkdingE2ETestCase):
-    """抽屉里的开关就地生效：工具栏按钮关掉就地隐藏，不整页刷新。"""
+    """抽屉里的开关就地生效：搜索词胶囊就地重切、工具栏按钮就地翻显隐，都不整页刷新。"""
 
     def setUp(self) -> None:
         super().setUp()
@@ -13,6 +15,9 @@ class LayoutDrawerInPlaceE2ETestCase(LinkdingE2ETestCase):
         profile.items_per_page = 10
         profile.save()
         self.setup_numbered_bookmarks(2, with_tags=True)
+        self.setup_tag(name="alpha")
+        self.bundle = self.setup_bundle(name="alpha-bundle")
+        self.bundle_beta = self.setup_bundle(name="beta-bundle")
 
     def open_drawer(self, playwright, url=None):
         page = self.open(url or reverse("linkding:bookmarks.index"), playwright)
@@ -188,3 +193,200 @@ class LayoutDrawerInPlaceE2ETestCase(LinkdingE2ETestCase):
             expect(button).to_be_visible()
             self.assertReloads(0)
             self.assertEqual(page.evaluate("window.__ldMarker"), "kept")
+
+    # ---------- `~` 过滤器语法：开关只管长相，不管能不能用 ----------
+
+    def type_word(self, page, word):
+        page.locator(".search-token-editor").click()
+        page.keyboard.type(word)
+        # 候选是防抖取的（250ms），等它落地再判断菜单
+        page.wait_for_timeout(800)
+
+    def submit_word(self, page, word):
+        self.type_word(page, word)
+        # 菜单开着时回车会落到候选（`~` 的说明行也占位），先收起再点回车按钮
+        page.keyboard.press("Escape")
+        page.locator("form#search button.search-submit").click()
+        # 提交会带走一串参数；等地址栏真的换掉了，再回头读它
+        page.wait_for_function("() => location.search.length > 0")
+
+    def test_filter_suggestions_available_when_chips_disabled(self):
+        with sync_playwright() as p:
+            page = self.open(reverse("linkding:bookmarks.index"), p)
+            page.wait_for_load_state("networkidle")
+
+            self.type_word(page, "~alpha")
+            # 菜单是防抖取的，等它真的开出来再数行
+            expect(page.locator("ld-search-autocomplete .menu.open")).to_have_count(1)
+            # 胶囊关着只是不画胶囊，`~` 的候选照样要给
+            expect(
+                page.locator(".menu-item.group-item", has_text="Filters")
+            ).to_have_count(1)
+            expect(
+                page.locator(".menu-item", has_text="alpha-bundle")
+            ).to_have_count(1)
+
+    def test_filter_candidate_picks_as_text_when_chips_disabled(self):
+        with sync_playwright() as p:
+            page = self.open(reverse("linkding:bookmarks.index"), p)
+            page.wait_for_load_state("networkidle")
+
+            # 触发词前面还有别的条件：选中过滤器不能把它们一起冲掉
+            self.type_word(page, "#alpha ~alp")
+            expect(page.locator("ld-search-autocomplete .menu.open")).to_have_count(1)
+            page.locator(".menu-item", has_text="alpha-bundle").first.click()
+            # 选完落成一段纯文本，其余条件原样还在
+            expect(page.locator(".search-chip")).to_have_count(0)
+            expect(page.locator(".search-token-editor")).to_contain_text("~alpha-bundle")
+            expect(page.locator(".search-token-editor")).to_contain_text("#alpha")
+            self.assertEqual(
+                page.locator("input[name=q]").input_value().strip(), "#alpha"
+            )
+            self.assertEqual(
+                page.locator("input[name=bundle]").input_value(), str(self.bundle.id)
+            )
+
+            # 带着这串条件提交：过滤器进 bundle，其余仍是 q
+            page.keyboard.press("Escape")
+            page.locator("form#search button.search-submit").click()
+            page.wait_for_function("() => location.search.length > 0")
+            query = parse_qs(urlparse(page.url).query)
+            self.assertEqual(query.get("bundle"), [str(self.bundle.id)])
+            self.assertEqual(query.get("q", [""])[0].strip(), "#alpha")
+
+    def test_filter_word_submits_as_bundle_when_chips_disabled(self):
+        with sync_playwright() as p:
+            page = self.open(reverse("linkding:bookmarks.index"), p)
+            page.wait_for_load_state("networkidle")
+
+            self.submit_word(page, "~alpha-bundle")
+            query = parse_qs(urlparse(page.url).query)
+            # 命中的过滤器走 bundle 参数，并且不残留在 q 里
+            self.assertEqual(query.get("bundle"), [str(self.bundle.id)])
+            self.assertEqual(query.get("q", [""])[0].strip(), "")
+            # 胶囊关着：它是一段普通文本，不是胶囊
+            expect(page.locator(".search-chip")).to_have_count(0)
+            # 回来的那一页把过滤器写成文本摆出来
+            expect(page.locator(".search-token-editor")).to_contain_text("alpha-bundle")
+
+    def test_filter_candidate_pick_drops_previous_filter(self):
+        with sync_playwright() as p:
+            page = self.open(reverse("linkding:bookmarks.index"), p)
+            page.wait_for_load_state("networkidle")
+
+            self.type_word(page, "~alpha-bundle 我 ~be")
+            expect(page.locator("ld-search-autocomplete .menu.open")).to_have_count(1)
+            # 候选上屏的那一刻，先前那枚过滤器当场让位
+            page.locator(".menu-item", has_text="beta-bundle").first.click()
+            editor = page.locator(".search-token-editor")
+            expect(editor).not_to_contain_text("alpha-bundle")
+            expect(editor).to_contain_text("~beta-bundle")
+            expect(editor).to_contain_text("我")
+            self.assertEqual(page.locator("input[name=q]").input_value().strip(), "我")
+            self.assertEqual(
+                page.locator("input[name=bundle]").input_value(),
+                str(self.bundle_beta.id),
+            )
+
+    def test_hand_typed_filter_word_waits_for_space(self):
+        with sync_playwright() as p:
+            page = self.open(reverse("linkding:bookmarks.index"), p)
+            page.wait_for_load_state("networkidle")
+
+            editor = page.locator(".search-token-editor")
+            editor.click()
+            # 手打的名字还没按空格：这一枚还没「写完」，先不动前面的过滤器
+            page.keyboard.type("~alpha-bundle 我 ~beta-bundle")
+            expect(editor).to_contain_text("alpha-bundle")
+            # 补上那个空格，先前那枚才让位
+            page.keyboard.type(" ")
+            expect(editor).not_to_contain_text("alpha-bundle")
+            expect(editor).to_contain_text("~beta-bundle")
+            self.assertEqual(
+                page.locator("input[name=bundle]").input_value(),
+                str(self.bundle_beta.id),
+            )
+
+    def test_last_filter_word_wins_while_typing_with_chips_disabled(self):
+        with sync_playwright() as p:
+            page = self.open(reverse("linkding:bookmarks.index"), p)
+            page.wait_for_load_state("networkidle")
+
+            editor = page.locator(".search-token-editor")
+            editor.click()
+            page.keyboard.type("~alpha-bundle 我 ~beta-bundle ")
+            # 服务端只认一枚过滤器：后写的算数，前一枚在打字过程中就让位了，
+            # 不用等提交
+            expect(editor).not_to_contain_text("alpha-bundle")
+            expect(editor).to_contain_text("~beta-bundle")
+            expect(editor).to_contain_text("我")
+            self.assertEqual(page.locator("input[name=q]").input_value().strip(), "我")
+            self.assertEqual(
+                page.locator("input[name=bundle]").input_value(),
+                str(self.bundle_beta.id),
+            )
+
+            page.keyboard.press("Escape")
+            page.locator("form#search button.search-submit").click()
+            page.wait_for_function("() => location.search.length > 0")
+            query = parse_qs(urlparse(page.url).query)
+            self.assertEqual(query.get("bundle"), [str(self.bundle_beta.id)])
+            self.assertEqual(query.get("q", [""])[0].strip(), "我")
+
+    def test_unknown_filter_word_survives_a_later_filter_with_chips_disabled(self):
+        with sync_playwright() as p:
+            page = self.open(reverse("linkding:bookmarks.index"), p)
+            page.wait_for_load_state("networkidle")
+
+            # 后半截不是过滤器，就算写在后面也不能删：它只是个普通搜索词
+            self.submit_word(page, "~alpha-bundle 我 ~nosuchfilter ")
+            query = parse_qs(urlparse(page.url).query)
+            self.assertEqual(query.get("bundle"), [str(self.bundle.id)])
+            self.assertEqual(query.get("q", [""])[0].strip(), "我 ~nosuchfilter")
+
+    def test_unknown_filter_word_stays_search_term_when_chips_disabled(self):
+        with sync_playwright() as p:
+            page = self.open(reverse("linkding:bookmarks.index"), p)
+            page.wait_for_load_state("networkidle")
+
+            self.submit_word(page, "~nosuchfilter")
+            query = parse_qs(urlparse(page.url).query)
+            # 没命中任何过滤器：`~` 就是个普通搜索词，原样进 q
+            self.assertEqual(query.get("q", [""])[0].strip(), "~nosuchfilter")
+            self.assertNotIn("bundle", query)
+
+    def test_filter_word_becomes_chip_when_chips_enabled(self):
+        profile = self.get_or_create_test_user().profile
+        profile.enable_search_chips = True
+        profile.save()
+
+        with sync_playwright() as p:
+            page = self.open(reverse("linkding:bookmarks.index"), p)
+            page.wait_for_load_state("networkidle")
+
+            self.submit_word(page, "~alpha-bundle")
+            query = parse_qs(urlparse(page.url).query)
+            # 胶囊开着：同一句话变成胶囊，走的还是 bundle 参数
+            self.assertEqual(query.get("bundle"), [str(self.bundle.id)])
+            expect(page.locator(".search-chip")).to_have_count(1)
+
+    def test_last_filter_word_wins_with_chips_enabled(self):
+        profile = self.get_or_create_test_user().profile
+        profile.enable_search_chips = True
+        profile.save()
+
+        with sync_playwright() as p:
+            page = self.open(reverse("linkding:bookmarks.index"), p)
+            page.wait_for_load_state("networkidle")
+
+            editor = page.locator(".search-token-editor")
+            editor.click()
+            page.keyboard.type("~alpha-bundle 我 ~beta-bundle ")
+            # 胶囊模式同一口径：只留最后写的那枚过滤器胶囊
+            expect(page.locator(".search-chip.is-bundle")).to_have_count(1)
+            expect(page.locator(".search-chip.is-bundle")).to_contain_text("beta-bundle")
+            self.assertEqual(page.locator("input[name=q]").input_value().strip(), "我")
+            self.assertEqual(
+                page.locator("input[name=bundle]").input_value(),
+                str(self.bundle_beta.id),
+            )

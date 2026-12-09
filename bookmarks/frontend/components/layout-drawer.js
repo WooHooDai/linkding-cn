@@ -1085,6 +1085,14 @@ class LayoutDrawer extends Behavior {
       return;
     }
 
+    // 胶囊只在客户端切词：换掉切词策略再重绘编辑区即可，不必整页重载
+    if (field === "enable_search_chips") {
+      document
+        .querySelectorAll("ld-search-autocomplete")
+        .forEach((el) => el.setChipsEnabled?.(enabled));
+      return;
+    }
+
     const stickySelector = STICKY_SELECTORS[field];
     if (stickySelector) {
       document

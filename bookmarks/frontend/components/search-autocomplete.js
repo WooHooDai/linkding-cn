@@ -94,6 +94,46 @@ function textToSegments(text) {
   return segments;
 }
 
+// 查询串里所有能解析成过滤器的 `~名字`，带上它们在串里的位置。
+// 胶囊关着时这些词没有胶囊可点，只是普通文字，解析全靠这里按词扫
+function bundleWordMatches(text, bundles = []) {
+  const matches = [];
+  if (!bundles.length) return matches;
+  for (const found of text.matchAll(/(?:~|～)\S+/g)) {
+    const resolved = resolveBundleWord(found[0], bundles);
+    if (!resolved.bundle) continue;
+    matches.push({
+      start: found.index,
+      end: found.index + found[0].length,
+      bundle: resolved.bundle,
+    });
+  }
+  return matches;
+}
+
+// 服务端一次只认一个 bundle 参数，所以最后写的那枚才算数：
+// 用户边写边改，后面写的才是他想要的
+function appliedBundleWord(text, bundles = []) {
+  const matches = bundleWordMatches(text, bundles);
+  return matches.length ? matches[matches.length - 1] : null;
+}
+
+// 摘掉这些 `~名字`，连带吃掉一侧的分隔空白，免得留下空串或双空格
+function removeBundleWords(text, matches = []) {
+  let next = text;
+  for (const match of [...matches].reverse()) {
+    let start = match.start;
+    let end = match.end;
+    if (start > 0) {
+      while (start > 0 && /\s/.test(next[start - 1])) start -= 1;
+    } else {
+      while (end < next.length && /\s/.test(next[end])) end += 1;
+    }
+    next = next.slice(0, start) + next.slice(end);
+  }
+  return next;
+}
+
 // 编辑态文本是从 chip 化开的，必须单独成段：一旦和两侧的分隔空格合并，
 // 用户看到的就成了「词 + 空格」，好像 chip 自带尾随空格，也没法再单独定型回去
 function mergeSegments(segments) {
@@ -267,15 +307,22 @@ export class SearchAutocomplete extends TurboLitElement {
     // 地址栏里带来的查询一进来就是已确认的条件，直接全部定型
     this.setQuery(this.inputValue || "", { commit: true, caret: null });
 
-    // 地址栏里的 bundle 也还原成一枚胶囊：q 里没有 `~名字`，条件得让人看得见
+    // 地址栏里的 bundle 也还原成看得见的一枚：q 里没有 `~名字`，条件得让人知道
     const bundle = this.bundleOptions().find(
       (item) => String(item.id) === String(this.bundleId),
     );
     if (bundle) {
       // 地址栏的 bundle 是这一页真正的筛选条件：q 里即使还写着 `~名字`
-      // 也只保留这一枚胶囊，避免两个过滤器同名打架
+      // 也只保留这一枚，避免两个过滤器同名打架。胶囊关着时它写成纯文本，
+      // 提交时再由 appliedBundleWord / currentBundle 解析回 bundle 参数
+      const head = this.chipsEnabled
+        ? this.bundleChip(bundle)
+        : {
+            type: "text",
+            value: `~${bundleDisplayName(bundle, duplicateBundleNames(this.bundleOptions()))} `,
+          };
       this.segments = mergeSegments([
-        this.bundleChip(bundle),
+        head,
         ...this.segments.filter((segment) => !segment.bundleId),
       ]);
       this.renderEditor(null);
@@ -286,6 +333,8 @@ export class SearchAutocomplete extends TurboLitElement {
     this.closest("form")?.addEventListener("submit", (event) => {
       this.syncFromDom();
       this.commitAll();
+      // 结尾没打空格的那枚也算写完，一样是「后写的算数」
+      this.collapseBundleWords({ includeTrailing: true });
       this.renderEditor(null);
       // 重名短名没有确定的过滤器，不能拿 `~软件` 当普通词去搜
       if (this.rejectAmbiguousBundle()) {
@@ -397,13 +446,20 @@ export class SearchAutocomplete extends TurboLitElement {
 
   // 当前编辑器里有没有「只有短名、但全树有多项同名」的过滤器词。
   // 有就不能当成普通搜索词提交，必须继续选候选或写完整路径。
+  // 胶囊关着时这些词也是文本，所以按词扫一遍，别只认胶囊
   ambiguousBundleWord() {
     const bundles = this.bundleOptions();
     if (!bundles.length) return "";
     for (const segment of this.segments) {
-      if (segment.bundleId || segment.type !== "chip") continue;
-      const resolved = resolveBundleWord(segment.value, bundles);
-      if (resolved.ambiguous) return resolved.name;
+      if (segment.bundleId) continue;
+      const words =
+        segment.type === "text"
+          ? segment.value.match(/(?:~|～)\S+/g) || []
+          : [segment.value];
+      for (const word of words) {
+        const resolved = resolveBundleWord(word, bundles);
+        if (resolved.ambiguous) return resolved.name;
+      }
     }
     return "";
   }
@@ -421,12 +477,16 @@ export class SearchAutocomplete extends TurboLitElement {
   }
 
   // 真正提交到服务端的查询串。`~过滤器` 胶囊在编辑器里占一个位置，
-  // 但它走的是 bundle 参数（整页渲染才带上视图模式与列配置），不进 q
+  // 但它走的是 bundle 参数（整页渲染才带上视图模式与列配置），不进 q；
+  // 胶囊关着时同理，只是过滤条件变成文本里的 `~名字`，提交前按词摘掉
   queryText() {
-    return this.segments
+    const text = this.segments
       .filter((segment) => !segment.bundleId)
       .map((segment) => segment.value)
       .join("");
+    if (this.chipsEnabled) return text;
+    const applied = appliedBundleWord(text, this.bundleOptions());
+    return applied ? removeBundleWords(text, [applied]) : text;
   }
 
   // 页面注入的过滤器候选（id/名字/层级/图标）。侧边栏是懒加载的，
@@ -454,8 +514,20 @@ export class SearchAutocomplete extends TurboLitElement {
     this.hiddenInput.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
+  // 服务端只收一个 bundle，写了好几枚时以最后一枚为准
   currentBundleChip() {
-    return this.segments.find((segment) => segment.bundleId) || null;
+    const chips = this.segments.filter((segment) => segment.bundleId);
+    return chips.length ? chips[chips.length - 1] : null;
+  }
+
+  // 当前生效的过滤器：开着胶囊时是那枚胶囊，关着时是文本里命中的 `~名字`。
+  // 两种呈现走同一个 bundle 参数，开关只改长相
+  currentBundle() {
+    const chip = this.currentBundleChip();
+    if (chip) return chip;
+    if (this.chipsEnabled) return null;
+    const text = this.segments.map((segment) => segment.value).join("");
+    return appliedBundleWord(text, this.bundleOptions())?.bundle || null;
   }
 
   syncQuery() {
@@ -463,7 +535,8 @@ export class SearchAutocomplete extends TurboLitElement {
     this.writeHiddenInput();
     // 胶囊化开或删除之后 bundle 参数必须同步清掉，
     // 否则会出现「q 里没有过滤器、URL 还按过滤器筛」的空结果
-    this.bundleValue = this.currentBundleChip()?.bundleId || "";
+    const bundle = this.currentBundle();
+    this.bundleValue = bundle ? String(bundle.bundleId ?? bundle.id ?? "") : "";
     // 回车是「定型 → 立即提交」，Lit 的模板更新还在微任务里，必须直接落 DOM，
     // 否则刚打出来的 `~名字` 会变成 q 里的文字而不是 bundle 参数
     if (this.bundleInput) {
@@ -1152,7 +1225,66 @@ export class SearchAutocomplete extends TurboLitElement {
     this.renderEditor(caret === null ? null : caret);
   }
 
-  afterEdit() {
+  // 布局抽屉里的开关切过来：只换呈现方式，查询串本身不动。
+  // 关掉就整条并回一段纯文本（`~名字` 仍在文本里，提交时解析），
+  // 打开再按词切回胶囊，过滤器条件不移交、不丢失
+  setChipsEnabled(enabled) {
+    const next = Boolean(enabled);
+    if (this.chipsEnabled === next) return;
+    // 还没首帧渲染：只记下状态，firstUpdated 会按它把地址栏带来的查询切好
+    if (!this.editor) {
+      this.chipsEnabled = next;
+      return;
+    }
+    this.syncFromDom();
+    const text = this.segments.map((segment) => segment.value).join("");
+    this.chipsEnabled = next;
+    this.segments = next
+      ? this.toSegments(text)
+      : mergeSegments([{ type: "text", value: text }]);
+    this.renderEditor(null);
+    this.afterEdit();
+  }
+
+  // 服务端只认一枚过滤器，写了好几枚时后写的算数，先前那些让位。
+  // 在输入过程中就做：文字模式下它们就是查询里的字符，胶囊模式下是胶囊，
+  // 都当场清掉，免得提交后才变、看着像被悄悄吞了一截
+  collapseBundleWords({ includeTrailing = false } = {}) {
+    if (!this.bundleOptions().length) return false;
+
+    if (this.chipsEnabled) {
+      const chips = this.segments.filter((segment) => segment.bundleId);
+      if (chips.length < 2) return false;
+      const keep = chips[chips.length - 1];
+      let kept = this.segments.filter(
+        (segment) => !segment.bundleId || segment === keep,
+      );
+      // 被删掉的那枚留下的分隔空白一起带走，免得框里多出一个前导空格
+      if (kept[0]?.type === "gap") kept = kept.slice(1);
+      this.segments = mergeSegments(kept);
+      this.renderEditor(this.queryLength());
+      return true;
+    }
+
+    const bundles = this.bundleOptions();
+    const text = this.segments.map((segment) => segment.value).join("");
+    // 只有当这个词后面跟了分隔空白才算写完；还在打字中的最后一个词不动，
+    // 否则 `~精选` 会在打到 `精选集` 之前就被当成过滤器
+    const matches = bundleWordMatches(text, bundles).filter((match) =>
+      match.end < text.length ? /\s/.test(text[match.end]) : includeTrailing,
+    );
+    if (matches.length < 2) return false;
+    this.segments = mergeSegments([
+      { type: "text", value: removeBundleWords(text, matches.slice(0, -1)) },
+    ]);
+    this.renderEditor(this.queryLength());
+    return true;
+  }
+
+  // `committedWord`：这次编辑刚刚把一个词写完（打了空格 / 粘贴来一段词），
+  // 只有这时才值得检查「是不是又写了一枚过滤器」
+  afterEdit({ committedWord = false } = {}) {
+    if (committedWord) this.collapseBundleWords();
     this.syncQuery();
     this.suggestionsDismissed = false;
     this.debouncedLoadSuggestions();
@@ -1226,7 +1358,7 @@ export class SearchAutocomplete extends TurboLitElement {
         this.commitBefore(separatedCaret);
       }
       this.renderEditor(separatedCaret);
-      this.afterEdit();
+      this.afterEdit({ committedWord: shouldCommit });
       return;
     }
 
@@ -1239,7 +1371,7 @@ export class SearchAutocomplete extends TurboLitElement {
     } else {
       this.syncQuery();
     }
-    this.afterEdit();
+    this.afterEdit({ committedWord: shouldCommit });
   }
 
   // 粘贴自己接手：要先把带进来的 HTML 清成纯文本、把整段标题补成引号短语，
@@ -1963,6 +2095,19 @@ export class SearchAutocomplete extends TurboLitElement {
       const bounds = this.getWordRangeAtCaret();
       this.syncFromDom();
       this.commitDrafts();
+      const display = `~${bundleDisplayName(suggestion, duplicateBundleNames(this.bundleOptions()))}`;
+      // 胶囊关着时整条查询只有一段文本：按字符区间换掉触发词就够了，
+      // 按片段下标切（胶囊那套）会把它前后的条件一起丢掉
+      if (!this.chipsEnabled) {
+        const inserted = `${display} `;
+        this.replaceRange(bounds.start, bounds.end, inserted);
+        const caret = bounds.start + inserted.length;
+        this.renderEditor(caret);
+        // 这枚过滤器已经上屏，先前写的那几枚当场让位
+        this.collapseBundleWords();
+        this.close();
+        return;
+      }
       // 整个触发词所在的片段一起换掉：`~`、打了一半的名字、全角波浪号
       // 都在同一个片段里，按字符区间切很容易留下一截 `~`
       const index = this.segmentIndexAt(bounds.start);
@@ -1972,13 +2117,15 @@ export class SearchAutocomplete extends TurboLitElement {
       const after = this.segments
         .slice(index + 1)
         .filter((segment) => !segment.bundleId);
-      const chip = this.bundleChip(suggestion);
-      this.segments = mergeSegments([...before, chip, ...after]);
+      const picked = this.bundleChip(suggestion);
+      this.segments = mergeSegments([...before, picked, ...after]);
       const caret =
         before.reduce((total, segment) => total + segment.value.length, 0) +
-        chip.value.length;
+        picked.value.length;
       // 只登记在搜索框里，不跳转：回车才带着已有条件一起提交
       this.renderEditor(caret);
+      // 这枚过滤器已经上屏，先前写的那几枚当场让位
+      this.collapseBundleWords();
       this.close();
       return;
     }

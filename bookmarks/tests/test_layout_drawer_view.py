@@ -496,6 +496,7 @@ class LayoutDrawerViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
             "show_sidebar": "dom",
             "bookmark_toolbar_auto_hide": "dom",
             "random_mode": "dom",
+            "enable_search_chips": "dom",
             "theme": "reload",
         }
         for field, apply in expected.items():
