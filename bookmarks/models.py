@@ -2299,6 +2299,14 @@ class UserProfile(models.Model):
     def get_toolbar_manage_more_items(self) -> list[dict]:
         return self.get_toolbar_more_action_items(include_disabled=True)
 
+    # 列表工具栏一律渲染全部按钮（禁用的带 hidden）：抽屉里改启用状态就能就地翻显隐，
+    # 不必整页重载
+    def get_toolbar_render_primary_items(self) -> list[dict]:
+        return self.get_toolbar_primary_action_items(include_disabled=True)
+
+    def get_toolbar_render_more_items(self) -> list[dict]:
+        return self.get_toolbar_more_action_items(include_disabled=True)
+
     @classmethod
     def default_bookmark_actions(cls) -> list[dict]:
         # 高亮动作默认关闭

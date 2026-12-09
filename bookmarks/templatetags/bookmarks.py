@@ -143,7 +143,7 @@ RANDOM_SORT_ALLOWED_PARAMS = {
 
 
 @register.inclusion_tag("bookmarks/random_sort.html", name="random_sort", takes_context=True)
-def random_sort(context, search):
+def random_sort(context, search, enabled=True):
     """
     随机排序模板标签，生成包含所有筛选条件的随机排序按钮。
 
@@ -154,6 +154,8 @@ def random_sort(context, search):
         context: 模板上下文，包含 request 对象
         search: BookmarkSearch 对象，用于模板标签调用接口一致性
                 （模板中使用 {% random_sort search %}）
+        enabled: 「工具管理」里的启用状态。禁用时照旧渲染，只带 hidden，
+                这样抽屉里改状态能就地翻显隐
 
     Returns:
         dict: 包含 search 和 filtered_params 的字典
@@ -164,7 +166,12 @@ def random_sort(context, search):
     request = context.get("request")
     # 空安全检查：如果 request 不存在，返回空参数
     if not request:
-        return {"search": search, "filtered_params": {}, "profile": None}
+        return {
+            "search": search,
+            "filtered_params": {},
+            "profile": None,
+            "item_enabled": enabled,
+        }
 
     # 使用白名单过滤参数，排除空值，确保安全性
     filtered_params = {
@@ -173,7 +180,12 @@ def random_sort(context, search):
         if k in RANDOM_SORT_ALLOWED_PARAMS and v  # 排除空值
     }
     profile = getattr(request, "user_profile", None)
-    return {"search": search, "filtered_params": filtered_params, "profile": profile}
+    return {
+        "search": search,
+        "filtered_params": filtered_params,
+        "profile": profile,
+        "item_enabled": enabled,
+    }
 
 
 @register.simple_tag(takes_context=True)

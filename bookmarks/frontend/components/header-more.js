@@ -4,10 +4,6 @@ import { gettext } from "../utils/i18n.js";
 import { showToast } from "./toast.js";
 import { applyToolbarAutoHide } from "./bookmark-list.js";
 import { saveColumnsFromPanel } from "./bookmark-table.js";
-import {
-  getSidebarScope,
-  syncSidebarStateCache,
-} from "../state/sidebar-state.js";
 
 async function savePref(url, field, value, { appendEmpty = true } = {}) {
   const body = new FormData();
@@ -43,12 +39,6 @@ function applyStickyPref(field, enabled) {
     .forEach((el) =>
       el.setAttribute("data-sticky-on", enabled ? "true" : "false"),
     );
-}
-
-// 「显示侧边栏」存的是默认值，实际开合在 localStorage（优先）与 cookie（服务端据此决定
-// 是否懒加载）里。不先对齐这两处，重载后会被旧状态顶回去。
-function syncSidebarState(enabled) {
-  syncSidebarStateCache(getSidebarScope(), enabled);
 }
 
 // 随机控件两种模式各渲染一份，这里只切显隐，不改服务端渲染结果
@@ -187,13 +177,6 @@ class HeaderMoreMenu extends Behavior {
       return;
     }
     this.clearFieldError(field);
-
-    // 参与服务端渲染的字段在模板上标了 data-pref-reload，改完只能重载
-    if (input.hasAttribute("data-pref-reload")) {
-      if (field === "show_sidebar") syncSidebarState(Boolean(value));
-      window.location.reload();
-      return;
-    }
 
     const enabled = Boolean(value);
     if (field === "bookmark_toolbar_auto_hide") {

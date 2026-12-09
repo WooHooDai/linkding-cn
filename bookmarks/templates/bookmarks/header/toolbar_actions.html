@@ -2,17 +2,18 @@
 {% comment %}
 列表工具栏的功能按钮带：首行常驻 + 「更多」行。
 顺序、分区与启用状态由「布局-页面-工具栏-工具管理」决定，四个列表页与高亮页共用同一份配置。
-「更多」默认收起，为空时开合按钮和整行一起隐藏。
+按钮一律渲染出来，禁用的只带 hidden——抽屉里改启用状态就能就地翻显隐，不必整页重载。
+「更多」默认收起，没有可用的按钮时开合按钮和整行一起隐藏。
 {% endcomment %}
 <div class="header-actions" data-toolbar-zone="primary">
-  {% include 'bookmarks/header/toolbar_action_items.html' with items=request.user_profile.get_toolbar_primary_action_items %}
+  {% include 'bookmarks/header/toolbar_action_items.html' with items=request.user_profile.get_toolbar_render_primary_items %}
 </div>
 
 {% if not hide_more_row %}
-  {% with more_items=request.user_profile.get_toolbar_more_action_items %}
+  {% with more_items=request.user_profile.get_toolbar_render_more_items more_enabled=request.user_profile.get_toolbar_more_action_items %}
     <button type="button" class="btn header-tools-toggle" data-tools-toggle
             aria-expanded="false" aria-controls="{{ row_id|default:'bookmark-tools-row' }}"
-            {% if not more_items %}hidden{% endif %}
+            {% if not more_enabled %}hidden{% endif %}
             aria-label="{% translate 'More tools' %}" title="{% translate 'More tools' %}">
       <svg class="ld-chevron" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
         <polyline points="6 8 10 12 14 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>

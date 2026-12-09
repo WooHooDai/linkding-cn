@@ -4,7 +4,8 @@
 - 更多行：宽屏用带文字的图标 + 下拉；窄屏压成图标按钮。
 - 首行：一律图标按钮（透明 select 铺满），与批量/随机/布局/侧边栏同节奏。
 {% endcomment %}
-<div class="header-action-item" data-toolbar-action="sort" data-toolbar-zone="{{ zone }}">
+<div class="header-action-item" data-toolbar-action="sort" data-toolbar-zone="{{ zone }}"
+     {% if item_enabled is False %}hidden{% endif %}>
   <div class="header-tool-variant header-tool-variant-wide">
     <div class="input-group header-tool-group">
       <span class="input-group-addon text-secondary" aria-hidden="true">

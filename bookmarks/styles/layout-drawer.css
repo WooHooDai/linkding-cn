@@ -60,16 +60,9 @@
 /* 让位（push）只在宽度够时由 JS 挂类；宽度不够就保持浮层覆盖，
    否则把列表挤窄、触发换行重排，看起来就是整页在晃。 */
 @media (min-width: 841px) {
-  body {
-    transition:
-      padding-inline-start 0.2s ease,
-      padding-inline-end 0.2s ease;
-  }
-
-  body.panel-space-no-anim {
-    transition: none;
-  }
-
+  /* 让位宽度不做过渡：动 padding 等于每帧让整份文档重新算样式、重新排版，
+     25 行书签就要吃掉 7~8ms/帧（一次开合累计 90ms 主线程），拖得动画一顿一顿。
+     面板自己仍然滑动（下面 .layout-drawer 的 transform），内容直接落到最终宽度。 */
   /* 让位时两侧都留出同一条呼吸缝，避免内容贴死视口边缘或面板边线 */
   body.layout-drawer-push {
     padding-inline: calc(var(--layout-drawer-width) + var(--ld-panel-gutter))

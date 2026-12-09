@@ -12,6 +12,7 @@ import {
 } from "./bookmark-row-editor.js";
 import { toggleTaskCheckbox } from "./bookmark-notes-task.js";
 import { hasSelectionWithin } from "../utils/text-selection.js";
+import { refreshBookmarkList } from "../utils/list-refresh.js";
 
 // 拖拽的硬下限：再窄就看不出内容了
 const MIN_COL_PX = 60;
@@ -183,7 +184,7 @@ function saveQuiet(config, element) {
   });
 }
 
-/** 工具条勾选变化：显隐要服务端重渲染列结构，保存后重载 */
+/** 工具条勾选变化：显隐要服务端重渲染列结构，换一遍列表容器即可，不必整页重载 */
 export function saveColumnsFromPanel(panel) {
   const checkboxes = panel
     ? panel.querySelectorAll("[data-table-col]")
@@ -202,14 +203,21 @@ export function saveColumnsFromPanel(panel) {
   if (!config.length) return;
   // 表单预览：只更新草稿字段并刷新预览，不写设置、不重载（否则表单内容全丢）
   if (writeDraftColumns(panel, config)) return;
-  saveTableConfig(config).then((ok) => {
-    if (ok) {
-      window.location.reload();
-    } else {
+  // 换容器会把勾选框一起换掉：先记住刚动的那个，回来再把焦点还给它
+  const focusKey = document.activeElement?.dataset?.tableCol || "";
+  saveTableConfig(config).then(async (ok) => {
+    if (!ok) {
       showToast(gettext("Couldn't save settings. Please try again."), {
         tone: "error",
       });
+      return;
     }
+    // 整个表格视图（含这条列工具条）都在 #bookmark-list-container 里
+    const refreshed = await refreshBookmarkList();
+    if (!refreshed || !focusKey) return;
+    document
+      .querySelector(`[data-table-col="${CSS.escape(focusKey)}"]`)
+      ?.focus();
   });
 }
 

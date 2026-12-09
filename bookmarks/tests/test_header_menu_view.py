@@ -35,9 +35,12 @@ class BookmarkHeaderMenuViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.user.profile.save()
 
         soup = self.render_index()
-        # 停用后整项不再渲染，工具栏里不留空壳
-        self.assertIsNone(soup.select_one("form[data-random-control]"))
-        self.assertIsNone(soup.select_one("[ld-random-single]"))
+        # 停用后两种形态都照旧渲染，只带 hidden：抽屉里改启用状态要能就地翻显隐
+        for selector in ("form[data-random-control]", "[ld-random-single]"):
+            with self.subTest(selector=selector):
+                control = soup.select_one(selector)
+                self.assertIsNotNone(control)
+                self.assertTrue(control.has_attr("hidden"))
 
     def test_save_view_mode_through_quick_endpoint(self):
         response = self.client.post(
@@ -177,7 +180,8 @@ class BookmarkHeaderMenuViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         }
         self.assertEqual(stored["bulk_edit"], "more")
 
-    def test_disabled_tool_button_is_not_rendered(self):
+    def test_disabled_tool_button_is_rendered_but_hidden(self):
+        # 禁用的按钮照旧渲染、只带 hidden：抽屉里改启用状态才能就地翻显隐，不必整页重载
         self.user.profile.toolbar_action_order = [
             {"key": "random", "zone": "primary", "enabled": False},
             {"key": "bulk_edit", "zone": "primary", "enabled": False},
@@ -191,13 +195,24 @@ class BookmarkHeaderMenuViewTest(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
 
         soup = self.render_index()
         actions = soup.select_one(".header-actions")
-        self.assertIsNone(actions.select_one("form[data-random-control]"))
-        self.assertIsNone(actions.select_one(".bulk-edit-active-toggle"))
-        # 布局不允许禁用，即便存进来是 false 也得照旧渲染
-        self.assertIsNotNone(actions.select_one("[data-layout-drawer-toggle]"))
-        self.assertIsNotNone(actions.select_one("[data-sidebar-toggle]"))
-        # 更多里一项都不剩：整行和开合一起收起来（面板里的排序不算工具栏的）
-        self.assertIsNone(soup.select_one(".header-row-tools [data-sort-pref]"))
+        random_controls = actions.select("[data-toolbar-action='random']")
+        self.assertEqual(len(random_controls), 2)
+        for control in random_controls:
+            self.assertTrue(control.has_attr("hidden"))
+        bulk = actions.select_one(".bulk-edit-active-toggle")
+        self.assertIsNotNone(bulk)
+        self.assertTrue(bulk.has_attr("hidden"))
+        # 布局不允许禁用，即便存进来是 false 也得照旧可见
+        layout = actions.select_one("[data-layout-drawer-toggle]")
+        self.assertIsNotNone(layout)
+        self.assertIsNone(layout.get("hidden"))
+        sidebar = actions.select_one("[data-sidebar-toggle]")
+        self.assertIsNotNone(sidebar)
+        self.assertIsNone(sidebar.get("hidden"))
+        # 更多里一项都不可用：整行和开合一起收起来（面板里的排序不算工具栏的）
+        sort_item = soup.select_one('.header-row-tools [data-toolbar-action="sort"]')
+        self.assertIsNotNone(sort_item)
+        self.assertTrue(sort_item.has_attr("hidden"))
         self.assertTrue(soup.select_one("[data-tools-toggle]").has_attr("hidden"))
 
     def test_shared_toolbar_has_no_bulk_or_group_controls(self):

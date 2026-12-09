@@ -2,27 +2,29 @@
 {% comment %}
 功能按钮分发：按 profile 里的顺序逐个渲染。
 页面上不存在的项（共享页无批量编辑、无分组；高亮页的排序/分组在自己的工具行里）由开关剥掉。
+「工具管理」里禁用的项照旧渲染，只带 hidden（拿不到 item_enabled 时按可见处理）：
+抽屉里改启用状态要能就地翻显隐。
 {% endcomment %}
 {% for item in items %}
   {% if item.key == 'bulk_edit' %}
-    {% if show_bulk_edit %}{% include 'bookmarks/bulk_edit/toggle.html' %}{% endif %}
+    {% if show_bulk_edit %}{% include 'bookmarks/bulk_edit/toggle.html' with item_enabled=item.enabled %}{% endif %}
   {% elif item.key == 'random' %}
     {% if show_random %}
       {% if random_variant == 'highlights' %}
-        {% include 'bookmarks/header/toolbar_random_highlights.html' %}
+        {% include 'bookmarks/header/toolbar_random_highlights.html' with item_enabled=item.enabled %}
       {% else %}
-        {% random_sort bookmark_list.search %}
+        {% random_sort bookmark_list.search item.enabled %}
       {% endif %}
     {% endif %}
   {% elif item.key == 'layout' %}
     {% include 'bookmarks/header/layout_menu.html' %}
   {% elif item.key == 'sidebar' %}
-    {% if not hide_sidebar_toggle %}{% include 'bookmarks/sidebar/components/toggle_button.html' %}{% endif %}
+    {% if not hide_sidebar_toggle %}{% include 'bookmarks/sidebar/components/toggle_button.html' with item_enabled=item.enabled %}{% endif %}
   {% elif item.key == 'sort' %}
-    {% if show_sort %}{% include 'bookmarks/header/toolbar_sort.html' with zone=item.zone %}{% endif %}
+    {% if show_sort %}{% include 'bookmarks/header/toolbar_sort.html' with zone=item.zone item_enabled=item.enabled %}{% endif %}
   {% elif item.key == 'group' %}
-    {% if show_group %}{% include 'bookmarks/header/toolbar_group.html' with zone=item.zone %}{% endif %}
+    {% if show_group %}{% include 'bookmarks/header/toolbar_group.html' with zone=item.zone item_enabled=item.enabled %}{% endif %}
   {% elif item.key == 'group_toggle' %}
-    {% if show_group %}{% include 'bookmarks/header/toolbar_group_toggle.html' with zone=item.zone %}{% endif %}
+    {% if show_group %}{% include 'bookmarks/header/toolbar_group_toggle.html' with zone=item.zone item_enabled=item.enabled %}{% endif %}
   {% endif %}
 {% endfor %}

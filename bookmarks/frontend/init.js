@@ -99,19 +99,10 @@ function primeIncomingPage(event) {
   }
   newBody.classList.toggle("layout-drawer-open", drawerOpen);
 
-  // 让位类先在未插入的 body 上算好，插入时就是终态；这一帧也不要过渡
-  newBody.classList.add("panel-space-no-anim");
+  // 让位类先在未插入的 body 上算好，插入时就是终态
   primePanelSpace(newBody, drawerOpen);
 }
 
 document.addEventListener("turbo:before-render", primeIncomingPage);
 
 document.addEventListener("turbo:load", initSidebarState);
-
-// 首帧已经就位，恢复后续交互该有的过渡
-document.addEventListener("turbo:load", () => {
-  const body = document.body;
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => body.classList.remove("panel-space-no-anim")),
-  );
-});

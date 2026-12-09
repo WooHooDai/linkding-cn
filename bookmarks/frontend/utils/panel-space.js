@@ -115,20 +115,22 @@ export function syncPanelSpace() {
   body.classList.toggle("layout-drawer-push", drawerPush);
   body.classList.toggle("sidebar-push", sidebarPush);
 
-  // 让位宽度变了（含 0.2s 过渡）后要重排表格列宽，否则表格按旧宽度算完就停在那儿
+  // 让位宽度变了就重排表格列宽，否则表格按旧宽度算完就停在那儿。
+  // 宽度是瞬时就位的，等一帧（布局落定）就能重算，不必再等过渡走完
   const signature = `${drawerPush}|${sidebarPush}`;
   if (lastSignature !== null && lastSignature !== signature) {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      document.body.classList.remove("panel-space-no-anim");
-      window.dispatchEvent(new Event("resize"));
-    }, 260);
+    requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
   }
   lastSignature = signature;
 }
 
+// 等下一帧再算：调用点往往刚改过类名或开关状态，当场读 clientWidth 会逼着浏览器
+// 把整页（含列表）立刻排一遍，排在点击那一帧里就等于让面板晚一帧才动
+export function requestPanelSpace() {
+  schedule();
+}
+
 let scheduled = false;
-let resizeTimer = null;
 
 function schedule() {
   if (scheduled) return;
@@ -139,18 +141,7 @@ function schedule() {
   });
 }
 
-// 拖动窗口时开关让位不该带 0.2s 过渡，否则内容会「追着」窗口走
-function scheduleResize() {
-  document.body.classList.add("panel-space-no-anim");
-  clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(
-    () => document.body.classList.remove("panel-space-no-anim"),
-    180,
-  );
-  schedule();
-}
-
-window.addEventListener("resize", scheduleResize);
+window.addEventListener("resize", schedule);
 document.addEventListener("turbo:load", schedule);
 document.addEventListener("turbo:render", schedule);
 

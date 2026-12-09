@@ -5,7 +5,7 @@ import { gettext } from "../utils/i18n.js";
 import { showToast } from "./toast.js";
 import { applyToolbarAutoHide } from "./bookmark-list.js";
 import { refreshBookmarkList } from "../utils/list-refresh.js";
-import { panelsFitTogether, syncPanelSpace } from "../utils/panel-space.js";
+import { panelsFitTogether, requestPanelSpace } from "../utils/panel-space.js";
 import {
   getSidebarScope,
   syncSidebarStateCache,
@@ -147,6 +147,8 @@ class LayoutDrawer extends Behavior {
     this.initSortables();
     this.restorePanels();
     this.initGroups();
+    // 记下各字段当前的生效值，就地生效失败时按它退回去
+    this.capturePrefState();
     this.selectTab(this.readSavedTab(), { focus: false });
 
     // 深链：?layout=page / ?layout=bookmark（兼容旧的 view / toolbar）
@@ -198,8 +200,10 @@ class LayoutDrawer extends Behavior {
     this.toggleButtons().forEach((button) =>
       button.setAttribute("aria-expanded", "true"),
     );
-    // 宽度够就让位（内容平移不重排），不够就浮层覆盖
-    syncPanelSpace();
+    // 宽度够就让位（内容平移不重排），不够就浮层覆盖。
+    // 放到下一帧再算：这里读 clientWidth 会逼着浏览器把整页（含列表）当场排一遍，
+    // 排在这一帧里就等于让面板晚一帧才开始滑动
+    requestPanelSpace();
 
     if (tab) this.selectTab(tab);
 
@@ -222,18 +226,20 @@ class LayoutDrawer extends Behavior {
 
   close({ restoreFocus = true } = {}) {
     if (!this.isOpen()) return;
+    // 时长要在动类之前读：动完再读会逼着浏览器当场重算一遍面板样式
+    clearTimeout(this.unlockTimer);
+    const transitionMs = parseFloat(
+      getComputedStyle(this.element).transitionDuration,
+    );
     this.closeHelp();
     this.saveScroll();
+    // 先撤 is-open，面板这一帧就开始往回收；让位、存储这些杂事都排在后面
     this.element.classList.remove("is-open");
     this.element.setAttribute("inert", "");
     this.element.setAttribute("aria-hidden", "true");
     // 抽屉还在滑出去：这时候把滚动解锁，滚动条会突然回来、列表跟着横向跳一下，
     // 所以等过渡走完再解锁；期间可能又被打开，解锁前再确认一次是收着的。
     // 时长从实际样式里取（窄屏全宽面板比宽屏走得久），减弱动态时取到 0 就立即解锁
-    clearTimeout(this.unlockTimer);
-    const transitionMs = parseFloat(
-      getComputedStyle(this.element).transitionDuration,
-    );
     const unlockDelay = Number.isFinite(transitionMs) ? transitionMs * 1000 + 20 : 220;
     this.unlockTimer = setTimeout(() => {
       if (!this.isOpen()) document.body.classList.remove("layout-drawer-open");
@@ -241,7 +247,7 @@ class LayoutDrawer extends Behavior {
     this.toggleButtons().forEach((button) =>
       button.setAttribute("aria-expanded", "false"),
     );
-    syncPanelSpace();
+    requestPanelSpace();
     try {
       localStorage.setItem(OPEN_KEY, "0");
     } catch {
@@ -379,7 +385,7 @@ class LayoutDrawer extends Behavior {
     }
     // 面板切换后内容高度变了，重算一下让位判据
     this.syncGroupActions();
-    syncPanelSpace();
+    requestPanelSpace();
   }
 
   onTabKeydown(event) {
@@ -643,8 +649,17 @@ class LayoutDrawer extends Behavior {
 
   saveToolbarActionOrder() {
     this.syncToolbarOrderEmpty();
+    const items = this.readToolbarOrder();
+    if (!items.length) return;
+    // 顺序与启用状态都能就地生效：顺序搬元素，启用翻 hidden（按钮一律渲染出来）
+    this.save("toolbar_action_order", JSON.stringify(items), "dom", {
+      previous: this.prefState?.get("toolbar_action_order"),
+    });
+  }
+
+  // 抽屉里的顺序列表 = 工具栏应呈现的样子；启用开关的勾选状态也算在内
+  readToolbarOrder() {
     const items = [];
-    let enabledChanged = false;
     this.element
       .querySelectorAll('[data-drawer-order-list="toolbar_action_order"]')
       .forEach((list) => {
@@ -652,20 +667,12 @@ class LayoutDrawer extends Behavior {
         list.querySelectorAll("[data-item-key]").forEach((item) => {
           const toggle = item.querySelector("[data-drawer-order-enabled]");
           const enabled = toggle ? toggle.checked : true;
-          if (item.dataset.itemEnabled !== (enabled ? "1" : "0")) {
-            enabledChanged = true;
-            item.dataset.itemEnabled = enabled ? "1" : "0";
-          }
+          // 禁用项名字要跟着变灰（CSS 认这个属性）
+          item.dataset.itemEnabled = enabled ? "1" : "0";
           items.push({ key: item.dataset.itemKey, zone, enabled });
         });
       });
-    if (!items.length) return;
-    // 顺序可原地重排；启用状态会连带整行的显隐，重建更稳
-    this.save(
-      "toolbar_action_order",
-      JSON.stringify(items),
-      enabledChanged ? "reload" : "dom",
-    );
+    return items;
   }
 
   // 就地重排工具栏：按顺序把每个按钮搬进对应那行，空的更多行连同开合一起收起
@@ -686,24 +693,29 @@ class LayoutDrawer extends Behavior {
     order.forEach((item) => {
       const key = typeof item === "string" ? item : item?.key;
       if (!key) return;
+      const enabled = typeof item === "string" || item.enabled !== false;
       const target = item?.zone === "more" && more ? more : primary;
       document
         .querySelectorAll(`[data-toolbar-action="${CSS.escape(key)}"]`)
         .forEach((el) => {
+          // 随机渲染了两种形态，显隐由「模式 + 启用」共同决定，统一交给 syncRandomControls
+          if (key !== "random") el.hidden = !enabled;
           el.dataset.toolbarZone = target === more ? "more" : "primary";
           target.appendChild(el);
         });
     });
 
+    this.syncRandomControls();
     if (!more) return;
-    // 条件项（随机关着、分组关着时的展开/折叠）不算「有内容」
+    // 条件项（随机关着、分组关着时的展开/折叠）不算「有内容」；禁用的项也带 hidden
     const hasMore = Array.from(
       more.querySelectorAll("[data-toolbar-action]"),
     ).some((item) => {
+      if (item.hasAttribute("hidden")) return false;
       if (item.dataset.toolbarAction === "group_toggle") {
         return !item.querySelector(".header-group-actions[hidden]");
       }
-      return !item.hasAttribute("hidden");
+      return true;
     });
     more.hidden = !hasMore;
     const toggle = document.querySelector("[data-tools-toggle]");
@@ -731,6 +743,70 @@ class LayoutDrawer extends Behavior {
       }),
     );
     return JSON.stringify(items);
+  }
+
+  // ---------- 已生效值 ----------
+
+  prefValue(input) {
+    // 与提交口径一致：勾上是 on，取消是空串
+    if (input.type === "checkbox") return input.checked ? "on" : "";
+    return input.value;
+  }
+
+  // 记下每个字段当前「服务端已经认了」的值：就地生效失败时按它退回去
+  capturePrefState() {
+    this.prefState = new Map();
+    this.element.querySelectorAll("[data-pref]").forEach((input) => {
+      const field = input.dataset.pref;
+      // 单选组只有一个被选中，其余不覆盖同一字段
+      if (input.type === "radio" && !input.checked) return;
+      this.prefState.set(field, this.prefValue(input));
+    });
+    const order = this.readToolbarOrder();
+    if (order.length)
+      this.prefState.set("toolbar_action_order", JSON.stringify(order));
+  }
+
+  // 退回失败前的样子：控件本身也得跟着回去，否则界面和真实偏好对不上
+  restorePrefInputs(field, previous) {
+    this.element
+      .querySelectorAll(`[data-pref="${CSS.escape(field)}"]`)
+      .forEach((input) => {
+        if (input.type === "checkbox") input.checked = Boolean(previous);
+        else if (input.type === "radio")
+          input.checked = input.value === previous;
+        else if (input.type !== "hidden") input.value = previous;
+      });
+  }
+
+  restoreToolbarOrderInputs(previous) {
+    let order;
+    try {
+      order = JSON.parse(previous);
+    } catch {
+      return;
+    }
+    if (!Array.isArray(order)) return;
+    order.forEach((item) => {
+      const key = typeof item === "string" ? item : item?.key;
+      const enabled = typeof item === "string" || item.enabled !== false;
+      const row = this.element.querySelector(
+        `[data-item-key="${CSS.escape(key || "")}"]`,
+      );
+      if (!row) return;
+      const toggle = row.querySelector("[data-drawer-order-enabled]");
+      if (toggle) toggle.checked = enabled;
+      row.dataset.itemEnabled = enabled ? "1" : "0";
+    });
+  }
+
+  revertPref(field, previous) {
+    if (previous === undefined) return;
+    if (field === "toolbar_action_order")
+      this.restoreToolbarOrderInputs(previous);
+    else this.restorePrefInputs(field, previous);
+    this.applyLocalState(field, previous, "dom");
+    this.prefState.set(field, previous);
   }
 
   // ---------- 保存 ----------
@@ -778,7 +854,9 @@ class LayoutDrawer extends Behavior {
         // 模块关掉后，对应的设置项一起收起
         this.syncModuleGates();
       }
-      this.save(list.dataset.drawerList, this.serializeList(list), "fragment");
+      this.save(list.dataset.drawerList, this.serializeList(list), "fragment", {
+        immediate: true,
+      });
       return;
     }
 
@@ -788,10 +866,16 @@ class LayoutDrawer extends Behavior {
     const field = input.dataset.pref;
     const isCheckbox = input.type === "checkbox";
     const value = isCheckbox ? (input.checked ? "on" : "") : input.value;
+    // 勾选、单选、下拉都是「一按就到位」的操作，改完立刻重取列表；
+    // 文本框后面可能还有输入，留给合并窗口攒一下
+    const once = ["checkbox", "radio", "select-one"].includes(input.type);
     this.save(field, value, input.dataset.prefApply || "dom", {
       appendEmpty: !isCheckbox,
       formId: input.dataset.prefForm,
+      previous: this.prefState?.get(field),
+      immediate: once,
     });
+
   }
 
   fieldErrorTarget(field) {
@@ -822,8 +906,19 @@ class LayoutDrawer extends Behavior {
     return true;
   }
 
-  async save(field, value, apply, { appendEmpty = true, formId } = {}) {
+  async save(
+    field,
+    value,
+    apply,
+    { appendEmpty = true, formId, previous, immediate = false } = {},
+  ) {
+    // 就地生效的字段先把界面改掉，再发请求：等一个来回才变样，点起来就是「卡」
+    const optimistic = apply === "dom";
+    if (optimistic && previous !== undefined)
+      this.applyLocalState(field, value, apply);
+
     const id = formId || "profile_quick";
+
     const body = new FormData();
     body.append("csrfmiddlewaretoken", getCSRFToken());
     body.append("form_id", id);
@@ -849,6 +944,7 @@ class LayoutDrawer extends Behavior {
       });
     } catch (error) {
       console.error(error);
+      if (optimistic) this.revertPref(field, previous);
       this.reportFailure();
       return;
     }
@@ -856,6 +952,8 @@ class LayoutDrawer extends Behavior {
     if (!response.ok) {
       const data = await response.json().catch(() => null);
       const errors = data?.errors?.[field];
+      // 界面已经按新值画过了，服务端没收下就得先退回来
+      if (optimistic) this.revertPref(field, previous);
       if (!errors || !this.showFieldError(field, errors)) {
         this.reportFailure();
       }
@@ -863,7 +961,8 @@ class LayoutDrawer extends Behavior {
     }
 
     this.clearFieldError(field);
-    this.applyLocalState(field, value, apply);
+    if (optimistic) this.prefState?.set(field, value);
+    else this.applyLocalState(field, value, apply, { immediate });
   }
 
   reportFailure() {
@@ -874,7 +973,7 @@ class LayoutDrawer extends Behavior {
 
   // ---------- 生效 ----------
 
-  applyLocalState(field, value, apply) {
+  applyLocalState(field, value, apply, { immediate = false } = {}) {
     this.syncConditionalRows();
     // 头部控件不在列表片段里（随机按钮、随机书签的链接目标），先就地更新
     this.applyDomPref(field, value);
@@ -890,7 +989,8 @@ class LayoutDrawer extends Behavior {
       if (field === "items_per_page" || field === "highlights_per_page") {
         this.resetPage = true;
       }
-      this.scheduleListRefresh();
+      // 勾选/单选/下拉改一次就完事，立刻去取，不用再等 120ms 的合并窗口
+      this.scheduleListRefresh(immediate ? 0 : REFRESH_DELAY);
     }
   }
 
@@ -1008,7 +1108,7 @@ class LayoutDrawer extends Behavior {
       if (!this.page) return;
       this.page.dataset.sidebarDefault = enabled ? "1" : "0";
       syncSidebarStateCache(getSidebarScope(), enabled);
-      syncPanelSpace();
+      requestPanelSpace();
       return;
     }
     if (
@@ -1210,9 +1310,9 @@ class LayoutDrawer extends Behavior {
 
   // ---------- 列表局部刷新 ----------
 
-  scheduleListRefresh() {
+  scheduleListRefresh(delay = REFRESH_DELAY) {
     clearTimeout(this.refreshTimer);
-    this.refreshTimer = setTimeout(() => this.refreshList(), REFRESH_DELAY);
+    this.refreshTimer = setTimeout(() => this.refreshList(), delay);
   }
 
   async refreshList() {

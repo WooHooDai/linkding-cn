@@ -1,5 +1,6 @@
 {% load i18n %}
 <button class="btn header-tool-btn" data-sidebar-toggle data-toolbar-action="sidebar"
+        {% if item_enabled is False %}hidden{% endif %}
         title="{% translate 'Sidebar' %}" aria-label="{% translate 'Sidebar' %}">
   <svg xmlns="http://www.w3.org/2000/svg" width="20px" height="20px" viewBox="0 0 24 24" fill="none"
        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

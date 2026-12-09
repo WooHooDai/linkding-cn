@@ -3,7 +3,8 @@
 全部展开 / 折叠：与分组依据是状态依赖，不跟它绑顺序；分组关掉时整组不出现。
 外层沿用 header-group-actions，列表工具栏按 data-grouped 回填显隐。
 {% endcomment %}
-<div class="header-action-item" data-toolbar-action="group_toggle" data-toolbar-zone="{{ zone }}">
+<div class="header-action-item" data-toolbar-action="group_toggle" data-toolbar-zone="{{ zone }}"
+     {% if item_enabled is False %}hidden{% endif %}>
   <div class="header-group-actions" {% if not bookmark_list.group_by_date %}hidden{% endif %}>
     <button type="button" class="btn header-tool-icon" data-group-expand-all
             aria-label="{% translate 'Expand all' %}" title="{% translate 'Expand all' %}">

@@ -2,7 +2,8 @@
 {% comment %}
 分组依据：形态规则同排序依据（更多行宽屏带文字、首行与窄屏一律图标）。
 {% endcomment %}
-<div class="header-action-item" data-toolbar-action="group" data-toolbar-zone="{{ zone }}">
+<div class="header-action-item" data-toolbar-action="group" data-toolbar-zone="{{ zone }}"
+     {% if item_enabled is False %}hidden{% endif %}>
   <div class="header-tool-variant header-tool-variant-wide">
     <div class="input-group header-tool-group">
       <span class="input-group-addon text-secondary" aria-hidden="true">
