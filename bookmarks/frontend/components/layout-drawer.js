@@ -719,6 +719,8 @@ class LayoutDrawer extends Behavior {
           toggle.getAttribute("aria-expanded") !== "true";
       }
     }
+    // 分区改了，列表工具栏按新分区重算首行溢出
+    document.dispatchEvent(new CustomEvent("ld:toolbar-order-changed"));
   }
 
   serializeList(list) {

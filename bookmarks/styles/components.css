@@ -247,6 +247,8 @@
   order: 5;
   flex: 1 1 100%;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--unit-2);
 }
@@ -264,8 +266,9 @@
   flex: 0 0 auto;
 }
 
-/* 全被挪去「更多」时这层空壳别再占一格间距，否则搜索框和开合之间会是双倍 */
-.header-actions:not(:has([data-toolbar-action])) {
+/* 全被挪去「更多」时这层空壳别再占一格间距，否则搜索框和开合之间会是双倍。
+   禁用的按钮也渲染在行里（带 hidden），所以要排除它们再看有没有内容 */
+.header-actions:not(:has([data-toolbar-action]:not([hidden]))) {
   display: none;
 }
 
@@ -315,8 +318,9 @@
   display: flex;
 }
 
-/* 这一组统一成正方形，视觉上是一条按钮带 */
-.header-actions .btn,
+/* 这一组统一成正方形，视觉上是一条按钮带。带 [hidden] 的不参与：
+   这条比 .header-tool-btn[hidden] 靠后，写死了 display 会把它盖掉 */
+.header-actions .btn:not([hidden]),
 .header-tool-icon {
   display: inline-flex;
   align-items: center;
@@ -325,6 +329,11 @@
   width: var(--control-size);
   height: var(--control-size);
   padding: 0;
+}
+
+/* 上面这条把 display 写死了：带 .btn 的功能项（高亮页的随机入口）要再压一次 [hidden] */
+.header-actions .header-action-item[hidden] {
+  display: none;
 }
 
 .header-tools-filters {
@@ -442,6 +451,16 @@
   .header-actions {
     order: 5;
     margin-left: auto;
+  }
+  /* 窄屏这一行整组都是「可收的」：收起时连操作按钮一起让位，只留开合按钮；
+     悬停临时展开时再露出来。高亮页没有 zone 标记的更多行，不受这条影响 */
+  .section-header:has(.header-row-tools[data-toolbar-zone="more"]).tools-collapsed
+    .header-actions {
+    display: none;
+  }
+  .section-header:has(.header-row-tools[data-toolbar-zone="more"]).tools-peek
+    .header-actions {
+    display: flex;
   }
   .header-row-tools {
     order: 6;
