@@ -865,13 +865,59 @@ ul.bookmark-list.view-table li[ld-bookmark-item] .actions {
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
 }
 
-@supports (align-self: anchor-center) {
+/* 分组行：触摸设备上这层包装不参与布局，横向排布与原来一致；
+   鼠标设备（见下方 media 查询）才真正变成一行。由 bookmark-table.js 按分隔线划分。 */
+ul.bookmark-list.view-table .actions .actions-line {
+  display: contents;
+}
+
+ul.bookmark-list.view-table .actions .actions-line[hidden] {
+  display: none;
+}
+
+/* 空组分隔线由脚本打上 hidden；.toolbar-sep 的 inline-flex 会盖过 UA 的 [hidden] */
+ul.bookmark-list.view-table .actions .toolbar-sep[hidden] {
+  display: none;
+}
+
+/* 鼠标：面板改成一列窄块——每组按钮独占一行、贴着行尾入口。
+   原来是一条长条，最早的一组被面板推到最左边，指针要横着扫过整行才够得着；
+   分行之后每行都从行尾这一侧起算，指针上下移动就够。 */
+@media (hover: hover) and (pointer: fine) {
   ul.bookmark-list.view-table li[ld-bookmark-item] .actions {
+    /* 默认从行顶向下展开；下方放不下时脚本打上 .actions-flip-up 改成向上翻 */
     top: 0;
-    bottom: 0;
-    height: max-content;
     transform: none;
-    align-self: safe center;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--unit-1);
+  }
+
+  ul.bookmark-list.view-table li[ld-bookmark-item].actions-flip-up .actions {
+    top: auto;
+    bottom: 0;
+  }
+
+  ul.bookmark-list.view-table .actions .actions-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--unit-2);
+  }
+
+  /* 已经分成行，竖线分隔符不再需要 */
+  ul.bookmark-list.view-table .actions .toolbar-sep {
+    display: none;
+  }
+
+  /* 面板贴表格右缘了，快捷标签子菜单朝右展开会被表格裁掉：改成右边对齐、向左开 */
+  ul.bookmark-list.view-table
+    .actions
+    .quick-tag-menu-wrapper
+    .quick-tag-menu-panel {
+    left: auto;
+    right: 0;
   }
 }
 

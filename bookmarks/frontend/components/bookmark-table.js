@@ -220,6 +220,8 @@ class BookmarkTable extends Behavior {
     this.onClick = this.onClick.bind(this);
     this.onDblClick = this.onDblClick.bind(this);
     this.onToolbarEdit = this.onToolbarEdit.bind(this);
+    this.onActionsClick = this.onActionsClick.bind(this);
+    this.onToolbarPointerOver = this.onToolbarPointerOver.bind(this);
     this.syncColumnWidth = this.syncColumnWidth.bind(this);
     this.syncStickyTop = this.syncStickyTop.bind(this);
     this.onBodyScroll = this.onBodyScroll.bind(this);
@@ -240,6 +242,10 @@ class BookmarkTable extends Behavior {
     ul.addEventListener("dblclick", this.onDblClick);
     // 快捷编辑按钮在捕获阶段接管：直接进对应单元格的编辑态
     ul.addEventListener("click", this.onToolbarEdit, true);
+    // 操作栏里的按钮点一下就把面板钉住（捕获阶段：确认气泡等会拦下冒泡）
+    ul.addEventListener("click", this.onActionsClick, true);
+    // 悬停显形前先按可用空间定好展开方向，免得面板露一半
+    ul.addEventListener("pointerover", this.onToolbarPointerOver);
     // 健康弹层：状态列与工具栏浮层里都有，统一按可用空间决定向左/向右、向上/向下展开
     const placeHealth = (event) => {
       const indicator = event.target.closest(".health-status");
@@ -322,11 +328,17 @@ class BookmarkTable extends Behavior {
     }
 
     this.initColumnSortable();
+
+    // 行内操作栏：按分隔线分组成行，并恢复刷新前钉住的那一行
+    this.groupActionLines();
+    this.restorePinnedRow();
   }
 
   destroy() {
     window.removeEventListener("resize", this.onResize);
     window.removeEventListener("orientationchange", this.onResize);
+    this.element.removeEventListener("click", this.onActionsClick, true);
+    this.element.removeEventListener("pointerover", this.onToolbarPointerOver);
     this.headerRow?.removeEventListener("pointerdown", this.onPointerDown);
     this.bodyScroll?.removeEventListener("scroll", this.onBodyScroll);
     this.headerScroll?.removeEventListener("scroll", this.onHeaderScroll);
@@ -402,6 +414,13 @@ class BookmarkTable extends Behavior {
     this.syncColumnWidth();
     this.syncStickyTop();
     this.syncStickyPager();
+    // 列宽变了，面板宽度跟着变，钉住的那行要重新定展开方向
+    if (pinnedToolbarId) {
+      const pinned = this.element.querySelector(
+        `li[data-bookmark-id="${pinnedToolbarId}"]`,
+      );
+      if (pinned) this.placeActionsPanel(pinned);
+    }
   }
 
   /* 表头吸顶顶部避让：搜索栏处于吸顶态时取其实际高度，表头紧贴其下；否则回到 top:0 */
@@ -821,15 +840,150 @@ class BookmarkTable extends Behavior {
     // 进入编辑态即收起操作栏：编辑框覆盖在行上，操作栏继续悬浮会挡内容/被表头盖住
     if (li.classList.contains("toolbar-visible")) {
       hideAllToolbarFloats(li);
-      li.classList.remove("toolbar-visible");
-      li.classList.add("toolbar-suppressed");
-      li.addEventListener(
-        "pointerleave",
-        () => li.classList.remove("toolbar-suppressed"),
-        { once: true },
-      );
+      this.unpinRow(li, { suppress: true });
     }
     this.editCell(li, field);
+  }
+
+  /* ────────── 行内操作栏：分行、钉住、展开方向 ────────── */
+
+  /* 按分隔线把面板切成若干行：每组按钮独占一行，面板从一长条变成一列窄块。
+     触摸设备上这层包装是 display: contents，横排与原来完全一致。 */
+  groupActionLines() {
+    this.element
+      .querySelectorAll("li[ld-bookmark-item] .actions")
+      .forEach((panel) => {
+        if (panel.dataset.ldLines === "1") return;
+        panel.dataset.ldLines = "1";
+        const lines = [];
+        let line = null;
+        [...panel.children].forEach((node) => {
+          if (node.classList.contains("toolbar-sep")) {
+            line = null;
+            return;
+          }
+          if (!line) {
+            line = document.createElement("span");
+            line.className = "actions-line";
+            panel.insertBefore(line, node);
+            lines.push(line);
+          }
+          line.append(node);
+        });
+        // 整组都看不见（日期在表格视图里是独立列）时不留一条空行，
+        // 它尾部的分隔线也一并收掉，否则行首会多出一根竖线
+        lines.forEach((row) => {
+          const tail = row.nextElementSibling;
+          const visible = [...row.children].some(
+            (child) =>
+              !child.hidden && getComputedStyle(child).display !== "none",
+          );
+          row.hidden = !visible;
+          if (!visible && tail?.classList.contains("toolbar-sep")) {
+            tail.hidden = true;
+          }
+        });
+      });
+  }
+
+  /* 面板比一行高：先看行尾下方放不放得下，放不下再往上翻。
+     可用空间按「真正能看见的那段」算：吸底分页器、吸顶表头、吸顶搜索栏都会盖在行上，
+     只按滚动容器量会把被盖住的那截当成空位，结果面板压着分页器露一半。 */
+  placeActionsPanel(li) {
+    const panel = li?.querySelector(".actions");
+    if (!panel) return;
+    const row = li.getBoundingClientRect();
+    const scroller = li.closest(".table-body-scroll");
+    const bounds = (
+      scroller ?? document.documentElement
+    ).getBoundingClientRect();
+    const pager = document
+      .querySelector(".bookmark-pagination[data-sticky-on='true']")
+      ?.getBoundingClientRect();
+    const stickyHeader = document
+      .querySelector(".section-header[data-sticky-on='true']")
+      ?.getBoundingClientRect();
+    const top = Math.max(
+      bounds.top,
+      this.headerSticky?.getBoundingClientRect().bottom ?? -Infinity,
+      stickyHeader?.bottom ?? -Infinity,
+      0,
+    );
+    const bottom = Math.min(
+      bounds.bottom,
+      pager?.top ?? Infinity,
+      window.innerHeight,
+    );
+    // 收起态也照常参与布局，高度直接量得到
+    const height = panel.getBoundingClientRect().height;
+    if (!height) return;
+    const roomDown = bottom - row.top;
+    const roomUp = row.bottom - top;
+    li.classList.toggle(
+      "actions-flip-up",
+      roomDown < height && roomUp > roomDown,
+    );
+  }
+
+  pinRow(li) {
+    if (!li) return;
+    hideAllToolbarFloats(li);
+    pinnedToolbarId = li.dataset.bookmarkId ?? null;
+    li.classList.add("toolbar-visible");
+    li.classList.remove("toolbar-suppressed");
+    li.querySelector(".row-ops-btn")?.setAttribute("aria-expanded", "true");
+    this.placeActionsPanel(li);
+  }
+
+  unpinRow(li, { suppress = false } = {}) {
+    if (!li) return;
+    li.classList.remove("toolbar-visible");
+    li.querySelector(".row-ops-btn")?.setAttribute("aria-expanded", "false");
+    if (pinnedToolbarId === li.dataset.bookmarkId) pinnedToolbarId = null;
+    if (!suppress) return;
+    // 指针还停在行内：临时压掉「悬停即显示」，否则收起态会被 :hover 立刻顶回来
+    li.classList.add("toolbar-suppressed");
+    li.addEventListener(
+      "pointerleave",
+      () => li.classList.remove("toolbar-suppressed"),
+      { once: true },
+    );
+  }
+
+  /* 列表重绘换掉了整片 DOM，把刷新前钉住的那一行按 id 找回来 */
+  restorePinnedRow() {
+    if (!pinnedToolbarId) return;
+    const li = this.element.querySelector(
+      `li[data-bookmark-id="${pinnedToolbarId}"]`,
+    );
+    if (!li) {
+      pinnedToolbarId = null;
+      return;
+    }
+    li.classList.add("toolbar-visible");
+    li.querySelector(".row-ops-btn")?.setAttribute("aria-expanded", "true");
+    this.placeActionsPanel(li);
+  }
+
+  /* 面板里的按钮：点一下就钉住。原来只靠行内 :hover，指针一挪或列表重绘面板就没了 */
+  onActionsClick(event) {
+    const panel = event.target.closest?.(".actions");
+    if (!panel || !this.element.contains(panel)) return;
+    const li = panel.closest("li[ld-bookmark-item]");
+    if (!li) return;
+    // 快捷编辑/笔记按钮会就地打开编辑器，交给 onToolbarEdit 收起面板
+    if (event.target.closest(".quick-edit-btn, .toggle-notes")) return;
+    this.pinRow(li);
+  }
+
+  /* 悬停显形前先把展开方向定好，免得面板露一半再跳一下 */
+  onToolbarPointerOver(event) {
+    const panel = event.target.closest?.(".actions");
+    const ops = event.target.closest?.(".row-ops-btn");
+    if (!panel && !ops) return;
+    const li = (panel ?? ops).closest("li[ld-bookmark-item]");
+    if (!li || !this.element.contains(li)) return;
+    this.placeActionsPanel(li);
   }
 
   onClick(event) {
@@ -851,18 +1005,9 @@ class BookmarkTable extends Behavior {
     if (opsBtn) {
       const li = opsBtn.closest("li[ld-bookmark-item]");
       const open = li.classList.contains("toolbar-visible");
-      hideAllToolbarFloats(li);
-      li.classList.toggle("toolbar-visible", !open);
-      // 收起后指针还在行内：临时压掉「悬停即显示」，否则会立刻被 :hover 顶回来
-      li.classList.toggle("toolbar-suppressed", open);
-      if (open) {
-        li.addEventListener(
-          "pointerleave",
-          () => li.classList.remove("toolbar-suppressed"),
-          { once: true },
-        );
-      }
-      opsBtn.setAttribute("aria-expanded", open ? "false" : "true");
+      // 同一个入口负责开合：点开即钉住，再点一次收起
+      if (open) this.unpinRow(li, { suppress: true });
+      else this.pinRow(li);
       return;
     }
 
@@ -1011,11 +1156,17 @@ function FIELD_OF_CELL(cell) {
   return "author";
 }
 
+// 钉住的行：列表重绘会换掉整片 DOM，钉住状态要活过刷新，所以放在模块上
+let pinnedToolbarId = null;
+
 function hideAllToolbarFloats(keep) {
   document
     .querySelectorAll("ul.view-table li[ld-bookmark-item].toolbar-visible")
     .forEach((el) => {
-      if (el !== keep) el.classList.remove("toolbar-visible");
+      if (el === keep) return;
+      el.classList.remove("toolbar-visible");
+      el.querySelector(".row-ops-btn")?.setAttribute("aria-expanded", "false");
+      if (pinnedToolbarId === el.dataset.bookmarkId) pinnedToolbarId = null;
     });
 }
 
