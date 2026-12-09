@@ -153,6 +153,9 @@ class Dimension:
     # 出现在哪些界面。默认两处都有；某个界面退场时只改这里，
     # 表单字段与模板分支都跟着消失。
     surfaces: tuple[str, ...] = SURFACES
+    # 存在性候选里的中性名词：`+hl` 说「有高亮」、`-hl` 说「无高亮」，
+    # 极性由符号决定。默认沿用 label，label 自带「有」的几项要单独给
+    noun_label: str | None = None
 
     def on(self, surface: str) -> bool:
         return surface in self.surfaces
@@ -201,6 +204,7 @@ DIMENSIONS: tuple[Dimension, ...] = (
         syntax_build_q=_tagged_syntax_q,
         # `+tag` / `-tag` 已经能表达，且能参与布尔组合，两个界面都不再给控件
         surfaces=(),
+        noun_label=_("Tags"),
     ),
     Dimension(
         "highlight",
@@ -212,6 +216,7 @@ DIMENSIONS: tuple[Dimension, ...] = (
         syntax_name="hl",
         form_required=False,
         surfaces=(),
+        noun_label=_("Highlights"),
     ),
     Dimension(
         "annotation",
@@ -223,6 +228,7 @@ DIMENSIONS: tuple[Dimension, ...] = (
         syntax_name="ann",
         form_required=False,
         surfaces=(),
+        noun_label=_("Annotations"),
     ),
     Dimension(
         "snapshot",
@@ -259,6 +265,8 @@ DIMENSIONS: tuple[Dimension, ...] = (
         syntax_build_q=_favicon_syntax_q,
         form_required=False,
         surfaces=(),
+        # 候选里说「有图标 / 无图标」，比直接摆英文 Favicon 好读
+        noun_label=_("Icon"),
     ),
 )
 

@@ -1703,7 +1703,10 @@ export class SearchAutocomplete extends TurboLitElement {
       name: item.name,
       sign: match.sign,
       label: `${match.sign}${item.name}`,
-      description: item.label,
+      // 极性只由符号决定：`+hl` 说「有高亮」、`-hl` 说「无高亮」，
+      // 两种说法都由服务端按中性名词生成，前端不再自己拼「有」
+      description:
+        (match.sign === "+" ? item.has_label : item.none_label) || item.label,
     }));
   }
 

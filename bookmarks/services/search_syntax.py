@@ -11,6 +11,7 @@
 
 from dataclasses import dataclass
 
+from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 
 from bookmarks.services.search_dimensions import DIMENSIONS, FILTER_NO, FILTER_YES
@@ -42,6 +43,9 @@ class PresenceField:
     name: str
     label: str
     dimension: str | None = None
+    # 候选说明里的中性名词：`+hl` 说「有高亮」、`-hl` 说「无高亮」，符号决定前缀，
+    # 名词本身不能带「有/无」。为空时退回 label
+    noun: str | None = None
 
 
 SEARCH_FIELDS = (
@@ -64,7 +68,12 @@ SEARCH_KEYWORDS = (
 # 三态维度只取注册表里声明了 syntax_name 的那些——shared/unread 是状态，
 # 不是「有没有」，因此不出现在这里。
 _DIMENSION_PRESENCE = [
-    PresenceField(dimension.syntax_name, dimension.label, dimension.name)
+    PresenceField(
+        dimension.syntax_name,
+        dimension.label,
+        dimension.name,
+        noun=dimension.noun_label,
+    )
     for dimension in DIMENSIONS
     if dimension.syntax_name
 ]
@@ -91,6 +100,18 @@ DIMENSION_PRESENCE_NAMES = tuple(presence.name for presence in _DIMENSION_PRESEN
 
 FIELD_NAMES = tuple(field.name for field in SEARCH_FIELDS)
 KEYWORD_NAMES = tuple(keyword.name for keyword in SEARCH_KEYWORDS)
+
+
+def presence_labels(presence: PresenceField) -> tuple[str, str]:
+    """候选说明的两种说法：`+xxx` 是「有 xx」，`-xxx` 是「无 xx」。
+
+    极性只由符号决定，名词本身必须是中性的，否则 `-hl` 会跟着说成「有高亮」。
+    """
+    noun = presence.noun or presence.label
+    return (
+        format_lazy(_("Has {noun}"), noun=noun),
+        format_lazy(_("No {noun}"), noun=noun),
+    )
 
 
 def dimension_tokens(values, names=None) -> list[str]:
@@ -132,6 +153,8 @@ def search_syntax_payload() -> dict:
                 "name": presence.name,
                 "label": str(presence.label),
                 "dimension": presence.dimension,
+                "has_label": str(presence_labels(presence)[0]),
+                "none_label": str(presence_labels(presence)[1]),
             }
             for presence in PRESENCE_FIELDS
         ],

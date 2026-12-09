@@ -5329,3 +5329,9 @@ msgid ""
 "The same syntax as the search bar: words, \"phrases\", +tag / -tag, "
 "field:value, and or / not."
 msgstr "与搜索栏同一套语法：词、“短语”、+tag / -tag、field:值，以及 and / or / not。"
+
+msgid "Has {noun}"
+msgstr "有{noun}"
+
+msgid "No {noun}"
+msgstr "无{noun}"

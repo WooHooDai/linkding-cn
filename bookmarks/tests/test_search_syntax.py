@@ -70,6 +70,14 @@ class SearchSyntaxTestCase(TestCase, BookmarkFactoryMixin):
             [item["name"] for item in payload["presence"]], list(PRESENCE_NAMES)
         )
 
+    def test_presence_labels_take_polarity_from_the_sign(self):
+        # 极性只能由符号决定：每个维度都要有「有 xx」「无 xx」两种说法，
+        # 不能把带「有」的 label 直接抄给 `-` 用
+        for item in search_syntax_payload()["presence"]:
+            self.assertTrue(item["has_label"].startswith("Has "), item)
+            self.assertTrue(item["none_label"].startswith("No "), item)
+            self.assertNotEqual(item["has_label"], item["none_label"], item)
+
     def test_payload_only_uses_implemented_value_sources(self):
         # 值候选由前端按来源从页面取数，写错一个就等于该字段没有补全
         sources = {
