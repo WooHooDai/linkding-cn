@@ -19,6 +19,50 @@ class TableRowToolbarE2ETestCase(LinkdingE2ETestCase):
         ]
         profile.save()
 
+    def test_panel_is_hydrated_on_demand(self):
+        self.setup_table_profile()
+        self.setup_bookmark(title="Target")
+        self.setup_bookmark(title="Other")
+
+        with sync_playwright() as p:
+            page = self.open(reverse("linkding:bookmarks.index"), p)
+            page.set_viewport_size({"width": 1440, "height": 900})
+
+            item = self.locate_bookmark("Target")
+
+            # 首屏：操作栏还在惰性模板里，既不占渲染树也不匹配样式
+            self.assertEqual(0, item.locator(".actions").count())
+            self.assertEqual(1, item.locator("template.row-ops-tpl").count())
+            # 行尾入口必须一开始就在，否则没有可点的地方
+            expect(item.locator(".row-ops-btn")).to_be_visible()
+
+            # 指针进到行里才水合，而且只水合这一行
+            item.locator(".cell-title").hover()
+            expect(item.locator(".actions")).to_have_count(1)
+            self.assertEqual(
+                1, page.locator("ul.view-table li[ld-bookmark-item] .actions").count()
+            )
+            expect(item.locator(".actions")).to_be_hidden()
+
+            # 水合后交互与原来一致：悬停行尾入口显形
+            item.locator(".row-ops-btn").hover()
+            expect(item.locator(".actions")).to_be_visible()
+
+    def test_panel_hydrates_on_keyboard_focus(self):
+        self.setup_table_profile()
+        self.setup_bookmark(title="Target")
+
+        with sync_playwright() as p:
+            page = self.open(reverse("linkding:bookmarks.index"), p)
+            page.set_viewport_size({"width": 1440, "height": 900})
+
+            item = self.locate_bookmark("Target")
+            self.assertEqual(0, item.locator(".actions").count())
+
+            # 键盘走到行尾入口：面板在聚焦那一刻水合，后续 Tab 才进得去
+            item.locator(".row-ops-btn").focus()
+            expect(item.locator(".actions")).to_have_count(1)
+
     def test_action_panel_splits_into_rows(self):
         self.setup_table_profile()
         tags = [self.setup_tag(name=name) for name in ("reading", "work")]

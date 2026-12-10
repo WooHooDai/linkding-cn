@@ -1,4 +1,7 @@
 import { Behavior, registerBehavior } from "./runtime.js";
+
+// .header-break 只在 600px 以下参与换行（与 components.css 的断点保持一致）
+const PHONE_QUERY = window.matchMedia("(max-width: 600px)");
 import { getCSRFToken } from "../utils/csrf.js";
 import { gettext } from "../utils/i18n.js";
 import { showToast } from "./toast.js";
@@ -145,7 +148,9 @@ class ListToolbar extends Behavior {
   // 窄屏靠 .header-break 把操作按钮整组推到第二行，那是有意的排版，不参与下沉
   forcedWrap() {
     const br = this.element.querySelector(".header-break");
-    return Boolean(br) && getComputedStyle(br).display !== "none";
+    // .header-break 的显隐完全由 600px 断点决定，判媒体查询即可；
+    // 读 computedStyle 会逼着整份文档重算样式，而这里每次列表刷新都要问一遍
+    return Boolean(br) && PHONE_QUERY.matches;
   }
 
   // 首行放得下：搜索、操作组、开合的中心都在同一条线上；更多行本来就独占一行，不看

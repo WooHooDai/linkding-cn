@@ -77,7 +77,11 @@ export async function setupDom(html) {
   }
   globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
   globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
-  globalThis.getComputedStyle = () => ({ maxHeight: "240px" });
+  // 组件会读 CSS 变量（如 --ld-check-col），样式对象照真实接口补上 getPropertyValue
+  globalThis.getComputedStyle = () => ({
+    maxHeight: "240px",
+    getPropertyValue: () => "",
+  });
   globalThis.localStorage = {
     store: {},
     getItem(k) {

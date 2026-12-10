@@ -923,7 +923,7 @@ ul.bookmark-list.view-table .actions .toolbar-sep[hidden] {
 
 /* 显隐由行尾操作入口驱动（悬浮/点击），与「自动隐藏工具栏」偏好无关。
    浮层自身接收指针：鼠标在操作栏范围内移动保持显示，离开才消失 */
-ul.bookmark-list.view-table li[ld-bookmark-item]:has(.row-ops-btn:hover) .actions,
+ul.bookmark-list.view-table li[ld-bookmark-item].ops-hover .actions,
 ul.bookmark-list.view-table li[ld-bookmark-item] .actions:hover,
 ul.bookmark-list.view-table li[ld-bookmark-item].toolbar-visible .actions {
   opacity: 1;
@@ -952,7 +952,7 @@ ul.bookmark-list.view-table .actions .toolbar-date + .toolbar-sep {
     display: flex;
   }
 
-  ul.bookmark-list.view-table li[ld-bookmark-item]:has(.row-ops-btn:hover) .actions {
+  ul.bookmark-list.view-table li[ld-bookmark-item].ops-hover .actions {
     display: flex;
   }
 }
@@ -1086,8 +1086,11 @@ body:not(:has(ul.view-table)):not(:has(ul.view-compact)) #bookmark-list-containe
   margin-top: var(--unit-2);
 }
 
-#bookmark-list-container:has(.table-footer-scroll.is-overflowing)
-  .bookmark-pagination {
+/* 顶边框恒为 0：不能只在横滚条展开时去掉。去掉 1px 边框会让内部 ld-responsive-pagination
+   的 4px 上外边距塌陷出去，分页器随状态从 48px 缩到 43px；而 JS 在切换 is-overflowing
+   之前就量了高度，差值会变成横滚条与分页器之间的缝（下方行从缝里透出来）。
+   不溢出时列表最后一行自带的底边框仍在，分隔线不缺。 */
+#bookmark-list-container:has(ul.view-table) .bookmark-pagination {
   border-top: 0;
 }
 

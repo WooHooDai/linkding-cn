@@ -254,6 +254,12 @@ class BookmarkTable extends Behavior {
     ul.addEventListener("click", this.onActionsClick, true);
     // 悬停显形前先按可用空间定好展开方向，免得面板露一半
     ul.addEventListener("pointerover", this.onToolbarPointerOver);
+    // 键盘走到行内控件时同样按需水合：Tab 到行尾入口的那一刻面板才存在，
+    // 再按一次 Tab 就能进到面板里的按钮
+    ul.addEventListener("focusin", (event) => {
+      const li = event.target.closest?.("li[ld-bookmark-item]");
+      if (li) this.ensureRowPanel(li);
+    });
     // 健康弹层：状态列与工具栏浮层里都有，统一按可用空间决定向左/向右、向上/向下展开
     const placeHealth = (event) => {
       const indicator = event.target.closest(".health-status");
@@ -303,11 +309,6 @@ class BookmarkTable extends Behavior {
       passive: true,
     });
 
-    // 表头吸顶顶部：搜索栏吸顶时紧贴其下方，未吸顶/未启用时 top:0
-    this.syncStickyTop();
-    // 底部悬浮横滚条避让吸底分页器
-    this.syncStickyPager();
-
     // 搜索栏吸顶开关切换属性时，兜底重算一次避让高度
     const sectionHeader = document.querySelector(".section-header");
     if (sectionHeader) {
@@ -327,11 +328,9 @@ class BookmarkTable extends Behavior {
       document.querySelector(".bookmark-pagination"),
     ];
     if ("ResizeObserver" in window) {
-      this.geometryObserver = new ResizeObserver(() => {
-        this.syncColumnWidth();
-        this.syncStickyTop();
-        this.syncStickyPager();
-      });
+      this.geometryObserver = new ResizeObserver(() =>
+        this.scheduleGeometrySync(),
+      );
       observed.forEach((el) => el && this.geometryObserver.observe(el));
     }
 
@@ -353,16 +352,39 @@ class BookmarkTable extends Behavior {
     this.footerScroll?.removeEventListener("scroll", this.onFooterScroll);
     this.geometryObserver?.disconnect();
     this.stickyObserver?.disconnect();
+    if (this.geometrySyncRaf) cancelAnimationFrame(this.geometrySyncRaf);
+    this.geometrySyncRaf = null;
     delete this.element.dataset.ldTableBound;
   }
 
-  /* 列宽只在这里算一次，三条轨道共用；底部轨道再同步选择框列宽以对齐 thumb 比例。 */
+  /* 几何重算的唯一入口：先把要量的东西一次量完，再统一写回。
+     每次强制读（clientWidth / computedStyle / offsetHeight）都会让浏览器把整份
+     文档重排一遍，表格视图一页近 3000 个节点，一趟就是十几毫秒；原来
+     「读宽 → 写列宽 → 再读宽 → 写避让高度」来回三四趟，切到表格视图就卡住了。 */
   syncColumnWidth() {
-    const visible = visibleColumns(parseConfig(this.element));
-    if (!visible.length || !this.bodyScroll) return;
+    // ── 量 ──
+    const stickyBar = document.querySelector(
+      ".section-header[data-sticky-on='true']",
+    );
+    const stickyTop = stickyBar ? Math.round(stickyBar.offsetHeight) : 0;
+    const pager = document.querySelector(
+      ".bookmark-pagination[data-sticky-on='true']",
+    );
+    const pagerHeight = pager ? Math.round(pager.offsetHeight) : 0;
+    const body = this.bodyScroll;
+    const cs = body ? getComputedStyle(this.element) : null;
+    const check = parseFloat(cs?.getPropertyValue("--ld-check-col")) || 0;
+    const ops = parseFloat(cs?.getPropertyValue("--ld-ops-col")) || 0;
+    const bodyWidth = body ? body.clientWidth : 0;
+    const visible = body ? visibleColumns(parseConfig(this.element)) : [];
 
-    const { check, ops } = this.trackExtras();
-    const available = Math.max(0, this.bodyScroll.clientWidth - check - ops);
+    // ── 写 ──
+    // 表头吸顶顶部紧贴吸顶搜索栏，底部横滚条贴在吸底分页器上方（没有列宽也要摆好）
+    this.headerSticky?.style.setProperty("--ld-table-top", `${stickyTop}px`);
+    this.footerScroll?.style.setProperty("--ld-pager-h", `${pagerHeight}px`);
+    if (!bodyWidth || !visible.length) return;
+
+    const available = Math.max(0, bodyWidth - check - ops);
     const widths = columnWidths(visible, available);
     const grid = widths.map((w) => `${w}px`).join(" ");
     const total = widths.reduce((sum, w) => sum + w, 0) + check + ops;
@@ -377,24 +399,10 @@ class BookmarkTable extends Behavior {
     // 操作栏宽度上限按可视宽给，放不下就折行（否则会被表格左缘裁掉）
     this.element.style.setProperty(
       "--ld-actions-max-w",
-      `${Math.max(240, this.bodyScroll.clientWidth - ops - 8)}px`,
+      `${Math.max(240, bodyWidth - ops - 8)}px`,
     );
-    this.syncOverflowState();
-  }
-
-  /* 选择框列（批量编辑模式下才出现）与操作列的宽度由 CSS 变量决定 */
-  trackExtras() {
-    const cs = getComputedStyle(this.element);
-    return {
-      check: parseFloat(cs.getPropertyValue("--ld-check-col")) || 0,
-      ops: parseFloat(cs.getPropertyValue("--ld-ops-col")) || 0,
-    };
-  }
-
-  /* 用算出的内容宽度判断溢出，不读 scrollWidth（省一次布局读取）；结果决定底栏是否放出。 */
-  syncOverflowState() {
-    if (!this.bodyScroll) return;
-    const overflowing = (this._contentWidth ?? 0) > this.bodyScroll.clientWidth;
+    // 溢出态用刚算出的内容宽度判断，不回头再读一次 clientWidth
+    const overflowing = total > bodyWidth;
     [this.bodyScroll, this.headerScroll, this.footerScroll].forEach((el) =>
       el?.classList.toggle("is-overflowing", overflowing),
     );
@@ -404,31 +412,36 @@ class BookmarkTable extends Behavior {
         if (el && el.scrollLeft) el.scrollLeft = 0;
       });
     }
-  }
-
-  /* 底部悬浮横滚条避让吸底分页器：分页器处于跟随吸底态时取其实际高度，
-     横滚条 bottom 贴在分页器上方；未开启跟随或不可见时回到 0。 */
-  syncStickyPager() {
-    if (!this.footerScroll) return;
-    const pager = document.querySelector(
-      ".bookmark-pagination[data-sticky-on='true']",
-    );
-    const h = pager ? Math.round(pager.offsetHeight) : 0;
-    this.footerScroll.style.setProperty("--ld-pager-h", `${h}px`);
+    this.geometrySettled = true;
   }
 
   /* 窗口尺寸变化：列宽、表头避让高度、底部横滚条避让高度一并重算 */
   onResize() {
-    this.syncColumnWidth();
-    this.syncStickyTop();
-    this.syncStickyPager();
-    // 列宽变了，面板宽度跟着变，钉住的那行要重新定展开方向
-    if (pinnedToolbarId) {
-      const pinned = this.element.querySelector(
-        `li[data-bookmark-id="${pinnedToolbarId}"]`,
-      );
-      if (pinned) this.placeActionsPanel(pinned);
-    }
+    this.scheduleGeometrySync();
+  }
+
+  /* 重算都走同一条合并队列：抽屉让位那一刻 ResizeObserver 已经在同一帧报过一次，
+     window.resize 又报一次，不合并就把整张表算两遍，一次开合白花几十毫秒 */
+  scheduleGeometrySync() {
+    if (this.geometrySyncRaf) return;
+    this.geometrySyncRaf = requestAnimationFrame(() => {
+      this.geometrySyncRaf = null;
+      // 列表被换掉之后迟到的这一帧没有意义
+      if (!this.element.isConnected) return;
+      // 挂上这张表的那一帧已经算过一遍，列表刷新末尾自己派发的那次 resize 不用再算
+      if (this.geometrySettled) {
+        this.geometrySettled = false;
+        return;
+      }
+      this.syncColumnWidth();
+      // 列宽变了，面板宽度跟着变，钉住的那行要重新定展开方向
+      if (pinnedToolbarId) {
+        const pinned = this.element.querySelector(
+          `li[data-bookmark-id="${pinnedToolbarId}"]`,
+        );
+        if (pinned) this.placeActionsPanel(pinned);
+      }
+    });
   }
 
   /* 表头吸顶顶部避让：搜索栏处于吸顶态时取其实际高度，表头紧贴其下；否则回到 top:0 */
@@ -855,10 +868,30 @@ class BookmarkTable extends Behavior {
 
   /* ────────── 行内操作栏：分行、钉住、展开方向 ────────── */
 
+  /* 按需把这一行的操作栏从 <template> 里水合出来，返回面板元素。
+     服务端每行仍然完整渲染一份（模板只有一处），但它躺在惰性模板里：
+     不进渲染树、不参与样式匹配，也不占这页三千个节点里的任何一个。
+     面板只在这行被悬停、聚焦或钉住时才真正需要，那时再克隆，一行约 2ms。 */
+  ensureRowPanel(li) {
+    if (!li) return null;
+    const existing = li.querySelector(".actions");
+    if (existing) return existing;
+    const tpl = li.querySelector("template.row-ops-tpl");
+    const cell = li.querySelector(".cell-ops");
+    if (!tpl || !cell) return null;
+    cell.prepend(tpl.content.cloneNode(true));
+    const panel = cell.querySelector(".actions");
+    // 单行分组：只重排这一行，代价是一次强制读，不是一页 25 次
+    this.groupActionLines(li);
+    return panel;
+  }
+
   /* 按分隔线把面板切成若干行：每组按钮独占一行，面板从一长条变成一列窄块。
-     触摸设备上这层包装是 display: contents，横排与原来完全一致。 */
-  groupActionLines() {
-    this.element
+     触摸设备上这层包装是 display: contents，横排与原来完全一致。
+     root 给单行（水合时）或整页（服务端直接带面板时）都能用。 */
+  groupActionLines(root = this.element) {
+    const pending = [];
+    root
       .querySelectorAll("li[ld-bookmark-item] .actions")
       .forEach((panel) => {
         if (panel.dataset.ldLines === "1") return;
@@ -878,20 +911,24 @@ class BookmarkTable extends Behavior {
           }
           line.append(node);
         });
-        // 整组都看不见（日期在表格视图里是独立列）时不留一条空行，
-        // 它尾部的分隔线也一并收掉，否则行首会多出一根竖线
-        lines.forEach((row) => {
-          const tail = row.nextElementSibling;
-          const visible = [...row.children].some(
-            (child) =>
-              !child.hidden && getComputedStyle(child).display !== "none",
-          );
-          row.hidden = !visible;
-          if (!visible && tail?.classList.contains("toolbar-sep")) {
-            tail.hidden = true;
-          }
-        });
+        lines.forEach((row) => pending.push([row, row.nextElementSibling]));
       });
+    if (!pending.length) return;
+    // 先把所有行的 DOM 改完再统一读一次可见性：读 computedStyle 会把整份文档重算，
+    // 夹在改 DOM 之间就是每行每线各重算一遍（25 行 7 列约 40ms）
+    const visible = pending.map(([row]) =>
+      [...row.children].some(
+        (child) => !child.hidden && getComputedStyle(child).display !== "none",
+      ),
+    );
+    // 整组都看不见（日期在表格视图里是独立列）时不留一条空行，
+    // 它尾部的分隔线也一并收掉，否则行首会多出一根竖线
+    pending.forEach(([row, tail], i) => {
+      row.hidden = !visible[i];
+      if (!visible[i] && tail?.classList.contains("toolbar-sep")) {
+        tail.hidden = true;
+      }
+    });
   }
 
   /* 面板比一行高：先看行尾下方放不放得下，放不下再往上翻。
@@ -937,6 +974,7 @@ class BookmarkTable extends Behavior {
     if (!li) return;
     hideAllToolbarFloats(li);
     pinnedToolbarId = li.dataset.bookmarkId ?? null;
+    this.ensureRowPanel(li);
     li.classList.add("toolbar-visible");
     li.classList.remove("toolbar-suppressed");
     li.querySelector(".row-ops-btn")?.setAttribute("aria-expanded", "true");
@@ -968,6 +1006,7 @@ class BookmarkTable extends Behavior {
       pinnedToolbarId = null;
       return;
     }
+    this.ensureRowPanel(li);
     li.classList.add("toolbar-visible");
     li.querySelector(".row-ops-btn")?.setAttribute("aria-expanded", "true");
     this.placeActionsPanel(li);
@@ -984,14 +1023,33 @@ class BookmarkTable extends Behavior {
     this.pinRow(li);
   }
 
-  /* 悬停显形前先把展开方向定好，免得面板露一半再跳一下 */
+  /* 悬停显形前先把展开方向定好，免得面板露一半再跳一下。
+     指针一进到行里就把这一行的面板水合出来，等移到行尾入口时已经就位。
+     顺带替掉原来的 li:has(.row-ops-btn:hover)：:has 里带 :hover 等于一页每行都是
+     一个失效候选，换成一个类由指针进出维护，样式侧只剩一次普通匹配。 */
   onToolbarPointerOver(event) {
-    const panel = event.target.closest?.(".actions");
-    const ops = event.target.closest?.(".row-ops-btn");
-    if (!panel && !ops) return;
-    const li = (panel ?? ops).closest("li[ld-bookmark-item]");
+    const li = event.target.closest?.("li[ld-bookmark-item]");
     if (!li || !this.element.contains(li)) return;
-    this.placeActionsPanel(li);
+    const ops = event.target.closest?.(".row-ops-btn");
+    if (ops) {
+      li.classList.add("ops-hover");
+      if (!li.dataset.ldOpsHoverBound) {
+        li.dataset.ldOpsHoverBound = "1";
+        li.addEventListener(
+          "pointerleave",
+          () => li.classList.remove("ops-hover"),
+          { passive: true },
+        );
+      }
+      this.ensureRowPanel(li);
+      this.placeActionsPanel(li);
+      return;
+    }
+    if (event.target.closest?.(".actions")) {
+      this.placeActionsPanel(li);
+      return;
+    }
+    this.ensureRowPanel(li);
   }
 
   onClick(event) {

@@ -133,7 +133,12 @@
         {% endif %}
       {% endfor %}
       <div class="cell cell-ops" style="grid-column: {{ bookmark_list.table_columns|length|add:'2' }}">
-        {% include 'bookmarks/list/parts/actions.html' %}
+        {% comment %}
+        操作栏默认留在惰性模板里：内容不进渲染树，也不参与样式匹配。
+        一页 25 行就是 25 份面板、三千来个节点，而它们只在这行被悬停/钉住时才现身，
+        按需水合见 bookmark-table.js 的 ensureRowPanel()。
+        {% endcomment %}
+        <template class="row-ops-tpl">{% include 'bookmarks/list/parts/actions.html' %}</template>
         <button type="button" class="row-ops-btn" aria-expanded="false"
                 title="{% translate 'Show actions' %}">
           <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="19" r="1.7" fill="currentColor"/></svg>
