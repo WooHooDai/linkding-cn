@@ -1,6 +1,7 @@
 import contextlib
 import datetime
 import importlib
+import ipaddress
 import json
 import logging
 import os
@@ -438,6 +439,95 @@ def extract_hostname(url: str) -> str:
     return parsed.hostname.rstrip(".").lower()
 
 
+# 与 host 等价的默认端口：带默认端口的 URL 与不带端口的 URL 是同一个站点
+_DEFAULT_PORTS = {"http": 80, "https": 443, "ws": 80, "wss": 443}
+
+# 只在局域网/mDNS 内可解析的域名后缀
+_LOCAL_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".lan", ".home.arpa")
+
+
+def split_host_port(host: str) -> tuple[str, str]:
+    """把 ``host[:port]`` 拆成 ``(host, ":port")``，无端口时端口部分为空串。
+
+    IPv6 字面量约定用方括号包裹（``[::1]:8000``）；裸 IPv6（``::1``）原样返回，
+    不参与端口拆分，避免把 ``::1`` 里的冒号误当成端口分隔符。
+    """
+    if not host:
+        return "", ""
+
+    if host.startswith("["):
+        end = host.find("]")
+        if end == -1:
+            return host, ""
+        rest = host[end + 1 :]
+        return host[1:end], rest if rest.startswith(":") else ""
+
+    if host.count(":") == 1:
+        name, _, port = host.partition(":")
+        if port.isdigit():
+            return name, f":{port}"
+
+    return host, ""
+
+
+def extract_domain_key(url: str) -> str:
+    """提取站点键：hostname + 显式非默认端口。用于 favicon 缓存与域名归一。
+
+    默认端口（http:80、https:443）与无端口等价，一律丢掉；非默认端口必须保留，
+    否则同一台机器上的不同本地实例（端口不同）会共用同一个键、同一个图标文件，
+    互相串图标。
+    """
+    if not url or not isinstance(url, str):
+        return ""
+
+    try:
+        parsed = urllib.parse.urlparse(url.strip())
+        hostname = parsed.hostname
+        port = parsed.port
+    except ValueError:
+        return ""
+
+    if not hostname:
+        return ""
+
+    hostname = hostname.rstrip(".").lower()
+    if port is None or _DEFAULT_PORTS.get(parsed.scheme.lower()) == port:
+        return hostname
+
+    # IPv6 字面量必须加方括号，否则和端口拼在一起后无法再被拆回来
+    if ":" in hostname:
+        return f"[{hostname}]:{port}"
+    return f"{hostname}:{port}"
+
+
+def is_local_host(domain: str) -> bool:
+    """站点键是否指向本机或内网。
+
+    favicon 抓取对这类地址没有任何成功的可能：公网 provider 解析不了它，
+    自建解析器只会打到本机/内网自己的端口上（还可能变成 SSRF 入口）。
+    """
+    name, _ = split_host_port(domain)
+    name = name.strip("[]").strip(".").lower()
+    if not name:
+        return False
+    if name == "localhost" or name.endswith(_LOCAL_HOST_SUFFIXES):
+        return True
+
+    try:
+        address = ipaddress.ip_address(name)
+    except ValueError:
+        return False
+
+    return (
+        address.is_loopback
+        or address.is_private
+        or address.is_link_local
+        or address.is_reserved
+        or address.is_unspecified
+        or address.is_multicast
+    )
+
+
 @dataclass
 class DomainConfig:
     roots: list[str]  # 规范根域名列表（保持顺序，去重）
@@ -583,17 +673,26 @@ def get_alias_domains_for_root(root: str, config: DomainConfig) -> list[str]:
 def resolve_favicon_domain(
     hostname: str, config: DomainConfig | None = None, custom_domain_root: str = ""
 ) -> str:
-    """将 hostname 按自定义域名规则归一化，用于 favicon 获取。
+    """将站点键按自定义域名规则归一化，用于 favicon 获取。
+
+    别名规则只作用在主机名上，端口原样带到结果里：带非默认端口的地址归一后
+    仍是 ``<规范域名>:<端口>``，不会和别的端口合并。
 
     优先使用预解析的 config；未提供时从 custom_domain_root 字符串解析。
-    返回归一化后的域名；无匹配时返回原始 hostname。
+    返回归一化后的域名；无匹配时返回原始站点键。
     """
+    host, port = split_host_port(hostname)
+    if not host:
+        return hostname
+
     if config is None:
         if not custom_domain_root:
             return hostname
         config = parse_domain_roots(custom_domain_root)
-    matches = get_matching_domain_roots(hostname, config)
-    return matches[0] if matches else hostname
+
+    matches = get_matching_domain_roots(host, config)
+    resolved = matches[0] if matches else host
+    return f"{resolved}{port}"
 
 
 def build_domain_filter_value_with_aliases(

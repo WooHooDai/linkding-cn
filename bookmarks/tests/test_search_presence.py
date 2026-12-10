@@ -154,6 +154,27 @@ class SearchPresenceTestCase(TestCase, BookmarkFactoryMixin):
             self.assertEqual(self.query("+favicon"), [])
             self.assertCountEqual(self.query("-favicon"), [mono, other])
 
+    def test_favicon_separates_local_instances_by_port(self):
+        """非默认端口进缓存键：同一主机不同端口的实例各有自己的图标，不互相串。"""
+        with tempfile.TemporaryDirectory() as tmp, self.settings(LD_FAVICON_FOLDER=tmp):
+            (Path(tmp) / "localhost_8000.png").write_bytes(PNG_BYTES)
+            FaviconCache.objects.create(
+                domain="localhost:8000",
+                favicon_file="localhost_8000.png",
+                status=FaviconCache.STATUS_SUCCESS,
+            )
+            port_8000 = self.setup_bookmark(
+                title="Dev 8000", url="http://localhost:8000/bookmarks"
+            )
+            port_3000 = self.setup_bookmark(
+                title="Dev 3000", url="http://localhost:3000/bookmarks"
+            )
+            invalidate_visible_domains()
+
+            self.assertEqual(port_8000.domain, "localhost:8000")
+            self.assertEqual(self.query("+favicon"), [port_8000])
+            self.assertCountEqual(self.query("-favicon"), [port_3000])
+
     def test_favicon_negation_matches_all_without_visible_domains(self):
         """一个能渲染真图标的域名都没有时，所有书签都是兜底图，`-favicon` 应命全部。
 

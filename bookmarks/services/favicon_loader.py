@@ -1,3 +1,5 @@
+import base64
+import binascii
 import logging
 import mimetypes
 import os
@@ -5,6 +7,7 @@ import os.path
 import re
 import struct
 import threading
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from time import monotonic
@@ -391,6 +394,50 @@ def _is_data_uri(data: bytes) -> bool:
     return data.startswith(b"data:")
 
 
+# 内联图标（data: URI）体积上限。超过这个体积的声明基本是把整张 og:image
+# 塞进了 <link rel="icon">，既不是图标也不值得存盘。
+_INLINE_ICON_MAX_BYTES = 64 * 1024
+
+
+def _decode_data_uri(uri: str) -> tuple[str, bytes] | None:
+    """解码页面里内联声明的图标，返回 (content_type, body) 或 None。
+
+    只接受 ``data:image/*``：空 data URI（``data:,``）是站点「我没有图标」的
+    标准写法，非图片类型也一并忽略——两者都表示没有可用图标。
+    base64 与百分号编码两种写法都支持（SVG 常被百分号编码）。
+    """
+    if not uri or not uri.lower().startswith("data:"):
+        return None
+
+    header, _, payload = uri[5:].partition(",")
+    if not payload:
+        return None
+
+    meta = header.split(";")
+    content_type = meta[0].strip().lower()
+    if not content_type.startswith("image/"):
+        return None
+
+    is_base64 = any(part.strip().lower() == "base64" for part in meta[1:])
+    try:
+        if is_base64:
+            body = base64.b64decode(payload, validate=True)
+        else:
+            body = urllib.parse.unquote_to_bytes(payload)
+    except (binascii.Error, ValueError):
+        return None
+
+    if not body or len(body) > _INLINE_ICON_MAX_BYTES:
+        return None
+
+    if _detect_image_type(body):
+        return _detect_image_type(body), body
+    # SVG 可能不带 xml 声明、体积又小到看不出特征时用声明类型兜底
+    if "svg" in content_type and b"<svg" in body[:_SVG_SCAN_BYTES]:
+        return "image/svg+xml", body
+    return None
+
+
 def _is_svg_placeholder(data: bytes, content_type: str) -> bool:
     """检测 SVG 内容是否为占位符而非真实图标。
 
@@ -559,8 +606,17 @@ def _parse_html_for_favicons(html: str, base_url: str) -> list:
         rel = " ".join(link.get("rel", []))
         if "icon" not in rel:
             continue
-        href = link["href"]
+        href = (link["href"] or "").strip()
+        if not href:
+            continue
         if href.startswith("data:"):
+            # 内联图标：解出来当普通候选，解不出（空 data:, 或非图片声明）就是
+            # 站点明说没有图标，跳过。以前这里无条件跳过，导致「把图标内联进
+            # 页面」的站点一律被判成没有图标。
+            inline = _decode_data_uri(href)
+            if inline is None:
+                continue
+            candidates.append((href, _calculate_favicon_score(None, inline[0], rel)))
             continue
         sizes = link.get("sizes", "")
         size = None
@@ -586,9 +642,12 @@ def _parse_html_for_favicons(html: str, base_url: str) -> list:
 
 
 def _download_favicon_candidate(url: str, timeout: int, use_browser_ua: bool = False) -> tuple | None:
-    """下载单个 favicon 候选，验证后返回 (content_type, body) 或 None。"""
+    """下载单个 favicon 候选，验证后返回 (content_type, body) 或 None。
+
+    ``data:`` 候选不下载，直接解码内联字节（已在解析阶段初步校验过）。
+    """
     if url.startswith("data:"):
-        return None
+        return _decode_data_uri(url)
     ua = _BROWSER_UA if use_browser_ua else _HONEST_UA
     try:
         resp = requests.get(url, timeout=timeout, headers={"User-Agent": ua}, allow_redirects=True)

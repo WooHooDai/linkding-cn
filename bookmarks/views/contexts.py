@@ -509,8 +509,9 @@ class BookmarkItem:
                 self.snapshot_url = generate_fallback_webarchive_url(
                     bookmark.url, bookmark.date_added
                 )
-        hostname = utils.extract_hostname(bookmark.url)
-        self.favicon_domain = context._favicon_lookup.get_domain(hostname)
+        # 站点键带非默认端口，本地多实例不会共用同一个图标
+        favicon_key = bookmark.domain or utils.extract_domain_key(bookmark.url)
+        self.favicon_domain = context._favicon_lookup.get_domain(favicon_key)
         self.preview_image_remote_url = bookmark.preview_image_remote_url
         self.preview_image_file = bookmark.preview_image_file
         self.is_archived = bookmark.is_archived
@@ -2672,13 +2673,17 @@ class DomainsContext:
         root_nodes: dict[str, DomainTreeNode] = {}
 
         for bookmark in bookmarks:
-            hostname = utils.extract_hostname(bookmark["url"])
-            if not hostname:
+            # 站点键带非默认端口：本地多实例在域名树里也各自成节点
+            site_key = utils.extract_domain_key(bookmark["url"])
+            if not site_key:
                 continue
 
+            hostname, port = utils.split_host_port(site_key)
             path = utils.get_matching_domain_roots(hostname, config)
             if not path:
                 path = [hostname]
+            if port:
+                path = [f"{node_host}{port}" for node_host in path]
 
             current_nodes = root_nodes
             for level, node_host in enumerate(path):
@@ -2884,8 +2889,8 @@ class BookmarkDetailsContext:
             user_profile.auto_mark_read and bookmark.unread and self.is_editable
         )
         self.preview_image_enabled = user_profile.enable_preview_images
-        hostname = utils.extract_hostname(bookmark.url)
-        self.favicon_domain = request_context._favicon_lookup.get_domain(hostname)
+        favicon_key = bookmark.domain or utils.extract_domain_key(bookmark.url)
+        self.favicon_domain = request_context._favicon_lookup.get_domain(favicon_key)
         self.snapshots_enabled = settings.LD_ENABLE_SNAPSHOTS
         self.uploads_enabled = not settings.LD_DISABLE_ASSET_UPLOAD
 
@@ -3375,13 +3380,18 @@ class HighlightDomainsContext(DomainsContext):
         bm_hl_counts = qs.values("bookmark__url").annotate(hl_count=Count("id"))
 
         # Build hostname → highlight count mapping
+        # 键要与 _build_domain_tree 生成的节点 hostname 对齐（含非默认端口）
         hostname_hl_counts = {}
         for row in bm_hl_counts:
-            hostname = utils.extract_hostname(row["bookmark__url"])
-            if hostname:
-                hostname_hl_counts[hostname] = (
-                    hostname_hl_counts.get(hostname, 0) + row["hl_count"]
-                )
+            site_key = utils.extract_domain_key(row["bookmark__url"])
+            if not site_key:
+                continue
+            hostname, port = utils.split_host_port(site_key)
+            roots = utils.get_matching_domain_roots(hostname, config)
+            node_key = (roots[0] if roots else hostname) + port
+            hostname_hl_counts[node_key] = (
+                hostname_hl_counts.get(node_key, 0) + row["hl_count"]
+            )
 
         # Build domain tree from filtered bookmarks
         bookmarks = [{"url": row["bookmark__url"]} for row in bm_hl_counts]

@@ -923,7 +923,16 @@ def favicon_image(request: HttpRequest, domain: str):
     from bookmarks.models import FaviconCache
 
     # 基本输入校验
-    if not domain or len(domain) > 253 or "/" in domain or "\\" in domain:
+    # domain 是站点键，可能带非默认端口（含 IPv6 的 ``[::1]:8000``），
+    # 只挡路径分隔符、空白和超长值，避免路径穿越与非预期字符进入缓存键。
+    domain = (domain or "").strip()
+    if (
+        not domain
+        or len(domain) > 260
+        or "/" in domain
+        or "\\" in domain
+        or any(ch.isspace() for ch in domain)
+    ):
         return HttpResponseNotFound()
 
     # 启用 favicon 功能的用户才触发后台获取

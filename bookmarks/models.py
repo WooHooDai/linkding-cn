@@ -31,7 +31,7 @@ from bookmarks.services.search_dimensions import (
     dimension_field,
     dimension_names_for,
 )
-from bookmarks.utils import extract_hostname, normalize_url, unique
+from bookmarks.utils import extract_domain_key, extract_hostname, normalize_url, unique
 from bookmarks.validators import BookmarkURLValidator
 
 logger = logging.getLogger(__name__)
@@ -193,7 +193,7 @@ class Bookmark(models.Model):
 
     def save(self, *args, **kwargs):
         self.url_normalized = normalize_url(self.url)
-        self.domain = extract_hostname(self.url)
+        self.domain = extract_domain_key(self.url)
         super().save(*args, **kwargs)
 
     def __str__(self):

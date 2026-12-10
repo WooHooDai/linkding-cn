@@ -235,6 +235,83 @@ class BookmarkTasksTestCase(TestCase, BookmarkFactoryMixin):
 
         self.mock_fetch_favicon.assert_called_once()
 
+    # --- 本机/内网地址与非默认端口 ---
+
+    def test_resolve_domain_keeps_non_default_port(self):
+        self.assertEqual(
+            tasks._resolve_domain("http://localhost:8000/bookmarks"), "localhost:8000"
+        )
+        # 默认端口与无端口等价
+        self.assertEqual(tasks._resolve_domain("https://example.com/x"), "example.com")
+        self.assertEqual(
+            tasks._resolve_domain("http://example.com:80/x"), "example.com"
+        )
+
+    def test_ensure_favicon_skips_local_hosts(self):
+        """本机/内网地址抓不到：不入队，也不留下 PENDING 行给 reaper 反复重排。"""
+        from bookmarks.models import FaviconCache
+
+        user = self.get_or_create_test_user()
+        for url in (
+            "http://localhost:8000/bookmarks",
+            "http://192.168.1.10/notes",
+            "http://[::1]:9000/dev",
+            "http://nas.local/files",
+        ):
+            tasks.ensure_favicon(user, url)
+
+        self.mock_fetch_favicon.assert_not_called()
+        self.assertFalse(
+            FaviconCache.objects.filter(status=FaviconCache.STATUS_PENDING).exists()
+        )
+
+    def test_enqueue_skips_local_hosts(self):
+        tasks._enqueue_favicon_task(self.get_or_create_test_user().id, "127.0.0.1")
+
+        self.mock_fetch_favicon.assert_not_called()
+        self.assertEqual(self.executed_count(), 0)
+
+    def test_fetch_task_marks_local_host_missing_without_network(self):
+        """队列里残留的本地域名任务：不发请求，直接收敛成「无图标、不再重试」。"""
+        from bookmarks.models import FaviconCache
+
+        cache = FaviconCache.objects.create(
+            domain="localhost:8000", status=FaviconCache.STATUS_PENDING
+        )
+
+        tasks._fetch_domain_favicon_task(
+            self.get_or_create_test_user().id, "localhost:8000"
+        )
+
+        self.mock_fetch_favicon.assert_not_called()
+        cache.refresh_from_db()
+        self.assertEqual(cache.status, FaviconCache.STATUS_MISSING)
+        self.assertIsNone(cache.next_retry_at)
+
+    def test_manual_favicon_file_still_syncs_for_local_host(self):
+        """手动放进 favicon 目录的本地图标仍然要被同步，只是不再去网上抓。"""
+        from bookmarks.models import FaviconCache
+
+        self.mock_find_cached.return_value = "localhost_8000.svg"
+
+        tasks.ensure_favicon(self.get_or_create_test_user(), "http://localhost:8000/x")
+
+        self.mock_fetch_favicon.assert_not_called()
+        cache = FaviconCache.objects.filter(domain="localhost:8000").first()
+        self.assertIsNotNone(cache)
+        self.assertEqual(cache.favicon_file, "localhost_8000.svg")
+        self.assertEqual(cache.status, FaviconCache.STATUS_SUCCESS)
+
+    def test_ensure_favicon_fetches_for_public_host_with_non_default_port(self):
+        """公网地址的非默认端口照样抓，且缓存键带端口，不会和别的主机混在一起。"""
+        self.mock_fetch_favicon.return_value = "example_com_8443.png"
+
+        tasks.ensure_favicon(
+            self.get_or_create_test_user(), "https://example.com:8443/x"
+        )
+
+        self.mock_fetch_favicon.assert_called_once_with("example.com:8443")
+
     def test_fetch_domain_favicon_updates_favicon_cache_and_bookmarks(self):
         """获取成功后应更新 FaviconCache 和 Bookmark.favicon_file。"""
         from bookmarks.models import FaviconCache

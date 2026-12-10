@@ -175,10 +175,11 @@ class BookmarkSerializer(serializers.ModelSerializer):
     def get_favicon_url(self, obj: Bookmark):
         from django.urls import reverse
 
-        from bookmarks.utils import extract_hostname
+        from bookmarks.utils import extract_domain_key
 
-        hostname = extract_hostname(obj.url)
-        if not hostname:
+        # 站点键带非默认端口，与列表渲染、缓存键保持同一口径
+        site_key = obj.domain or extract_domain_key(obj.url)
+        if not site_key:
             return None
         # 使用预加载的 FaviconLookup 避免 N+1 查询
         favicon_lookup = self.context.get("_favicon_lookup")
@@ -194,7 +195,7 @@ class BookmarkSerializer(serializers.ModelSerializer):
             )
             favicon_lookup = FaviconLookup(domain_config)
             self.context["_favicon_lookup"] = favicon_lookup
-        domain = favicon_lookup.get_domain(hostname)
+        domain = favicon_lookup.get_domain(site_key)
         request = self.context.get("request")
         favicon_path = reverse("linkding:favicon_image", kwargs={"domain": domain})
         return request.build_absolute_uri(favicon_path)

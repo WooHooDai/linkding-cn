@@ -59,15 +59,15 @@ def read(request: HttpRequest, bookmark_id: int):
             )
 
             from bookmarks.utils import (
-                extract_hostname,
+                extract_domain_key,
                 parse_domain_roots,
                 resolve_favicon_domain,
             )
-            hostname = extract_hostname(bookmark.url)
+            site_key = extract_domain_key(bookmark.url)
             favicon_domain = ""
-            if hostname:
+            if site_key:
                 domain_config = parse_domain_roots(request.user_profile.custom_domain_root)
-                favicon_domain = resolve_favicon_domain(hostname, config=domain_config)
+                favicon_domain = resolve_favicon_domain(site_key, config=domain_config)
 
             return render(
                 request,

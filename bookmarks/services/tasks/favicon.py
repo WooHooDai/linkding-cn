@@ -34,13 +34,24 @@ def is_favicon_feature_active(user: User) -> bool:
 
 
 def _resolve_domain(url: str, domain_config=None) -> str:
-    """从 URL 提取 hostname 并应用自定义域名归一化。"""
-    from bookmarks.utils import extract_hostname, resolve_favicon_domain
+    """从 URL 提取站点键（含非默认端口）并应用自定义域名归一化。"""
+    from bookmarks.utils import extract_domain_key, resolve_favicon_domain
 
-    hostname = extract_hostname(url)
-    if not hostname:
+    site_key = extract_domain_key(url)
+    if not site_key:
         return ""
-    return resolve_favicon_domain(hostname, config=domain_config)
+    return resolve_favicon_domain(site_key, config=domain_config)
+
+
+def _is_fetchable(domain: str) -> bool:
+    """该域名值不值得抓。
+
+    本机/内网地址直接排除：公网 provider 解析不了它，自建解析器只会打到本机
+    或内网的端口上，重试多少次都不会有结果，还会每轮白跑一次并留下噪声记录。
+    """
+    from bookmarks.utils import is_local_host
+
+    return bool(domain) and not is_local_host(domain)
 
 
 def ensure_favicon(user: User, url: str, priority: int | None = None):
@@ -94,6 +105,9 @@ def ensure_favicon(user: User, url: str, priority: int | None = None):
 
     # 3. 无磁盘文件 → 按 DB 状态处理
     if not cache:
+        # 本机/内网地址不入队，也不建 PENDING 行（否则会被 reaper 反复重排）
+        if not _is_fetchable(domain):
+            return
         FaviconCache.objects.create(domain=domain, status=FaviconCache.STATUS_PENDING)
         _enqueue_favicon_task(user.id, domain, priority=priority)
         return
@@ -168,6 +182,11 @@ def _enqueue_favicon_task(user_id: int, domain: str, priority: int | None = None
     防止因并发请求导致任务队列被 favicon 任务灌满。
     任务内部仍保留分布式锁，保证同一域名同时只有一个任务在执行。
     """
+    # 本机/内网地址抓不到，也别占用队列和重试额度
+    if not _is_fetchable(domain):
+        logger.debug("Skipping favicon enqueue for local domain=%s", domain)
+        return
+
     if task_lease.is_leased(f"favicon-domain:{domain}"):
         logger.debug(
             "Skipping favicon enqueue for domain=%s, task already running", domain
@@ -191,6 +210,10 @@ def _set_favicon_pending_for_enqueue(domain: str, force: bool = False) -> bool:
     使用各自独立的 LocMemCache，缓存锁无法在进程间生效。
     """
     from bookmarks.models import FaviconCache
+
+    # 本机/内网地址永远抓不到，别留下 PENDING 标记污染队列状态
+    if not _is_fetchable(domain):
+        return False
 
     now = timezone.now()
     cache = FaviconCache.objects.filter(domain=domain).first()
@@ -248,6 +271,17 @@ def _fetch_domain_favicon_task_unlocked(user_id: int, domain: str):
     成功后更新 FaviconCache；失败时更新重试计数和下次重试时间。
     """
     from bookmarks.models import FaviconCache
+
+    # 兜底拦截：本机/内网地址既抓不到，也不该让服务端去打（SSRF 入口）。
+    # 这里把状态收敛成「无图标、不再重试」，队列里残留的旧任务到此为止。
+    if not _is_fetchable(domain):
+        FaviconCache.objects.filter(domain=domain).update(
+            status=FaviconCache.STATUS_MISSING,
+            retry_count=0,
+            next_retry_at=None,
+        )
+        logger.info("Skipping favicon fetch for local domain=%s", domain)
+        return
 
     cache, _ = FaviconCache.objects.get_or_create(
         domain=domain,

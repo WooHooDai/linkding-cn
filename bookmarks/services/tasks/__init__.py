@@ -19,7 +19,7 @@ from .archive import (  # noqa: F401
     _create_web_archive_snapshot_task
 )
 from .favicon import (  # noqa: F401
-    is_favicon_feature_active, _resolve_domain, ensure_favicon, refresh_favicon_for_url,
+    is_favicon_feature_active, _resolve_domain, _is_fetchable, ensure_favicon, refresh_favicon_for_url,
     refresh_favicons_for_bookmarks, load_favicon, refresh_favicon, _enqueue_favicon_task,
     _set_favicon_pending_for_enqueue, _fetch_domain_favicon_task,
     _fetch_domain_favicon_task_unlocked, schedule_bookmarks_without_favicons,

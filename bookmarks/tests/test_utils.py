@@ -9,16 +9,19 @@ from bookmarks.utils import (
     build_domain_filter_value,
     build_domain_filter_value_with_aliases,
     canonicalize_domain_filter_value,
+    extract_domain_key,
     get_alias_domains_for_root,
     get_matching_domain_roots,
     get_registrable_domain,
     get_sidebar_domain_filter_value,
     humanize_absolute_date,
     humanize_relative_date,
+    is_local_host,
     normalize_url,
     parse_domain_roots,
     parse_timestamp,
     resolve_favicon_domain,
+    split_host_port,
 )
 
 
@@ -590,3 +593,91 @@ class ResolveFaviconDomainTest(TestCase):
             resolve_favicon_domain("xhslink.com", config=config, custom_domain_root="ignored"),
             "xiaohongshu.com",
         )
+
+    def test_keeps_non_default_port(self):
+        """端口原样跟进结果，两个本地实例不会被归并成一个键。"""
+        self.assertEqual(resolve_favicon_domain("localhost:8000"), "localhost:8000")
+        self.assertEqual(
+            resolve_favicon_domain(
+                "sub.example.com:8443", custom_domain_root="example.com"
+            ),
+            "example.com:8443",
+        )
+
+    def test_alias_rules_apply_to_host_and_keep_port(self):
+        self.assertEqual(
+            resolve_favicon_domain(
+                "xhslink.com:4433", custom_domain_root="xhslink.com -> xiaohongshu.com"
+            ),
+            "xiaohongshu.com:4433",
+        )
+
+
+class ExtractDomainKeyTest(TestCase):
+    def test_plain_hostname(self):
+        self.assertEqual(extract_domain_key("https://example.com/a/b"), "example.com")
+
+    def test_default_port_is_dropped(self):
+        self.assertEqual(extract_domain_key("http://example.com:80/a"), "example.com")
+        self.assertEqual(extract_domain_key("https://example.com:443/a"), "example.com")
+
+    def test_non_default_port_is_kept(self):
+        self.assertEqual(
+            extract_domain_key("http://localhost:8000/bookmarks"), "localhost:8000"
+        )
+        self.assertEqual(
+            extract_domain_key("https://example.com:8443/x"), "example.com:8443"
+        )
+
+    def test_ipv6_literal_keeps_brackets(self):
+        self.assertEqual(extract_domain_key("http://[::1]:9000/x"), "[::1]:9000")
+        self.assertEqual(extract_domain_key("http://[::1]/x"), "::1")
+
+    def test_empty_and_invalid(self):
+        self.assertEqual(extract_domain_key(""), "")
+        self.assertEqual(extract_domain_key("not a url"), "")
+        self.assertEqual(extract_domain_key("https://example.com:99999/x"), "")
+
+
+class SplitHostPortTest(TestCase):
+    def test_splits_host_and_port(self):
+        self.assertEqual(split_host_port("example.com"), ("example.com", ""))
+        self.assertEqual(split_host_port("localhost:8000"), ("localhost", ":8000"))
+        self.assertEqual(split_host_port("[::1]:9000"), ("::1", ":9000"))
+
+    def test_bare_ipv6_is_not_split(self):
+        self.assertEqual(split_host_port("::1"), ("::1", ""))
+
+    def test_non_numeric_suffix_is_not_a_port(self):
+        self.assertEqual(split_host_port("example.com:foo"), ("example.com:foo", ""))
+
+
+class IsLocalHostTest(TestCase):
+    def test_loopback_and_local_names(self):
+        for value in (
+            "localhost",
+            "localhost:8000",
+            "app.localhost",
+            "127.0.0.1",
+            "[::1]:9000",
+            "nas.local",
+            "printer.internal",
+        ):
+            self.assertTrue(is_local_host(value), value)
+
+    def test_private_networks(self):
+        for value in (
+            "192.168.1.10",
+            "10.0.0.5",
+            "172.16.9.3",
+            "169.254.1.1",
+            "fd00::1",
+        ):
+            self.assertTrue(is_local_host(value), value)
+
+    def test_public_hosts_are_not_local(self):
+        for value in ("example.com", "8.8.8.8", "sub.example.com:8443"):
+            self.assertFalse(is_local_host(value), value)
+
+    def test_empty_is_not_local(self):
+        self.assertFalse(is_local_host(""))

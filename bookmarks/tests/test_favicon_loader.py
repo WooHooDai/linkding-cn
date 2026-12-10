@@ -548,3 +548,138 @@ class FaviconUsabilityTest(TestCase):
         ):
             self.assertEqual(favicon_loader.fetch_and_save_favicon("example.com"), "")
         self.assertEqual(list(Path(self.temp_folder.name).glob("example_com*")), [])
+
+
+class InlineDataUriIconTest(TestCase):
+    """页面把图标内联成 data: URI 时，也要能当图标抓下来。"""
+
+    PNG_BYTES = bytes.fromhex("89504e470d0a1a0a") + b"\x00" * 40
+    # 体积要过 200 字节下限，否则会被当成 provider 的占位图
+    SVG_BYTES = (
+        b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+        b'<circle cx="16" cy="16" r="14" fill="#5856e0"/>'
+        b'<path d="M8 8 L24 24" stroke="#fff" stroke-width="3"/>'
+        b"<!-- padding to exceed the 200-byte real-icon floor -->"
+        b"</svg>"
+    )
+
+    def setUp(self):
+        self.temp_folder = tempfile.TemporaryDirectory()
+        self.folder_override = self.settings(LD_FAVICON_FOLDER=self.temp_folder.name)
+        self.folder_override.enable()
+
+    def tearDown(self):
+        self.folder_override.disable()
+        self.temp_folder.cleanup()
+
+    def data_uri(self, content_type, body, base64_encoded=True):
+        if base64_encoded:
+            import base64
+
+            payload = base64.b64encode(body).decode()
+            return f"data:{content_type};base64,{payload}"
+        import urllib.parse
+
+        return f"data:{content_type},{urllib.parse.quote_from_bytes(body)}"
+
+    def test_decodes_base64_png(self):
+        uri = self.data_uri("image/png", self.PNG_BYTES)
+
+        content_type, body = favicon_loader._decode_data_uri(uri)
+
+        self.assertEqual(content_type, "image/png")
+        self.assertEqual(body, self.PNG_BYTES)
+
+    def test_decodes_percent_encoded_svg(self):
+        uri = self.data_uri("image/svg+xml", self.SVG_BYTES, base64_encoded=False)
+
+        content_type, body = favicon_loader._decode_data_uri(uri)
+
+        self.assertEqual(content_type, "image/svg+xml")
+        self.assertEqual(body, self.SVG_BYTES)
+
+    def test_empty_data_uri_means_no_icon(self):
+        """`data:,` 是站点「没有图标」的标准写法，不该被当成图标。"""
+        self.assertIsNone(favicon_loader._decode_data_uri("data:,"))
+        self.assertIsNone(favicon_loader._decode_data_uri("data:;base64,"))
+
+    def test_non_image_data_uri_is_ignored(self):
+        self.assertIsNone(
+            favicon_loader._decode_data_uri("data:text/html;base64,PGh0bWw+")
+        )
+
+    def test_oversized_inline_icon_is_ignored(self):
+        huge = self.PNG_BYTES + b"\x00" * (favicon_loader._INLINE_ICON_MAX_BYTES + 1)
+
+        self.assertIsNone(
+            favicon_loader._decode_data_uri(self.data_uri("image/png", huge))
+        )
+
+    def test_broken_base64_is_ignored(self):
+        self.assertIsNone(favicon_loader._decode_data_uri("data:image/png;base64,@@@"))
+
+    def test_parse_collects_inline_icon_as_candidate(self):
+        uri = self.data_uri("image/svg+xml", self.SVG_BYTES)
+        html = f'<html><head><link rel="icon" href="{uri}"></head></html>'
+
+        candidates = favicon_loader._parse_html_for_favicons(
+            html, "https://example.com"
+        )
+
+        self.assertTrue(candidates)
+        self.assertEqual(candidates[0][0], uri)
+
+    def test_parse_skips_empty_data_uri(self):
+        html = '<html><head><link rel="icon" href="data:,"></head></html>'
+
+        self.assertEqual(
+            favicon_loader._parse_html_for_favicons(html, "https://example.com"), []
+        )
+
+    def test_fetch_from_site_saves_inline_icon(self):
+        """端到端：站点只声明内联图标时，应把内联字节存成图标文件。"""
+        uri = self.data_uri("image/svg+xml", self.SVG_BYTES)
+        html = f'<html><head><link rel="icon" href="{uri}"></head></html>'
+
+        class Response:
+            def __init__(self, ok, url, text="", headers=None, content=b""):
+                self.ok = ok
+                self.url = url
+                self.text = text
+                self.headers = headers or {}
+                self.content = content
+
+            def raise_for_status(self):
+                if not self.ok:
+                    raise requests.exceptions.HTTPError("404")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        html_response = Response(
+            True,
+            "https://example.com/",
+            text=html,
+            headers={"Content-Type": "text/html; charset=utf-8"},
+        )
+        not_found = Response(False, "https://example.com/missing")
+
+        with (
+            mock.patch.object(
+                favicon_loader._provider_health, "get_active_providers", return_value=[]
+            ),
+            mock.patch("requests.get") as mock_get,
+        ):
+            # 首页给 HTML，其余（manifest / 固定路径 fallback）404
+            mock_get.side_effect = lambda url, **kwargs: (
+                html_response if url.rstrip("/") == "https://example.com" else not_found
+            )
+
+            result = favicon_loader.fetch_and_save_favicon("example.com")
+
+        self.assertEqual(result, "example_com.svg")
+        saved = (Path(self.temp_folder.name) / "example_com.svg").read_bytes()
+        self.assertEqual(saved, self.SVG_BYTES)
