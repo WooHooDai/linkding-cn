@@ -381,6 +381,68 @@ class ReadingProgressApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
 
         self.assertIn("article_asset", response.data)
 
+    def test_patch_with_unchanged_position_does_not_bump_date_modified(self):
+        """位置没变的保存不写库：否则每次无变化的写都会让别的客户端以为有新进度。"""
+        bookmark = self.setup_bookmark()
+        article_asset = self.setup_asset(
+            bookmark=bookmark,
+            asset_type=BookmarkAsset.TYPE_ARTICLE,
+            content_type=BookmarkAsset.CONTENT_TYPE_HTML,
+        )
+        payload = {
+            "article_asset": article_asset.id,
+            **self._anchor(),
+            "progress": 0.35,
+            "scroll_top": 1200,
+            "scroll_height": 4000,
+            "client_width": 1200,
+            "client_height": 800,
+        }
+
+        first = self.patch(self._url(bookmark), payload)
+        before = ReadingProgress.objects.get(user=self.user, bookmark=bookmark)
+        second = self.patch(self._url(bookmark), payload)
+        after = ReadingProgress.objects.get(user=self.user, bookmark=bookmark)
+
+        self.assertEqual(second.status_code, status.HTTP_200_OK)
+        self.assertEqual(second.data["date_modified"], first.data["date_modified"])
+        self.assertEqual(after.date_modified, before.date_modified)
+
+    def test_post_form_with_unchanged_position_does_not_bump_date_modified(self):
+        bookmark = self.setup_bookmark()
+        payload = {
+            "text_position_start": "100",
+            "text_quote_exact": "visible text",
+            "text_quote_prefix": "",
+            "text_quote_suffix": "",
+            "progress": "0.45",
+            "scroll_top": "1800",
+            "scroll_height": "5000",
+            "client_width": "1200",
+            "client_height": "1000",
+        }
+
+        def post():
+            return self.client.post(
+                self._url(bookmark),
+                urlencode(payload),
+                content_type="application/x-www-form-urlencoded; charset=UTF-8",
+            )
+
+        first = post()
+        second = post()
+
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(second.data["date_modified"], first.data["date_modified"])
+
+    def test_patch_with_changed_position_bumps_date_modified(self):
+        bookmark = self.setup_bookmark()
+
+        first = self.patch(self._url(bookmark), {"progress": 0.25, "scroll_top": 400})
+        second = self.patch(self._url(bookmark), {"progress": 0.25, "scroll_top": 401})
+
+        self.assertNotEqual(second.data["date_modified"], first.data["date_modified"])
+
     def test_requires_authentication(self):
         self.client.credentials()
         bookmark = self.setup_bookmark()

@@ -581,6 +581,39 @@ class ReadingProgressView(APIView):
 
     request: HttpRequest
 
+    # 参与"位置是否变化"判定的字段。layout 字段（scroll_height/client_*）也算，
+    # 因为布局变了同一个 scroll_top 对应的位置就变了。
+    POSITION_FIELDS = (
+        "article_asset",
+        "text_position_start",
+        "text_quote_exact",
+        "text_quote_prefix",
+        "text_quote_suffix",
+        "element_selector",
+        "progress",
+        "scroll_top",
+        "scroll_height",
+        "client_width",
+        "client_height",
+    )
+
+    @classmethod
+    def _has_position_changed(cls, progress, validated_data):
+        """本次提交的位置与库中是否不同。未提交的字段不参与比较。"""
+        for field in cls.POSITION_FIELDS:
+            if field not in validated_data:
+                continue
+            incoming = validated_data[field]
+            if field == "article_asset":
+                if progress.article_asset_id != getattr(incoming, "id", incoming):
+                    return True
+            elif field == "progress":
+                if abs((progress.progress or 0) - (incoming or 0)) > 1e-9:
+                    return True
+            elif getattr(progress, field) != incoming:
+                return True
+        return False
+
     def _get_bookmark(self, bookmark_id):
         return access.bookmark_read(self.request, bookmark_id)
 
@@ -698,6 +731,12 @@ class ReadingProgressView(APIView):
                 context={"request": self.request, "user": self.request.user, "bookmark": bookmark},
             )
             serializer.is_valid(raise_exception=True)
+            # 位置没变就不写库：否则每次"无变化的保存"都会推进 date_modified，
+            # 别的客户端会误以为有人更新了进度。这里让 date_modified 只在真正变化时前进。
+            if not created and not self._has_position_changed(
+                progress, serializer.validated_data
+            ):
+                return Response(serializer.data)
             serializer.save(user=self.request.user, bookmark=bookmark)
             return Response(serializer.data)
 
