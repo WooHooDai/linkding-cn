@@ -29,6 +29,21 @@ function submitTarget(form, submitter) {
   form.requestSubmit(owner || undefined);
 }
 
+function submitWithAction(form, name, value) {
+  if (!form || !name) return;
+  // 备用动作往往没有对应按钮（如列表行的永久删除）：造一个临时提交按钮，
+  // 带上当前按钮自己的 value。不能在整张表单里按 name 找按钮——列表表单包住
+  // 所有行，会命中第一行，删错书签。
+  const proxy = document.createElement("button");
+  proxy.type = "submit";
+  proxy.name = name;
+  proxy.value = value;
+  proxy.hidden = true;
+  form.appendChild(proxy);
+  form.requestSubmit(proxy);
+  proxy.remove();
+}
+
 /**
  * 列表三个视图的行内动作栏都是「悬停才显形」：确认弹窗一出现，指针就离开行、动作栏收起，
  * 按钮（弹窗的锚点）随之不占位。弹窗存活期间把所在行钉住，关闭时只撤掉自己加的那次。
@@ -210,10 +225,22 @@ class ConfirmPopup extends HTMLElement {
           this._onAltConfirm();
         } else {
           const form = resolveForm(button);
-          const submitter = altAction
-            ? form?.querySelector(`[name="${altAction}"]`)
-            : null;
-          submitTarget(form, submitter);
+          if (altAction && button.value) {
+            submitWithAction(form, altAction, button.value);
+          } else {
+            const submitter = altAction
+              ? form?.querySelector(`[name="${altAction}"]`)
+              : null;
+            if (altAction && !submitter) {
+              // 找不到可用的动作值就不能裸提交：后端会把空 POST 当成“没有动作”，
+              // 表现为 200 + 局部刷新，也就是“点了没反应”
+              console.error(
+                `ld-confirm-button: cannot resolve action "${altAction}"`,
+              );
+            } else {
+              submitTarget(form, submitter);
+            }
+          }
         }
         dismissActive();
       });

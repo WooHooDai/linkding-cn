@@ -18,10 +18,16 @@ export const bookmarkRowActions = {
   // 采用乐观更新：先改 DOM，再发 API，失败回滚
   // ==========================================
 
-  _initActionButtons() {
-    const actionButtons = this.element.querySelectorAll("button[data-action]");
+  _initActionButtons(root = this.element) {
+    // 记在实例上而不是 DOM 上：Turbo 缓存回来重建行为时要能重新接线
+    this._boundActionButtons = this._boundActionButtons || new WeakSet();
+    const bound = this._boundActionButtons;
+    const actionButtons = root.querySelectorAll("button[data-action]");
     actionButtons.forEach((button) => {
       if (!button.dataset.action) return;
+      // 表格视图的操作栏水合后会再跑一次，接过的按钮跳过
+      if (bound.has(button)) return;
+      bound.add(button);
 
       if (button.hasAttribute("ld-confirm-button")) {
         button._onConfirm = () =>

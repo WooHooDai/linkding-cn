@@ -181,3 +181,75 @@ class TableRowToolbarE2ETestCase(LinkdingE2ETestCase):
                 panel_box["y"] + panel_box["height"],
                 scroll_box["y"] + scroll_box["height"],
             )
+
+    def test_hydrated_panel_delete_permanently(self):
+        """操作栏是悬停后才水合的：里面的按钮必须补上接线，否则点了没反应。"""
+        self.setup_table_profile()
+        self.setup_bookmark(title="Target")
+        # 多几行：行数太少时面板只能往上翻，会贴到吸顶表头底下，这里要测的是按钮本身
+        self.setup_bookmark(title="Other 1")
+        self.setup_bookmark(title="Other 2")
+
+        with sync_playwright() as p:
+            page = self.open(reverse("linkding:bookmarks.index"), p)
+            page.set_viewport_size({"width": 1440, "height": 900})
+
+            item = self.locate_bookmark("Target")
+            item.locator(".row-ops-btn").hover()
+            panel = item.locator(".actions")
+            expect(panel).to_be_visible()
+
+            panel.locator('[data-action="trash"]').click()
+            popup = page.locator("ld-confirm-popup")
+            expect(popup).to_be_visible()
+            popup.locator("[data-confirm-toggle]").click()
+            popup.locator("[data-confirm-alt]").click()
+
+            # 走可撤销删除：出现提示 + 撤销入口，行被移除，而不是静默刷新一遍列表
+            toast = page.locator(".toast").filter(has_text="Deleted permanently")
+            expect(toast).to_be_visible()
+            expect(toast.locator(".toast-action")).to_be_visible()
+            expect(item).to_have_count(0)
+            self.assertEqual(2, self.count_bookmarks())
+
+            # 撤销把行放回来，说明整条链路走的是可撤销删除而不是表单兜底
+            toast.locator(".toast-action").click()
+            expect(self.locate_bookmark("Target")).to_have_count(1)
+
+    def test_hydrated_panel_status_and_quick_tag(self):
+        """水合出来的状态切换与快捷标签同样要接上事件。"""
+        profile = self.get_or_create_test_user().profile
+        profile.bookmark_view_mode = UserProfile.BOOKMARK_VIEW_MODE_TABLE
+        profile.bookmark_quick_tags = [
+            {
+                "tag_name": "reading",
+                "label": "Read",
+                "display_mode": "icon",
+                "display_position": "direct",
+                "enabled": True,
+                "tag_names": ["reading"],
+            },
+        ]
+        profile.save()
+        self.setup_bookmark(title="Target")
+        self.setup_bookmark(title="Other")
+
+        with sync_playwright() as p:
+            page = self.open(reverse("linkding:bookmarks.index"), p)
+            page.set_viewport_size({"width": 1440, "height": 900})
+
+            item = self.locate_bookmark("Target")
+            item.locator(".row-ops-btn").hover()
+            panel = item.locator(".actions")
+            expect(panel).to_be_visible()
+
+            # 标记未读：就地乐观更新，不刷新列表
+            panel.locator('[data-action="mark_as_unread"]').click()
+            expect(item).to_have_class(re.compile(r"\bunread\b"))
+
+            # 快捷标签：加上标签并回填到标签列
+            panel.locator(".quick-tag-btn").first.click()
+            expect(panel.locator(".quick-tag-btn").first).to_have_class(
+                re.compile(r"\bactive\b")
+            )
+            expect(item.locator(".cell-tags")).to_contain_text("reading")

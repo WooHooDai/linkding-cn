@@ -883,6 +883,9 @@ class BookmarkTable extends Behavior {
     const panel = cell.querySelector(".actions");
     // 单行分组：只重排这一行，代价是一次强制读，不是一页 25 次
     this.groupActionLines(li);
+    // 面板里的按钮是在行行为构造之后才进 DOM 的：广播一声让行补接线，
+    // 否则 _onConfirm / _onAltConfirm 与快捷标签这些监听一个都挂不上
+    li.dispatchEvent(new CustomEvent("ld:row-panel-ready"));
     return panel;
   }
 

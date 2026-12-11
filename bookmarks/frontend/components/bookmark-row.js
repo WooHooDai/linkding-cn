@@ -32,11 +32,23 @@ class BookmarkItem extends Behavior {
     this.scroller = document.scrollingElement;
     this.bookmarkId = element.dataset.bookmarkId;
 
-    // 初始化 Notes
-    this.notesToggle = element.querySelector(".toggle-notes");
-    if (this.notesToggle) {
-      this.notesToggle.addEventListener("click", this.onToggleNotes);
-    }
+    // 已接线的控件：表格视图的行内操作栏是悬停后从 <template> 水合出来的，
+    // 那时行早已构造完，水合后要按面板再跑一遍 _bindRowControls，销毁时逐条摘掉
+    this.boundControls = {
+      notesToggles: [],
+      quickEditBtns: [],
+      quickTagBtns: [],
+      quickTagMenuTriggers: [],
+      editActions: [],
+    };
+    // 快捷标签的选中态要跟子菜单联动，标签逻辑直接读这份已接线的按钮
+    this.quickTagBtns = this.boundControls.quickTagBtns;
+    // 接过的元素记在实例上（不写 DOM 属性）：Turbo 缓存回来会重建行行为，
+    // 新实例要能重新接线，属性残留会让它误以为已经接好
+    this._boundControls = new WeakSet();
+    // 表格视图水合出操作栏后广播，行行为据此补接线
+    this.onRowPanelReady = () => this._bindRowControls();
+    element.addEventListener("ld:row-panel-ready", this.onRowPanelReady);
 
     // 初始化内联编辑
     this.notesMarkdown = this._getNotesContainer()?.querySelector(".markdown");
@@ -53,34 +65,11 @@ class BookmarkItem extends Behavior {
     // 笔记待办勾选框（默认/紧凑视图共用同一套笔记片段）
     element.addEventListener("click", this.onNotesTaskClick);
 
-    // 初始化快捷编辑按钮
-    this.quickEditBtns = element.querySelectorAll(".quick-edit-btn");
-    this.quickEditBtns.forEach((btn) => {
-      btn.setAttribute("aria-pressed", "false");
-      btn.addEventListener("mousedown", this.onQuickEditMouseDown);
-      btn.addEventListener("click", this.onQuickEdit);
-    });
-
-    // 初始化快捷标签按钮
     this.onQuickTagClick = this.onQuickTagClick.bind(this);
     this.onQuickTagMenuTrigger = this.onQuickTagMenuTrigger.bind(this);
-    this.quickTagBtns = element.querySelectorAll(".quick-tag-btn");
-    this.quickTagBtns.forEach((btn) => {
-      btn.addEventListener("click", this.onQuickTagClick);
-    });
-    this.quickTagMenuTrigger = element.querySelector(".quick-tag-menu-trigger");
-    if (this.quickTagMenuTrigger) {
-      this.quickTagMenuTrigger.addEventListener(
-        "click",
-        this.onQuickTagMenuTrigger,
-      );
-    }
 
-    // 初始化 Edit Action
-    this.editAction = element.querySelector(".edit-action");
-    if (this.editAction) {
-      this.editAction.addEventListener("click", this.onEditClick);
-    }
+    // 行内控件（笔记折叠、快捷编辑、快捷标签、编辑链接、状态与删除动作）
+    this._bindRowControls();
 
     // 初始化标题浮窗
     this.initTitleTooltip();
@@ -94,9 +83,6 @@ class BookmarkItem extends Behavior {
     // 初始化双击进入编辑（默认/紧凑视图；表格视图由表格行为接管）
     this._initDblClickEdit();
 
-    // 初始化 action 按钮（分享、已读、归档、删除等）
-    this._initActionButtons();
-
     // 点击原站 URL 自动已读（模板只在开关开启且未读时挂 data-auto-read）
     this._initAutoRead();
   }
@@ -109,25 +95,29 @@ class BookmarkItem extends Behavior {
       closeActiveEditor({ save: false });
     }
 
-    if (this.notesToggle)
-      this.notesToggle.removeEventListener("click", this.onToggleNotes);
-    if (this.editAction)
-      this.editAction.removeEventListener("click", this.onEditClick);
+    this.element.removeEventListener(
+      "ld:row-panel-ready",
+      this.onRowPanelReady,
+    );
 
-    this.quickEditBtns.forEach((btn) => {
+    this.boundControls.notesToggles.forEach((btn) =>
+      btn.removeEventListener("click", this.onToggleNotes),
+    );
+    this.boundControls.editActions.forEach((link) =>
+      link.removeEventListener("click", this.onEditClick),
+    );
+
+    this.boundControls.quickEditBtns.forEach((btn) => {
       btn.removeEventListener("mousedown", this.onQuickEditMouseDown);
       btn.removeEventListener("click", this.onQuickEdit);
     });
 
-    this.quickTagBtns.forEach((btn) => {
+    this.boundControls.quickTagBtns.forEach((btn) => {
       btn.removeEventListener("click", this.onQuickTagClick);
     });
-    if (this.quickTagMenuTrigger) {
-      this.quickTagMenuTrigger.removeEventListener(
-        "click",
-        this.onQuickTagMenuTrigger,
-      );
-    }
+    this.boundControls.quickTagMenuTriggers.forEach((btn) => {
+      btn.removeEventListener("click", this.onQuickTagMenuTrigger);
+    });
     this._closeQuickTagMenu();
 
     if (this.notesEditor) {
@@ -161,6 +151,56 @@ class BookmarkItem extends Behavior {
         );
       }
     }
+  }
+
+  /* 行内控件的接线：列表/紧凑视图在构造时一次到位；表格视图的行内操作栏
+     悬停后才从 <template> 水合出来，那时行早已构造完，靠 ld:row-panel-ready
+     再跑一遍。每个元素只接一次，两处调用不会叠加监听。 */
+  _bindRowControls(root = this.element) {
+    const bind = (selector, fn) =>
+      root.querySelectorAll(selector).forEach((el) => {
+        if (this._boundControls.has(el)) return;
+        this._boundControls.add(el);
+        fn(el);
+      });
+
+    // 表格视图的快捷编辑与笔记折叠由表格在捕获阶段接管（直接开对应单元格的编辑器），
+    // 这里不重复接，免得两套编辑逻辑抢同一个点击
+    if (!this._isCellRow()) {
+      bind(".toggle-notes", (btn) => {
+        btn.addEventListener("click", this.onToggleNotes);
+        this.boundControls.notesToggles.push(btn);
+      });
+
+      bind(".quick-edit-btn", (btn) => {
+        btn.setAttribute("aria-pressed", "false");
+        btn.addEventListener("mousedown", this.onQuickEditMouseDown);
+        btn.addEventListener("click", this.onQuickEdit);
+        this.boundControls.quickEditBtns.push(btn);
+      });
+    }
+
+    bind(".quick-tag-btn", (btn) => {
+      btn.addEventListener("click", this.onQuickTagClick);
+      this.boundControls.quickTagBtns.push(btn);
+    });
+
+    bind(".quick-tag-menu-trigger", (btn) => {
+      btn.addEventListener("click", this.onQuickTagMenuTrigger);
+      this.quickTagMenuTrigger = btn;
+      this.boundControls.quickTagMenuTriggers.push(btn);
+    });
+
+    bind(".edit-action", (link) => {
+      link.addEventListener("click", this.onEditClick);
+      this.boundControls.editActions.push(link);
+    });
+
+    this._initActionButtons(root);
+  }
+
+  _isCellRow() {
+    return Boolean(this.element.querySelector(".cell"));
   }
 
   onToggleNotes(event) {
