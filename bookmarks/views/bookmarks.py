@@ -1292,7 +1292,7 @@ def handle_action(request: HttpRequest, query: QuerySet[Bookmark] = None):
         if query is None:
             raise ValueError("Query must be provided for bulk actions")
 
-        bulk_action = request.POST["bulk_action"]
+        bulk_action = request.POST.get("bulk_action", "")
 
         bookmark_ids = _resolve_bulk_selection(request, query)
 
@@ -1373,11 +1373,23 @@ def handle_action(request: HttpRequest, query: QuerySet[Bookmark] = None):
             return remove_all_html_articles(bookmark_ids, request.user)
 
         logger.warning(
-            "Ignoring unknown bulk action. action=%s user=%s count=%s",
+            "Rejecting unknown bulk action. action=%s user=%s count=%s",
             bulk_action,
             request.user.username,
             len(bookmark_ids),
         )
+        return HttpResponseBadRequest(_("Unknown action"))
+
+    # 没有任何已知动作：常见于提交按钮漏了 name，或被 requestSubmit() 裸提交。
+    # 以前这里隐式返回 None，调用方会当成"刷新列表"，于是 200 + 局部刷新，
+    # 前端表现就是"点了没反应"，日志里也看不到异常。宁可明确报错。
+    logger.warning(
+        "Rejecting request without a known action. path=%s user=%s fields=%s",
+        request.path,
+        request.user.username,
+        sorted(request.POST.keys()),
+    )
+    return HttpResponseBadRequest(_("Unknown action"))
 
 
 @login_required

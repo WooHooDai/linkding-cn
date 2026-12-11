@@ -1006,12 +1006,12 @@ class BookmarkActionViewTestCase(
 
         self.assertBookmarksAreUnmodified([bookmark1, bookmark2, bookmark3])
 
-    def test_empty_action_does_not_modify_bookmarks(self):
+    def test_empty_action_returns_bad_request(self):
         bookmark1 = self.setup_bookmark()
         bookmark2 = self.setup_bookmark()
         bookmark3 = self.setup_bookmark()
 
-        self.client.post(
+        response = self.client.post(
             reverse("linkding:bookmarks.index.action"),
             {
                 "bookmark_id": [
@@ -1022,26 +1022,56 @@ class BookmarkActionViewTestCase(
             },
         )
 
+        self.assertEqual(response.status_code, 400)
         self.assertBookmarksAreUnmodified([bookmark1, bookmark2, bookmark3])
 
+    def test_unknown_bulk_action_returns_bad_request(self):
+        bookmark = self.setup_bookmark()
+
+        response = self.client.post(
+            reverse("linkding:bookmarks.index.action"),
+            {
+                "bulk_action": ["bulk_not_a_thing"],
+                "bulk_execute": [""],
+                "bookmark_id": [str(bookmark.id)],
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertBookmarksAreUnmodified([bookmark])
+
+    def test_bulk_execute_without_bulk_action_returns_bad_request(self):
+        bookmark = self.setup_bookmark()
+
+        response = self.client.post(
+            reverse("linkding:bookmarks.index.action"),
+            {"bulk_execute": [""], "bookmark_id": [str(bookmark.id)]},
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertBookmarksAreUnmodified([bookmark])
+
     def test_index_action_redirects_to_index_with_query_params(self):
+        bookmark = self.setup_bookmark()
         url = reverse("linkding:bookmarks.index.action") + "?q=foo&page=2"
         redirect_url = reverse("linkding:bookmarks.index") + "?q=foo&page=2"
-        response = self.client.post(url)
+        response = self.client.post(url, {"mark_as_read": [bookmark.id]})
 
         self.assertRedirects(response, redirect_url)
 
     def test_archived_action_redirects_to_archived_with_query_params(self):
+        bookmark = self.setup_bookmark(is_archived=True)
         url = reverse("linkding:bookmarks.archived.action") + "?q=foo&page=2"
         redirect_url = reverse("linkding:bookmarks.archived") + "?q=foo&page=2"
-        response = self.client.post(url)
+        response = self.client.post(url, {"mark_as_read": [bookmark.id]})
 
         self.assertRedirects(response, redirect_url)
 
     def test_shared_action_redirects_to_shared_with_query_params(self):
+        bookmark = self.setup_bookmark(shared=True)
         url = reverse("linkding:bookmarks.shared.action") + "?q=foo&page=2"
         redirect_url = reverse("linkding:bookmarks.shared") + "?q=foo&page=2"
-        response = self.client.post(url)
+        response = self.client.post(url, {"mark_as_read": [bookmark.id]})
 
         self.assertRedirects(response, redirect_url)
 
@@ -1098,6 +1128,7 @@ class BookmarkActionViewTestCase(
         fixture = self.bookmark_update_fixture()
         response = self.client.post(
             reverse("linkding:bookmarks.index.action"),
+            {"mark_as_read": [fixture["active"][0].id]},
             HTTP_ACCEPT="text/vnd.turbo-stream.html",
         )
 
@@ -1116,6 +1147,7 @@ class BookmarkActionViewTestCase(
         fixture = self.bookmark_update_fixture()
         response = self.client.post(
             reverse("linkding:bookmarks.archived.action"),
+            {"mark_as_read": [fixture["archived"][0].id]},
             HTTP_ACCEPT="text/vnd.turbo-stream.html",
         )
 
@@ -1134,6 +1166,7 @@ class BookmarkActionViewTestCase(
         fixture = self.bookmark_update_fixture()
         response = self.client.post(
             reverse("linkding:bookmarks.shared.action"),
+            {"mark_as_read": [fixture["shared"][0].id]},
             HTTP_ACCEPT="text/vnd.turbo-stream.html",
         )
 
