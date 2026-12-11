@@ -76,6 +76,7 @@
 </div>
 {% if is_authenticated %}
 {{ api_base_url|default:"/api"|json_script:"reader-api-base-url" }}
+{{ bookmarks_index_url|default:"/bookmarks"|json_script:"reader-bookmarks-index-url" }}
 <script type="application/json" id="unavailable-config">
 {
   "msg": {

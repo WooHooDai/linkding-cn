@@ -162,6 +162,9 @@ document.addEventListener("keydown", (event) => {
   }
 
   if (action === "new_bookmark") {
-    window.location.assign("/bookmarks/new");
+    // 子路径部署（LD_CONTEXT_PATH）下 /bookmarks/new 不存在，用模板注入的地址
+    window.location.assign(
+      document.documentElement.dataset.newBookmarkUrl || "/bookmarks/new",
+    );
   }
 });

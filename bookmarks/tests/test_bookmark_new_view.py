@@ -473,3 +473,25 @@ class BookmarkNewViewTestCase(TestCase, BookmarkFactoryMixin):
             '<input type="checkbox" name="shared" id="id_shared" checked="" aria-describedby="id_shared_help">',
             html,
         )
+
+    def test_new_page_marks_form_as_new(self):
+        response = self.client.get(reverse("linkding:bookmarks.new"))
+
+        self.assertContains(response, "const isNewPage = true;")
+
+    def test_edit_page_does_not_mark_form_as_new(self):
+        bookmark = self.setup_bookmark()
+
+        response = self.client.get(
+            reverse("linkding:bookmarks.edit", args=[bookmark.id])
+        )
+
+        self.assertContains(response, "const isNewPage = false;")
+
+    def test_layout_exposes_context_aware_new_bookmark_url(self):
+        response = self.client.get(reverse("linkding:bookmarks.index"))
+
+        self.assertContains(
+            response,
+            f'data-new-bookmark-url="{reverse("linkding:bookmarks.new")}"',
+        )

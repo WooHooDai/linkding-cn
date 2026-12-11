@@ -17,7 +17,7 @@
       </div>
       <ld-form data-submit-on-ctrl-enter>
         <form action="{% url 'linkding:bookmarks.new' %}" method="post" novalidate>
-          {% include 'bookmarks/form.html' %}
+          {% include 'bookmarks/form.html' with is_new_bookmark=True %}
         </form>
       </ld-form>
     </main>

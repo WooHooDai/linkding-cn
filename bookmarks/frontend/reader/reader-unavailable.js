@@ -5,6 +5,10 @@
 
   var cfg = JSON.parse(document.getElementById("unavailable-config").textContent);
   var apiBase = JSON.parse(document.getElementById("reader-api-base-url").textContent);
+  var indexScript = document.getElementById("reader-bookmarks-index-url");
+  var bookmarksIndexUrl = indexScript
+    ? JSON.parse(indexScript.textContent)
+    : "/bookmarks";
   var bookmarkUrl = link.dataset.url;
   var csrfToken = document.querySelector('meta[name=csrfmiddlewaretoken]').content;
 
@@ -35,7 +39,8 @@
       return r.json();
     })
     .then(function(data) {
-      window.location.href = '/bookmarks/' + data.id + '/read';
+      var base = String(bookmarksIndexUrl || "/bookmarks").replace(/\/+$/, "");
+      window.location.href = base + "/" + data.id + "/read";
     })
     .catch(function() {
       text.textContent = cfg.msg.failed;
