@@ -890,6 +890,14 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
             version_info = get_version_info(random.random())
             self.assertEqual(version_info, f"{app_version} (latest: 123.0.1)")
 
+    def test_get_version_info_hides_older_latest_version(self):
+        latest_version_response_mock = Mock(
+            status_code=200, json=lambda: {"tag_name": "v0.9.0"}
+        )
+        with patch.object(requests, "get", return_value=latest_version_response_mock):
+            version_info = get_version_info(random.random())
+            self.assertEqual(version_info, app_version)
+
     def test_get_version_info_silently_ignores_request_errors(self):
         with patch.object(requests, "get", side_effect=RequestException()):
             version_info = get_version_info(random.random())

@@ -34,6 +34,25 @@ def normalize_version(version: str) -> str:
     return (version or "").strip().removeprefix("v").strip()
 
 
+def version_parts(version: str) -> tuple[int, ...]:
+    """把版本号切成数字段用于比较，非数字段按 0 处理。"""
+    parts = []
+    for part in normalize_version(version).split("."):
+        digits = "".join(char for char in part if char.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts)
+
+
+def is_newer_version(candidate: str, base: str) -> bool:
+    """candidate 是否比 base 新；缺失的段按 0 补齐。"""
+    candidate_parts = list(version_parts(candidate))
+    base_parts = list(version_parts(base))
+    length = max(len(candidate_parts), len(base_parts))
+    candidate_parts += [0] * (length - len(candidate_parts))
+    base_parts += [0] * (length - len(base_parts))
+    return tuple(candidate_parts) > tuple(base_parts)
+
+
 # release 说明不只是 Markdown：GitHub 产出的 HTML 里有折叠块（details/summary）、
 # 表格、告警块（markdown-alert）和内联 SVG 图标。bleach_allowlist 的 markdown
 # 白名单不认识这些，会把标签转义成源码显示，所以这里补一份更宽的展示型列表。

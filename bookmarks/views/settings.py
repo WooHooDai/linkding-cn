@@ -631,6 +631,10 @@ def get_version_info(ttl_hash=None):
         return app_version
     if latest_version == app_version:
         return f"{app_version} (latest)"
+    if not releases.is_newer_version(latest_version, app_version):
+        # 当前版本领先线上最新 release（例如只推了镜像、没发 release），
+        # 不要把更旧的版本号挂在后面
+        return app_version
     return f"{app_version} (latest: {latest_version})"
 
 

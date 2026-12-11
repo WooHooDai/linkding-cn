@@ -174,6 +174,11 @@ class LatestReleaseTest(TestCase):
         ):
             self.assertIsNone(self._fetch())
 
+    def test_is_newer_version_compares_numeric_segments(self):
+        self.assertTrue(releases.is_newer_version("1.10.0", "1.9.9"))
+        self.assertFalse(releases.is_newer_version("1.5.1", "1.5.1"))
+        self.assertFalse(releases.is_newer_version("1.5.10", "1.6.0"))
+
 
 class ReleaseInfoViewTest(TestCase):
     def setUp(self):
