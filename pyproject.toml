@@ -1,6 +1,6 @@
 [project]
 name = "linkding-cn"
-version = "1.5.0"
+version = "1.5.1"
 description = "Self-hosted bookmark manager - Chinese enhanced fork of linkding"
 readme = "README.md"
 license = "MIT"
